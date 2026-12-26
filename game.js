@@ -20,7 +20,8 @@ export const goodOptions = (book, key, advantage) => {
   return book.theory(key).filter(m => !givesAway(best, m.cp, advantage))
 }
 
-// One training game. The trainee plays `color`, and errs by giving away `advantage`
+// One training game against `opponent`, a function from the history to a move. The
+// trainee plays `color`, and errs by giving away `advantage`
 // centipawns' worth since the high point of the game.
 // - One move that loses it all is a mistake. The trainee takes the other side and
 //   must refute it (`recovery`) to take it back.
@@ -33,8 +34,8 @@ export class Game {
   #history = []
   #high = { percent: 0, cp: null, at: 0 }
 
-  constructor({ analyst, color, advantage, random = Math.random, onMove = () => {} }) {
-    Object.assign(this, { analyst, color, advantage, random, onMove })
+  constructor({ analyst, opponent, color, advantage, random = Math.random, onMove = () => {} }) {
+    Object.assign(this, { analyst, opponent, color, advantage, random, onMove })
     this.recovery = null
     this.review = null
     this.outcome = null
@@ -81,7 +82,7 @@ export class Game {
       if (boardAt(this.key).isCheckmate()) return this.#end('lost', -Infinity)
       return this.#isTerminal() || await this.#isRefuted() ? this.#resume() : 'good'
     }
-    const uci = await this.analyst.humanMove(this.key, this.random)
+    const uci = await this.opponent(this.#history, this.random)
     const { key } = applyUci(this.key, uci)
     const board = boardAt(key)
     const cp = board.isCheckmate() ? -Infinity : board.isGameOver() ? 0 : await this.analyst.best(key)

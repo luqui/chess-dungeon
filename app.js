@@ -6,6 +6,8 @@ import { Book, START, applyUci, boardAt, turnOf } from './book.js'
 import { Engine, MATE_CP } from './engine.js'
 import { Explorer } from './explorer.js'
 import { Game, RECOVERY_MOVES, goodOptions } from './game.js'
+import { RATINGS, loadMaia } from './maia.js'
+import { humanOpponent } from './opponent.js'
 import { drawTree } from './treeview.js'
 
 const REPLY_DELAY_MS = 250
@@ -28,9 +30,24 @@ function startEngine() {
   return engine
 }
 
+const maias = new Map()
+function maiaRated(rating) {
+  if (!maias.has(rating)) {
+    const loading = fetch(`vendor/maia/maia-${rating}.pb.gz`).then(async response => {
+      if (!response.ok) throw new Error('the opponent could not load')
+      return loadMaia(await response.arrayBuffer())
+    })
+    loading.catch(() => maias.delete(rating))
+    maias.set(rating, loading)
+  }
+  return maias.get(rating)
+}
+
 const settings = $('settings')
+settings.elements.rating.append(...RATINGS.map(rating => new Option(rating)))
 const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}')
 settings.elements.color.value = savedSettings.color ?? 'random'
+settings.elements.rating.value = savedSettings.rating ?? '1700'
 settings.elements.advantage.value = savedSettings.advantage ?? '200'
 
 const book = new Book(await (await fetch('book.json')).json())
@@ -50,10 +67,12 @@ let saved
 let busy = false
 
 function newGame() {
-  const { color, advantage } = Object.fromEntries(new FormData(settings))
+  const { color, rating, advantage } = Object.fromEntries(new FormData(settings))
   recoveries = saved = 0
+  maiaRated(rating)
   const started = game = new Game({
     analyst,
+    opponent: humanOpponent(book, async moves => (await maiaRated(rating))(moves)),
     color: color === 'random' ? 'wb'[Math.floor(Math.random() * 2)] : color,
     advantage: Number(advantage),
     onMove: () => { if (game === started) render() },

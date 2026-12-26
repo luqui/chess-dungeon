@@ -1,17 +1,7 @@
-import { boardAt, turnOf, other, winPercent } from './book.js'
+import { boardAt, other } from './book.js'
 
 const LINES = 6
 const ORDINARY_MOVES = 4
-
-// Chance of a human playing a move, by the expected score (percent) it gives up.
-// Fitted to 150,000 moves by players rated 1600+: they lose more than 5 points on
-// a quarter of their moves, and more than 20 on one in twenty.
-export const humanWeight = loss => (1 + loss / 8) ** -2
-
-export function pickWeighted(items, weight, random) {
-  let r = random() * items.reduce((sum, x) => sum + weight(x), 0)
-  return items.find(x => (r -= weight(x)) < 0) ?? items.at(-1)
-}
 
 function passed(key) {
   const [placement, turn, castling] = key.split(' ')
@@ -63,14 +53,6 @@ export class Analyst {
     if (ordinary.at(-1).cp < cp) return false
     const afterPass = boardAt(passed(key)).moves().length ? (await this.lines(passed(key)))[0].cp : 0
     return -afterPass >= cp
-  }
-
-  async humanMove(key, random) {
-    const theory = this.book.theory(key)
-    if (theory.length) return pickWeighted(theory, m => m.games, random).uci
-    const moves = await this.#search(key, { lines: 12, nodes: this.nodes / 3 })
-    const loss = m => winPercent(moves[0].cp) - winPercent(m.cp)
-    return pickWeighted(moves, m => humanWeight(loss(m)), random).uci
   }
 
   async #search(key, options) {
