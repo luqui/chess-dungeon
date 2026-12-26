@@ -190,5 +190,11 @@ test('loot lies in rooms that are not cleared, and flies to and from the purse',
   show(2, line, { purse, grave: { line: line.slice(0, 2), loot: carried } })
   const dropped = finish().filter(([x, y]) => x > 0)
   assert.ok(dropped.some(nearPurse) && !nearPurse(dropped.at(-1)), 'what is dropped flies from it')
+  const passed = [at('e2e4', 'e7e5')]
+  show(4, line, { purse, isCleared, hasLoot: () => false, grave: { line: line.slice(0, 4), loot: passed } })
+  const pile = finish().at(-1)
+  show(4, line, { purse, isCleared, hasLoot: () => false, carried: passed })
+  const [start] = finish()
+  assert.ok(Math.hypot(start[0] - pile[0], start[1] - pile[1]) < 15, `what is picked up flies from where it lay: ${start}, not ${pile}`)
   await loadArt(async () => null)
 })

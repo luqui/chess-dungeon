@@ -69,7 +69,7 @@ export class MapView {
   // Shows a dungeon's plan, and the place that a line of moves has led to.
   // - `levelOf` maps a room's position to its level. It is only asked again for a new plan.
   // - `isExplored`, `isCleared` and `hasLoot` tell that about a wing.
-  // - `grave` is where loot was dropped, as { line }, or null.
+  // - `grave` is where loot was dropped, as { line, loot }, or null. `loot` are its rooms.
   // - `carried` are the rooms whose loot the trainee has. What is new flies to the element
   //   `purse`, and flies from there when it is dropped.
   // - `focus` is the element whose place on the page is clear, and `namesIn` the one
@@ -116,7 +116,7 @@ export class MapView {
     Object.assign(this, { isExplored, isCleared, hasLoot, here: this.atlas.find(line) })
     const place = grave && this.atlas.find(grave.line)
     this.#carry(carried, place, sameDungeon)
-    Object.assign(this, { grave: place })
+    Object.assign(this, { grave: place, dropped: new Set(grave?.loot) })
     if (purse?.getBoundingClientRect().width) this.purse = placeOf(purse)
     this.#highlight = null
     this.#isStale = true
@@ -140,7 +140,7 @@ export class MapView {
     const lost = grave && grave !== this.grave ? [...before].filter(key => !now.has(key)) : []
     const path = around(this.here)
     if (!sameDungeon) this.#flights = []
-    else this.#flights.push(...fly(found, false, key => path.find(wing => wing.key === key) ?? this.grave ?? this.here), ...fly(lost, true, () => grave))
+    else this.#flights.push(...fly(found, false, key => (this.dropped?.has(key) ? this.grave : path.find(wing => wing.key === key) ?? this.here)), ...fly(lost, true, () => grave))
     this.carried = carried
   }
 

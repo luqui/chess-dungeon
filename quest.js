@@ -38,13 +38,14 @@ export class Quest {
   get level() { return levelInfo(this.state.level) }
   get best() { return this.state.best }
   get away() { return this.state.away }
-  // The rooms whose loot is on this trip, and those whose loot is home.
-  get loot() { return this.away ? this.lootOf(this.away, this.state.trip) : [] }
+  // The rooms whose loot is on this trip, and those whose loot is home. Loot in a grave is
+  // neither, even when its room is cleared again.
+  get loot() { return this.away ? this.#undropped(this.lootOf(this.away, this.state.trip)) : [] }
   get hoard() {
     return COLORS.flatMap(color => {
       const { rooms } = this.side(color)
       const trip = new Set(color === this.away ? this.state.trip : [])
-      return this.lootOf(color, Object.keys(rooms).filter(key => rooms[key].cleared && !trip.has(key)))
+      return this.#undropped(this.lootOf(color, Object.keys(rooms).filter(key => rooms[key].cleared && !trip.has(key))))
     })
   }
   get carried() { return this.loot.length }
@@ -53,6 +54,12 @@ export class Quest {
 
   side(color) { return this.state.sides[color] }
   lootOf(color, keys) { return keys.filter(key => hasLoot(color, key, this.side(color).rooms[key])) }
+
+  #undropped(keys) {
+    const { grave } = this.state
+    const dropped = new Set(grave ? this.lootOf(grave.color, grave.rooms) : [])
+    return keys.filter(key => !dropped.has(key))
+  }
 
   setOut(color) {
     if (this.away === other(color)) throw new Error('the trainee is on a trip as the other colour')

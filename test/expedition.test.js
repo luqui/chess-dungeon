@@ -143,7 +143,7 @@ test('the rooms of a lost run come back once the trainee holds the place where t
   await trip.play('a7a6')
   const { trip: next, dungeon } = start({ storage, replies: ['e7e5', 'b8c6', 'g8f6'] })
   await turn(next, 'e2e4')
-  assert.deepEqual([next.reclaimed, dungeon.quest.carried], [0, 1])
+  assert.deepEqual([next.reclaimed, dungeon.quest.carried], [0, 0], 'it lies further on')
   await turn(next, 'g1f3')
   assert.deepEqual([next.reclaimed, dungeon.quest.carried, dungeon.grave], [2, 2, null])
   await turn(next, 'b1c3')

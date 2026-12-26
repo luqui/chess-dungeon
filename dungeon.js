@@ -29,8 +29,9 @@ const keysOf = history => [START, ...history.map(h => h.key)]
 // maps a rating and the moves so far to { uci: probability }.
 //
 // Rooms cleared on a trip only stay cleared once the trainee is home. Those of a trainee
-// who dies lie in a grave there. Clearing that place brings them back into the trip, but
-// the next death takes its place.
+// who dies lie in a grave there. Clearing that place brings them back into the trip, all at
+// once, but the next death takes its place. Until then their loot stays in the grave, even if
+// some of them are cleared again.
 //
 // A door is an opponent's reply. It is open when the opponent of the level leads
 // there with a chance of at least the level's cutoff, given the trainee's moves.
@@ -110,11 +111,11 @@ export class Dungeon {
     const place = [...this.wayToGrave].at(-1)
     const regained = passed.has(place) ? state.grave.rooms : []
     if (regained.length) state.grave = null
-    for (const key of new Set([...passed, ...regained])) {
-      if (!side.rooms[key] || this.isCleared(key)) continue
-      side.rooms[key].cleared = true
-      state.trip.push(key)
-    }
+    const trip = new Set(state.trip)
+    for (const key of passed) if (side.rooms[key] && !this.isCleared(key)) trip.add(key)
+    for (const key of regained) trip.add(key)
+    for (const key of trip) side.rooms[key].cleared = true
+    state.trip = [...trip]
     side.fallen = side.fallen.filter(key => !passed.has(key))
     this.quest.save()
     return this.quest.lootOf(this.color, regained).length
@@ -130,9 +131,12 @@ export class Dungeon {
   async die(history) {
     const { quest, side } = this
     const { carried: lost } = quest
-    const { trip } = quest.state
-    quest.state.grave = lost ? { color: this.color, line: history.map(h => h.uci), rooms: trip } : null
+    const { trip, grave } = quest.state
+    for (const key of grave?.rooms ?? []) quest.side(grave.color).rooms[key].cleared = false
     for (const key of trip) side.rooms[key].cleared = false
+    const forgotten = new Set(grave?.color === this.color ? grave.rooms : [])
+    const rooms = trip.filter(key => !forgotten.has(key))
+    quest.state.grave = lost ? { color: this.color, line: history.map(h => h.uci), rooms } : null
     const place = keysOf(history).at(-1)
     if (place !== START && !side.fallen.includes(place)) side.fallen.push(place)
     quest.endTrip()
