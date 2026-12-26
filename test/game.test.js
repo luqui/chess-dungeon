@@ -20,8 +20,8 @@ function scripted({ evals = {}, best = {}, stable = () => false, engine = [], re
     lines: async () => [{ uci: engine.shift() }],
   }
 }
-const start = ({ replies = [], ...script }) =>
-  new Game({ analyst: scripted(script), opponent: async () => replies.shift(), color: 'w', advantage: 200 })
+const start = ({ replies = [], relight, line, refuted, ...script }) =>
+  new Game({ analyst: scripted(script), opponent: async () => replies.shift(), color: 'w', advantage: 200, relight, line, refuted })
 
 test('a mistake gives away the set amount since the high point', () => {
   const from = cp => winPercent(cp)
@@ -101,8 +101,8 @@ const slideScript = {
   best: { [at('a2a3', 'a7a6')]: -80, [at('a2a3', 'a7a6', 'b2b3', 'b7b6')]: -150 },
   refutation: 'd2d4',
 }
-async function slide() {
-  const game = start({ ...slideScript, replies: [...slideScript.replies] })
+async function slide(options = {}, moreReplies = []) {
+  const game = start({ ...slideScript, ...options, replies: [...slideScript.replies, ...moreReplies] })
   await game.play('a2a3'); await game.reply()
   await game.play('b2b3'); await game.reply()
   assert.equal(await game.play('c2c3'), 'slide')
@@ -139,4 +139,44 @@ test('failing to improve a slide loses, and names the loosest move', async () =>
   assert.deepEqual([result, lesson.played.san, lesson.better.san], ['lost', 'a3', 'd4'])
   assert.equal(failed.key, START, 'the board shows the position the lesson is about')
   assert.equal(failed.record.toPgn(), '1. a3 (1. d4) 1... a6 2. b3 b6 3. c3 (3. h3)')
+})
+
+test('a recovery burns the torch, and another error in the dark loses at once', async () => {
+  const game = await slide({ relight: 2 })
+  assert.equal(game.dark, 2)
+  game.step(-1)
+  await game.play('d2d4')
+  await game.reply()
+  assert.equal(game.dark, 1, 'a sound move brings the light closer')
+  game.analyst = scripted({ evals: { g2g4: -300 }, engine: ['g1f3'] })
+  assert.equal(await game.play('g2g4'), 'over')
+  const { result, lesson } = game.outcome
+  assert.deepEqual([result, lesson.played.san, lesson.better.san], ['lost', 'g4', 'Nf3'])
+  assert.equal(game.key, at('a2a3', 'a7a6', 'd2d4', 'e7e5'), 'the board shows the position the lesson is about')
+})
+
+test('enough sound moves relight the torch', async () => {
+  const game = await slide({ relight: 2 }, ['h7h6'])
+  game.step(-1)
+  await game.play('d2d4'); await game.reply()
+  await game.play('g1f3'); await game.reply()
+  assert.equal(game.dark, 0)
+  game.analyst = scripted({ evals: { g2g4: -300 } })
+  assert.equal(await game.play('g2g4'), 'mistake')
+})
+
+test('a game can start partway through, marking the move that failed there before', async () => {
+  const refuted = { uci: 'g2g4', san: 'g4' }
+  const game = start({ line: ['e2e4', 'e7e5'], refuted, evals: { g2g4: -300 } })
+  assert.deepEqual([game.key, game.myTurn, game.refuted], [at('e2e4', 'e7e5'), true, refuted])
+  assert.equal(await game.play('g2g4'), 'mistake')
+  assert.equal(game.record.toPgn(), '1. e4 e5 2. g4')
+})
+
+test('being mated blames the last move of the trainee, not the mate', async () => {
+  const game = start({ line: ['f2f3', 'e7e5'], replies: ['d8h4'], best: { [at('f2f3', 'e7e5')]: -900 }, evals: { g2g4: -950 } })
+  game.analyst.best = async () => -900
+  await game.play('g2g4')
+  assert.equal(await game.reply(), 'over')
+  assert.deepEqual([game.error.san, game.soundHistory.map(h => h.san)], ['g4', ['f3', 'e5']])
 })

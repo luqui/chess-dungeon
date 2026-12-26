@@ -29,22 +29,32 @@ export const goodOptions = (book, key, advantage) => {
 // - Several moves are a slide. The trainee steps back through them (`review`) and
 //   must improve one, to continue from there.
 //
-// `refuted` is the mistake just taken back, until another move replaces it.
+// Starting either one burns the torch, which `relight` sound moves light again.
+// `dark` is how many are still needed. An error in the dark loses at once.
+//
+// The game starts after the moves of `line`. `refuted` is a move that already
+// failed in this position, until another move replaces it.
 //
 // `outcome` is null, or { result: 'won' | 'lost' | 'drawn', cp, lesson }, cp from
 // the trainee's current side. A loss may have a lesson, { played, better }, about
-// the position then on the board. `record` keeps every line played. The caller alternates play() with reply().
+// the position then on the board. `record` keeps every line played. The caller
+// alternates play() with reply().
 export class Game {
   #history = []
   #high = { percent: 0, cp: null, at: 0 }
 
-  constructor({ analyst, opponent, color, advantage, random = Math.random, onMove = () => {} }) {
-    Object.assign(this, { analyst, opponent, color, advantage, random, onMove })
+  constructor({
+    analyst, opponent, color, advantage, relight = 0, line = [], refuted = null, random = Math.random, onMove = () => {},
+  }) {
+    Object.assign(this, { analyst, opponent, color, advantage, relight, random, onMove: () => {} })
     this.record = new GameRecord()
     this.recovery = null
     this.review = null
-    this.refuted = null
     this.outcome = null
+    this.dark = 0
+    for (const uci of line) this.#advance(uci)
+    this.refuted = refuted
+    this.onMove = onMove
   }
 
   // The moves up to the position on the board.
@@ -57,6 +67,18 @@ export class Game {
 
   // The move being reconsidered.
   get reviewed() { return this.review.moves[this.review.cursor] }
+
+  // The move that went wrong, while it is being put right or once it has lost.
+  get error() { return this.#history[this.#errorAt] ?? null }
+  // The game up to its error, if it has one.
+  get soundHistory() { return this.error ? this.#history.slice(0, this.#errorAt) : this.history }
+
+  get #errorAt() {
+    if (this.recovery) return this.recovery.at
+    if (this.review) return this.reviewed.at
+    if (this.outcome?.result !== 'lost') return -1
+    return this.#history.length - (turnOf(this.key) === this.color ? 2 : 1)
+  }
 
   step(direction) {
     const { moves, cursor } = this.review
@@ -100,6 +122,7 @@ export class Game {
     if (mine && givesAway(this.#high.percent, cp, this.advantage)) return this.#punish(cp)
     const stable = cp >= this.advantage && await this.analyst.isStable(key, this.advantage)
     this.#advance(uci)
+    if (this.dark) this.dark--
     if (board.isCheckmate()) return this.#end('lost', cp)
     if (this.#isTerminal()) return this.#end('drawn', 0)
     return stable ? this.#end('won', cp) : 'good'
@@ -115,21 +138,25 @@ export class Game {
   #punish(cp) {
     const last = this.#history.at(-1)
     last.reached = winPercent(cp)
-    const alone = this.#high.at === this.#history.length - 1
-    if (alone || givesAway(winPercent(last.best), cp, this.advantage)) {
-      const kept = centipawns(100 - winPercent(cp) - worth(this.advantage) / 2)
-      this.recovery = {
-        san: last.san, cp, best: last.best, held: 0, at: this.#history.length - 1,
-        // The refuting side must keep at least half of what the mistake gave it.
-        hold: Math.min(this.advantage, kept),
-      }
-      return 'mistake'
-    }
+    const alone = this.#high.at === this.#history.length - 1 || givesAway(winPercent(last.best), cp, this.advantage)
     const moves = this.#history
       .map(({ uci, san, best, reached }, at) => ({ at, uci, san, loss: winPercent(best) - reached }))
       .filter(({ at }) => at >= this.#high.at && (at - this.#high.at) % 2 === 0)
-    this.review = { moves, cursor: moves.length - 1, cp, highCp: this.#high.cp }
-    return 'slide'
+      .slice(alone ? -1 : 0)
+    const review = { moves, cursor: moves.length - 1, cp, highCp: this.#high.cp }
+    if (this.dark) return this.#concede({ ...review, inTheDark: true })
+    this.dark = this.relight
+    if (!alone) {
+      this.review = review
+      return 'slide'
+    }
+    const kept = centipawns(100 - winPercent(cp) - worth(this.advantage) / 2)
+    this.recovery = {
+      san: last.san, cp, best: last.best, held: 0, at: this.#history.length - 1,
+      // The refuting side must keep at least half of what the mistake gave it.
+      hold: Math.min(this.advantage, kept),
+    }
+    return 'mistake'
   }
 
   async #refute(uci) {
@@ -174,16 +201,22 @@ export class Game {
     const [before, after] = [reviewed.uci, uci].map(u => moves.find(m => m.uci === u).cp)
     if (winPercent(after) - winPercent(before) < IMPROVEMENT) {
       this.record.suggest(reviewed.at, applyUci(key, uci).san)
-      review.cursor = review.moves.reduce((worst, m, i, all) => (m.loss > all[worst].loss ? i : worst), 0)
-      const { uci: played } = this.reviewed
-      const better = (await this.analyst.lines(this.key)).find(m => m.uci !== played)
-      return this.#teach(review.cp, played, better.uci)
+      return this.#concede(review)
     }
     this.#rewind(reviewed.at)
     this.review = null
     this.#advance(uci, { best: after, reached: winPercent(after) })
     this.#setHigh(after, this.#history.length - 1)
     return this.#settle(after, 'repaired')
+  }
+
+  // Loses by the loosest move under review.
+  async #concede(review) {
+    const cursor = review.moves.reduce((worst, m, i, all) => (m.loss > all[worst].loss ? i : worst), 0)
+    this.review = { ...review, cursor }
+    const { uci } = this.reviewed
+    const better = (await this.analyst.lines(this.key)).find(m => m.uci !== uci)
+    return better ? this.#teach(review.cp, uci, better.uci) : this.#end('lost', review.cp)
   }
 
   #settle(cp, result) {
