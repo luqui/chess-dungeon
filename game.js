@@ -32,8 +32,7 @@ export const goodOptions = (book, key, advantage) => {
 // Starting either one burns the torch, which `relight` sound moves light again.
 // `dark` is how many are still needed. An error in the dark loses at once.
 //
-// The game starts after the moves of `line`. `refuted` is a move that already
-// failed in this position, until another move replaces it.
+// `refuted` is the mistake just taken back, until another move replaces it.
 //
 // `outcome` is null, or { result: 'won' | 'lost' | 'drawn', cp, lesson }, cp from
 // the trainee's current side. A loss may have a lesson, { played, better }, about
@@ -44,18 +43,18 @@ export class Game {
   #high = { percent: 0, cp: null, at: 0 }
 
   constructor({
-    analyst, opponent, color, advantage, relight = 0, line = [], refuted = null, random = Math.random, onMove = () => {},
+    analyst, opponent, color, advantage, relight = 0, random = Math.random, onMove = () => {},
   }) {
-    Object.assign(this, { analyst, opponent, color, advantage, relight, random, onMove: () => {} })
+    Object.assign(this, { analyst, opponent, color, advantage, relight, random, onMove })
     this.record = new GameRecord()
     this.recovery = null
     this.review = null
     this.outcome = null
     this.dark = 0
-    for (const uci of line) this.#advance(uci)
-    this.refuted = refuted
-    this.onMove = onMove
+    this.refuted = null
   }
+
+  resign() { this.#end('lost', null) }
 
   // The moves up to the position on the board.
   get history() { return this.review ? this.#history.slice(0, this.reviewed.at) : this.#history }

@@ -20,8 +20,8 @@ function scripted({ evals = {}, best = {}, stable = () => false, engine = [], re
     lines: async () => [{ uci: engine.shift() }],
   }
 }
-const start = ({ replies = [], relight, line, refuted, ...script }) =>
-  new Game({ analyst: scripted(script), opponent: async () => replies.shift(), color: 'w', advantage: 200, relight, line, refuted })
+const start = ({ replies = [], relight, ...script }) =>
+  new Game({ analyst: scripted(script), opponent: async () => replies.shift(), color: 'w', advantage: 200, relight })
 
 test('a mistake gives away the set amount since the high point', () => {
   const from = cp => winPercent(cp)
@@ -165,18 +165,19 @@ test('enough sound moves relight the torch', async () => {
   assert.equal(await game.play('g2g4'), 'mistake')
 })
 
-test('a game can start partway through, marking the move that failed there before', async () => {
-  const refuted = { uci: 'g2g4', san: 'g4' }
-  const game = start({ line: ['e2e4', 'e7e5'], refuted, evals: { g2g4: -300 } })
-  assert.deepEqual([game.key, game.myTurn, game.refuted], [at('e2e4', 'e7e5'), true, refuted])
-  assert.equal(await game.play('g2g4'), 'mistake')
-  assert.equal(game.record.toPgn(), '1. e4 e5 2. g4')
-})
-
 test('being mated blames the last move of the trainee, not the mate', async () => {
-  const game = start({ line: ['f2f3', 'e7e5'], replies: ['d8h4'], best: { [at('f2f3', 'e7e5')]: -900 }, evals: { g2g4: -950 } })
+  const game = start({
+    replies: ['e7e5', 'd8h4'], evals: { f2f3: -900, g2g4: -950 }, best: { [START]: -900, [at('f2f3', 'e7e5')]: -900 },
+  })
   game.analyst.best = async () => -900
+  await game.play('f2f3'); await game.reply()
   await game.play('g2g4')
   assert.equal(await game.reply(), 'over')
   assert.deepEqual([game.error.san, game.soundHistory.map(h => h.san)], ['g4', ['f3', 'e5']])
+})
+
+test('resigning loses by the error being put right', async () => {
+  const game = await slide()
+  game.resign()
+  assert.deepEqual([game.outcome.result, game.error.san, game.soundHistory.length], ['lost', 'c3', 4])
 })

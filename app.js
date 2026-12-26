@@ -4,11 +4,12 @@ import { MARKER_TYPE, Markers } from './vendor/cm-chessboard/src/extensions/mark
 import { PromotionDialog } from './vendor/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
 import { Analyst } from './analyst.js'
 import { Book, START, applyUci, boardAt, turnOf } from './book.js'
-import { Dungeon, FLOORS, RELIGHT_MOVES, WINS_TO_DESCEND } from './dungeon.js'
-import { describe, drawDungeon } from './dungeonview.js'
+import { Dungeon, GOAL, LIVES, RELIGHT_MOVES } from './dungeon.js'
+import { describeClearance, describeResult, drawDungeon, percent } from './dungeonview.js'
 import { Engine, MATE_CP } from './engine.js'
 import { Explorer } from './explorer.js'
 import { Game, RECOVERY_MOVES, goodOptions } from './game.js'
+import { levelInfo } from './levels.js'
 import { RATINGS, loadMaia } from './maia.js'
 import { humanStyle, opponent, perfectStyle } from './opponent.js'
 import { analysisUrl } from './record.js'
@@ -47,11 +48,15 @@ function maiaRated(rating) {
   return maias.get(rating)
 }
 
-function styleNamed(name) {
-  if (name === STOCKFISH) return perfectStyle(book, analyst)
-  const maia = maiaRated(name)
-  return humanStyle(book, async moves => (await maia)(moves))
+async function predict(rating, moves) {
+  const maia = await maiaRated(String(rating))
+  // Entering a level takes many predictions, and the page should not freeze.
+  await wait(0)
+  return maia(moves)
 }
+const styleNamed = name =>
+  name === STOCKFISH ? perfectStyle(book, analyst) : humanStyle(book, moves => predict(name, moves))
+const levelNamed = name => (name === STOCKFISH ? RATINGS.length : RATINGS.indexOf(Number(name))) + 1
 
 const settings = $('settings')
 settings.elements.rating.append(...[...RATINGS, STOCKFISH].map(name => new Option(name)))
@@ -65,7 +70,7 @@ settings.elements.advantage.value = savedSettings.advantage ?? '200'
 const book = new Book(await (await fetch('book.json')).json())
 const analyst = new Analyst(book, startEngine())
 const explorer = new Explorer(localStorage, book)
-const dungeon = new Dungeon(localStorage)
+const dungeons = Object.fromEntries(['w', 'b'].map(color => [color, new Dungeon(localStorage, color, predict)]))
 
 const board = new Chessboard($('board'), {
   position: START,
@@ -75,9 +80,12 @@ const board = new Chessboard($('board'), {
 })
 
 let game
-// Whether the game counts in the dungeon, and what its result did there.
-let descending
+// The dungeon that the game counts in, if any, its clearance, and what the result did there.
+let dungeon
+let cleared
 let fate
+// The level of the opponent.
+let level
 let recoveries
 let saved
 let busy = false
@@ -93,42 +101,44 @@ function pickSide(colors, replaying) {
 
 const inPeril = () => !!game && !game.outcome && !game.paused && !!game.error
 
-function newGame() {
-  if (descending && inPeril()) conclude('lost')
+async function newGame() {
+  if (dungeon && inPeril()) {
+    game.resign()
+    await conclude(game)
+  }
   const { mode, color, rating, advantage, replay } = Object.fromEntries(new FormData(settings))
-  descending = mode === 'dungeon'
+  const { side, toward } = pickSide(color === 'random' ? ['w', 'b'] : [color], Math.random() < Number(replay))
+  dungeon = mode === 'dungeon' ? dungeons[side] : null
+  level = dungeon ? dungeon.level.number : levelNamed(rating)
+  cleared = 0
   fate = null
-  recoveries = 0
-  const blockader = descending ? dungeon.blockader : null
-  const { side, toward } = blockader ? { side: blockader.color }
-    : pickSide(color === 'random' ? ['w', 'b'] : [color], Math.random() < Number(replay))
-  saved = blockader?.line.length ?? 0
+  recoveries = saved = 0
   const started = game = new Game({
     analyst,
-    opponent: opponent(styleNamed(descending ? String(dungeon.floor.rating) : rating), toward),
+    opponent: opponent(dungeon ? dungeon.style : styleNamed(rating), toward),
     color: side,
     advantage: Number(advantage),
-    relight: descending ? RELIGHT_MOVES : 0,
-    line: blockader?.line,
-    refuted: blockader?.move,
+    relight: dungeon ? RELIGHT_MOVES : 0,
     onMove: () => { if (game === started) render() },
   })
-  say(blockader ? `The Blockader waits where ${blockader.move.san} lost. Play ${colorName(side)} and win from here to get past.`
-    : `You play ${colorName(side)}.`)
+  say(`You play ${colorName(side)}.`)
   render()
-  run(async () => {})
+  run(async () => { if (dungeon) cleared = await dungeon.clearance() })
 }
 
-// Records the end of the game, or of its line if it is given up.
-function conclude(result) {
-  save(game, game.soundHistory, result)
-  $('again').textContent = 'Again'
-  if (!descending) return
-  const event = result === 'won' ? dungeon.won(game.color, game.history)
-    : result === 'lost' ? dungeon.lost(game.color, game.soundHistory, game.error) : 'drawn'
-  fate = describe(event, dungeon)
-  if (event === 'descended') $('again').textContent = 'Descend'
-  else if (dungeon.blockader) $('again').textContent = 'Fight back'
+// Records the result of a game.
+async function conclude(current) {
+  const { history, soundHistory, outcome: { result } } = current
+  save(current, soundHistory, result)
+  if (!dungeon) return
+  const entered = dungeon
+  fate = 'Surveying the dungeon…'
+  if (game === current) render()
+  const change = result === 'won' ? await entered.won(history)
+    : result === 'lost' ? await entered.lost(soundHistory) : { event: 'drawn' }
+  if (game !== current) return
+  fate = describeResult(change, entered)
+  cleared = await entered.clearance()
 }
 
 // Runs one trainee action, then the opponent's replies until it is the trainee's
@@ -200,13 +210,13 @@ async function follow(current, result) {
     recoveries++
     say(`Refuted! That is why ${current.recovery.san} was a mistake.`, 'good')
   }
-  if (result === 'over') conclude(current.outcome.result)
+  if (result === 'over') await conclude(current)
   if (game === current) render()
 }
 
 function save(current, line, result) {
   if (game !== current) return
-  explorer.record(current.color, line, { start: saved, result })
+  explorer.record(current.color, line, { start: saved, result, level })
   saved = line.length
 }
 
@@ -218,10 +228,14 @@ function say(text, tone = '') {
 function render() {
   const { history, key, outcome, recovery, review } = game
   document.body.classList.toggle('red', !!(recovery || review) && !game.paused)
-  document.body.classList.toggle('dungeon', descending)
-  document.body.classList.toggle('dark', descending && game.dark > 0)
-  $('dungeon').hidden = !descending
-  if (descending) drawDungeon($('dungeon'), dungeon, game.dark)
+  document.body.classList.toggle('dungeon', !!dungeon)
+  document.body.classList.toggle('dark', !!dungeon && game.dark > 0)
+  $('dungeon').hidden = !dungeon
+  if (dungeon) {
+    const { level: current, goal, lives } = dungeon
+    drawDungeon($('dungeon'), { level: current, goal, lives, maxLives: LIVES, cleared, dark: game.dark })
+    document.body.style.setProperty('--hue', levelInfo(levelReached(history)).hue)
+  }
   if (board.getOrientation() !== game.side) board.setOrientation(game.side)
   board.setPosition(key, true)
   board.removeMarkers(MARKER_TYPE.square)
@@ -250,6 +264,13 @@ function render() {
   renderTree()
 }
 
+// The highest level of the opponents who first played the moves of a line.
+function levelReached(history) {
+  const levels = explorer.levels(game.color)
+  const replies = history.filter(h => turnOf(h.from) !== game.color)
+  return Math.max(1, ...replies.map(({ from, uci }) => levels[from]?.[uci] ?? level))
+}
+
 const drawArrow = (type, { uci }) => board.addArrow(type, uci.slice(0, 2), uci.slice(2, 4))
 const markMove = (uci, type) => [uci.slice(0, 2), uci.slice(2, 4)].forEach(square => board.addMarker(type, square))
 
@@ -269,17 +290,17 @@ function renderTree() {
   const choosing = !outcome && turnOf(here) === color && book.has(here)
   const options = choosing ? goodOptions(book, here, game.advantage) : []
   const found = options.filter(m => explorer.count(color, here, m.uci)).length
-  drawTree($('tree'), {
-    edges: explorer.edges(color), ends: explorer.ends(color), path, unfound: options.length - found,
-    blockader: descending && dungeon.blockader?.color === color ? dungeon.blockader.key : null,
-  })
   $('caption').textContent = [
     game.paused ? `Refuted in ${plural(recovery.held, 'move')}`
       : recovery && !outcome ? `Refute it: ${recovery.held} of ${RECOVERY_MOVES} moves held`
       : options.length ? `${found} of ${plural(options.length, 'good move')} found here`
       : outcome || book.has(here) ? '' : 'Out of theory',
-    `${plural(explorer.wins(color), 'line')} won as ${colorName(color)}`,
+    dungeon ? describeClearance(cleared, dungeon.goal) : `${plural(explorer.wins(color), 'line')} won as ${colorName(color)}`,
   ].filter(Boolean).join(' · ')
+  drawTree($('tree'), {
+    edges: explorer.edges(color), ends: explorer.ends(color), path, unfound: options.length - found,
+    levels: explorer.levels(color),
+  })
 }
 
 function renderOutcome() {
@@ -287,7 +308,7 @@ function renderOutcome() {
   const { recovery, review } = game
   $('eval').textContent = pawns(cp)
   $('reason').textContent =
-    result === 'won' ? 'You win. Your advantage is stable.'
+    result === 'won' ? `You win. ${boardAt(game.key).isCheckmate() ? 'That is checkmate' : 'Your advantage is stable'}.`
     : result === 'drawn' ? 'A draw, without a mistake.'
     : recovery ? `You lose. ${recovery.san} was a mistake${lesson ? `, and ${lesson.better.san} was the way to show it` : ''}.`
     : review?.inTheDark && lesson ? `You lose, with no torch. ${lesson.better.san} was better than ${lesson.played.san}.`
@@ -305,8 +326,8 @@ function renderSettings() {
   $('opponent').hidden = !practice
   $('rules').hidden = practice
 }
-$('rules').textContent = `${FLOORS.length} floors, each with a stronger opponent. ${WINS_TO_DESCEND} wins open the stairs down. ` +
-  'A loss drops you a floor, and you must beat the position that beat you to get back. ' +
+$('rules').textContent = `Clear lines by winning them. At ${percent(GOAL)} clearance you go up a level, where stronger ` +
+  `opponents open new doors. You have ${LIVES} lives, and lose a level when they run out. Win a lost line to get its life back. ` +
   `Your torch lets you recover from one error, then takes ${RELIGHT_MOVES} good moves to relight.`
 
 const legalMoves = (from, to) =>
@@ -344,7 +365,7 @@ $('go-back').addEventListener('click', () => {
 $('again').addEventListener('click', newGame)
 $('new-game').addEventListener('click', newGame)
 $('menu-button').addEventListener('click', () => {
-  $('leaving').hidden = !descending || !inPeril()
+  $('leaving').hidden = !dungeon || !inPeril()
   $('menu').showModal()
 })
 $('menu').addEventListener('click', event => { if (event.target === $('menu')) $('menu').close() })

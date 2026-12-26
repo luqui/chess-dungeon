@@ -1,72 +1,136 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Dungeon, FLOORS, WINS_TO_DESCEND } from '../dungeon.js'
-import { START, applyUci } from '../book.js'
-import { at, memoryStorage, seeded } from './fixture.js'
+import { Dungeon, GOAL, LIVES } from '../dungeon.js'
+import { levelInfo } from '../levels.js'
+import { START, applyUci, boardAt } from '../book.js'
+import { memoryStorage, seeded } from './fixture.js'
 
-const history = (...line) => {
+const history = line => {
   let key = START
   return line.map(uci => { const from = key; key = applyUci(from, uci).key; return { from, uci, key } })
 }
-const won = (dungeon, ...line) => dungeon.won('w', history(...line))
-const lost = (dungeon, ...line) => dungeon.lost('w', history(...line), { uci: 'g2g4', san: 'g4' })
-const descend = dungeon => Array.from({ length: WINS_TO_DESCEND }, () => won(dungeon, 'd2d4')).at(-1)
+const after = line => line.length && history(line).at(-1).key
+// White always answers alike, and Black has the same few replies everywhere.
+const ANSWERS = ['e2e4', 'd2d3', 'a2a3', 'h2h3', 'c2c3', 'b2b3', 'f2f3', 'g2g3', 'a3a4', 'h3h4']
+const REPLIES = { a7a6: 0.5, b7b6: 0.3, c7c6: 0.15, d7d6: 0.05 }
+const replies = async (rating, line) => {
+  const legal = boardAt(line.length ? after(line) : START).moves({ verbose: true }).map(m => m.lan)
+  const left = Object.entries(REPLIES).filter(([uci]) => legal.includes(uci))
+  const total = left.reduce((sum, [, p]) => sum + p, 0)
+  return Object.fromEntries(left.map(([uci, p]) => [uci, p / total]))
+}
+const dungeonOf = (storage = memoryStorage(), predict = replies) => new Dungeon(storage, 'w', predict)
 
-test('enough wins open the stairs to a stronger opponent', () => {
-  const dungeon = new Dungeon(memoryStorage())
-  const { rating } = dungeon.floor
-  for (let i = 1; i < WINS_TO_DESCEND; i++) assert.equal(won(dungeon, 'd2d4'), 'won')
-  assert.equal(won(dungeon, 'd2d4'), 'descended')
-  assert.ok(dungeon.floor.rating > rating)
-  assert.equal(dungeon.wins, 0)
-})
+// Every line that a level leads to, with how likely the opponent is to choose it.
+async function lines(level, line = [ANSWERS[0]], reach = 1, chance = 1) {
+  const open = Object.entries(await replies(level.rating, line)).filter(([, p]) => p * reach >= level.cutoff)
+  if (!open.length) return [{ line, chance }]
+  const total = open.reduce((sum, [, p]) => sum + p, 0)
+  const deeper = open.map(([uci, p]) => lines(level, [...line, uci, ANSWERS[(line.length + 1) / 2]], reach * p, chance * p / total))
+  return (await Promise.all(deeper)).flat()
+}
 
-test('a loss drops you a floor, and a win through the position that beat you brings you back', () => {
-  const storage = memoryStorage()
-  const dungeon = new Dungeon(storage)
-  descend(dungeon)
-  assert.equal(lost(dungeon, 'e2e4', 'e7e5'), 'fell')
-  const reopened = new Dungeon(storage)
-  assert.equal(reopened.depth, 0)
-  assert.deepEqual(reopened.blockader,
-    { color: 'w', key: at('e2e4', 'e7e5'), line: ['e2e4', 'e7e5'], move: { uci: 'g2g4', san: 'g4' } })
-  assert.equal(won(reopened, 'e2e4', 'c7c5'), 'won')
-  assert.equal(reopened.depth, 0, 'the blockader was not on the way')
-  assert.equal(won(reopened, 'e2e4', 'e7e5', 'g1f3'), 'descended')
-  assert.deepEqual([reopened.depth, reopened.blockader], [1, null])
-})
-
-test('one win beats every blockader it passes, but only those of its colour', () => {
-  const dungeon = new Dungeon(memoryStorage())
-  descend(dungeon); descend(dungeon)
-  lost(dungeon, 'e2e4', 'e7e5'); lost(dungeon, 'e2e4', 'e7e5')
-  dungeon.won('b', history('e2e4', 'e7e5', 'g1f3'))
-  assert.deepEqual([dungeon.depth, !!dungeon.blockader], [0, true])
-  won(dungeon, 'e2e4', 'e7e5', 'g1f3')
-  assert.deepEqual([dungeon.depth, dungeon.blockader], [1, null])
-})
-
-test('losing on the top floor is no shortcut down', () => {
-  const dungeon = new Dungeon(memoryStorage())
-  won(dungeon, 'd2d4')
-  assert.equal(lost(dungeon, 'e2e4'), 'stayed')
-  assert.deepEqual([dungeon.depth, dungeon.wins], [0, 0])
-  assert.equal(won(dungeon, 'e2e4', 'e7e5'), 'won')
-})
-
-test('any run of results keeps to the dungeon, one floor at a time', () => {
-  for (let seed = 1; seed <= 50; seed++) {
-    const random = seeded(seed * 7919)
-    const dungeon = new Dungeon(memoryStorage())
-    for (let i = 0; i < 100; i++) {
-      const { depth, blockader } = dungeon
-      const wins = random() < 0.75
-      const result = wins ? won(dungeon, ...(blockader?.line ?? []), ...(blockader ? ['a2a3'] : ['d2d4'])) : lost(dungeon, 'e2e4', 'e7e5')
-      const change = { won: 0, descended: 1, cleared: 0, fell: -1, stayed: 0 }[result]
-      assert.equal(dungeon.depth, depth + change)
-      assert.ok(FLOORS[dungeon.depth] && dungeon.wins < WINS_TO_DESCEND, `seed ${seed}`)
-      if (result === 'cleared') assert.equal(depth, FLOORS.length - 1)
-      if (!wins) assert.ok(dungeon.blockader)
+test('clearance is the chance that the opponent stays in lines you have beaten', async () => {
+  for (const number of [1, 3, 6]) {
+    const storage = memoryStorage()
+    const random = seeded(number * 7919)
+    const all = await lines(levelInfo(number))
+    assert.ok(Math.abs(all.reduce((sum, l) => sum + l.chance, 0) - 1) < 1e-9)
+    storage.setItem('openings-dungeon-w', JSON.stringify({ level: number, goal: 2, fallen: [], rooms: {}, replies: {} }))
+    const dungeon = dungeonOf(storage)
+    assert.equal(await dungeon.clearance(), 0)
+    // Lines that transpose share rooms, so a line is beaten once all its rooms are.
+    const beaten = new Set([START])
+    for (let i = 0; i < 12; i++) {
+      const { line } = all[Math.floor(random() * all.length)]
+      await dungeon.won(history([...line, 'g7g6']))
+      history(line).forEach(h => beaten.add(h.key))
+      const expected = all.filter(l => history(l.line).every(h => beaten.has(h.key))).reduce((sum, l) => sum + l.chance, 0)
+      assert.ok(Math.abs(await dungeon.clearance() - expected) < 1e-3, `level ${number}, win ${i}`)
     }
   }
+})
+
+test('enough clearance opens the next level, with a stronger opponent and more doors', async () => {
+  const storage = memoryStorage()
+  const dungeon = dungeonOf(storage)
+  const { rating, cutoff } = dungeon.level
+  let events = []
+  for (const { line } of (await lines(dungeon.level)).sort((a, b) => b.chance - a.chance)) {
+    const { event, cleared } = await dungeon.won(history(line))
+    events.push(event)
+    assert.equal(event === 'rose', cleared >= GOAL)
+    if (event === 'rose') break
+  }
+  assert.equal(events.at(-1), 'rose')
+  assert.ok(dungeon.level.number === 2 && dungeon.level.rating > rating && dungeon.level.cutoff < cutoff)
+  assert.equal(dungeonOf(storage).level.number, 2)
+  assert.ok(await dungeon.clearance() < 1, 'there is more to clear')
+})
+
+test('levels never run out', () => {
+  const levels = [1, 5, 9, 10, 30].map(levelInfo)
+  assert.ok(levels.every(l => l.name && l.rating && l.cutoff > 0))
+  assert.ok(levels.every((l, i) => !i || l.cutoff < levels[i - 1].cutoff))
+})
+
+test('a loss takes a life, and winning through the same line gives it back', async () => {
+  const dungeon = dungeonOf()
+  const [first, ...others] = await lines(dungeon.level)
+  const second = others.find(({ line }) => !history(line).some(h => h.key === after(first.line)))
+  assert.equal((await dungeon.lost(history(first.line))).event, 'lost')
+  assert.equal(dungeon.lives, LIVES - 1)
+  await dungeon.won(history(second.line))
+  assert.equal(dungeon.lives, LIVES - 1, 'another line does not help')
+  assert.equal((await dungeon.won(history([...first.line, 'g7g6']))).regained, 1)
+  assert.equal(dungeon.lives, LIVES)
+})
+
+test('a line lost again must be cleared again', async () => {
+  const dungeon = dungeonOf()
+  const [{ line, chance }] = await lines(dungeon.level)
+  await dungeon.won(history(line))
+  assert.ok(Math.abs(await dungeon.clearance() - chance) < 1e-3)
+  await dungeon.lost(history([...line, 'g7g6']))
+  assert.equal(await dungeon.clearance(), 0)
+})
+
+test('an early blunder costs a life, but not the lines already cleared', async () => {
+  const dungeon = dungeonOf()
+  const [{ line, chance }] = await lines(dungeon.level)
+  await dungeon.won(history(line))
+  await dungeon.lost([])
+  assert.equal(dungeon.lives, LIVES - 1)
+  assert.ok(Math.abs(await dungeon.clearance() - chance) < 1e-3)
+})
+
+test('losing every life drops a level, with more of it to clear', async () => {
+  const storage = memoryStorage()
+  const dungeon = dungeonOf(storage)
+  for (const { line } of await lines(levelInfo(1))) if (dungeon.level.number === 1) await dungeon.won(history(line))
+  assert.equal(dungeon.level.number, 2)
+  const results = []
+  for (let i = 0; i < LIVES; i++) results.push((await dungeon.lost(history(['e2e4', 'a7a6']))).event)
+  assert.deepEqual(results, [...Array(LIVES - 1).fill('lost'), 'fell'])
+  assert.deepEqual([dungeon.level.number, dungeon.lives], [1, LIVES])
+  assert.ok(dungeon.goal > GOAL && dungeon.goal <= 1 && await dungeon.clearance() < dungeon.goal)
+  for (let i = 0; i < LIVES; i++) await dungeon.lost(history(['e2e4']))
+  assert.equal(dungeon.level.number, 1, 'there is nothing below the first level')
+})
+
+test('the opponent opens only the doors of the level, and prefers those you have not cleared', async () => {
+  const dungeon = dungeonOf()
+  const weights = async () => Object.fromEntries((await dungeon.style(history(['e2e4']))).map(m => [m.uci, m.weight]))
+  const fresh = await weights()
+  assert.deepEqual(Object.keys(fresh), ['a7a6', 'b7b6', 'c7c6'], 'd6 is too rare for the first level')
+  for (const { line } of await lines(dungeon.level)) if (line[1] === 'a7a6') await dungeon.won(history(line))
+  const later = await weights()
+  assert.ok(later.a7a6 > 0 && later.a7a6 < fresh.a7a6 && later.b7b6 === fresh.b7b6)
+})
+
+test('past the last door the opponent plays on like a person', async () => {
+  const dungeon = dungeonOf()
+  const [{ line }] = await lines(dungeon.level)
+  const expected = await replies(dungeon.level.rating, line)
+  assert.deepEqual(Object.fromEntries((await dungeon.style(history(line))).map(m => [m.uci, m.weight])), expected)
 })
