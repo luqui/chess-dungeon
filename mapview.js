@@ -1,4 +1,4 @@
-import { boxIn } from './atlas.js'
+import { boxIn, widen } from './atlas.js'
 import { frame, inside as within, sideways } from './camera.js'
 import { newlyCleared } from './dungeon.js'
 import { Survey, drawGlow } from './ground.js'
@@ -136,11 +136,13 @@ export class MapView {
   #travel(resized, share) {
     const wing = this.here
     const box = frame(wing.shape, this.focus, wing.parent ? SHARES.wing : share)
-    box.x += sideways(boxIn({ wing, box }, this.atlas.root), this.panel)
+    const around = widen({ wing, box }, this.panel)
+    if (!around.wing.parent) box.x += sideways(around.box, this.panel)
     const target = { wing, box }
     if (sameView(this.#journey?.target, target) && this.#view && !resized) return
-    const still = !this.#view || resized || matchMedia('(prefers-reduced-motion: reduce)').matches
-    this.#journey = still ? stay(target) : headFor(this.#journey, target, this.#clock, TRAVEL_MS)
+    const isCut = !this.#view || resized || matchMedia('(prefers-reduced-motion: reduce)').matches
+    this.#journey = isCut ? stay(target) : headFor(this.#journey, target, this.#clock, TRAVEL_MS)
+    const still = this.#clock >= this.#journey.until
     this.#hasArrived = false
     if (still) this.plates.clear()
     this.#tasks = still ? [] : sights(this.#journey, this.#clock, this.panel, ZOOM_STEP).map(view => ({ view }))

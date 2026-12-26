@@ -57,3 +57,22 @@ test('all that a journey passes is in the picture of a sight, at about its size'
     }
   }
 })
+
+test('a journey starts where the view was, or is over at once, however deep the places are', () => {
+  const atlas = new Atlas(book)
+  const shuffle = ['g1f3', 'g8f6', 'f3g1', 'f6g8']
+  const viewOf = plies => {
+    const wing = atlas.find(Array.from({ length: plies }, (_, i) => shuffle[i % 4]))
+    return { wing, box: frame(wing.shape, focus, 0.95) }
+  }
+  for (const from of [0, 1, 2, 9, 20, 60, 500]) for (const to of [0, 1, 3, 10, 21, 58, 499]) {
+    const [start, target] = [viewOf(from), viewOf(to)]
+    const journey = headFor(stay(start), target, 0, MS)
+    assert.ok(journey.until === MS || Math.abs(from - to) > 5, `a short way is travelled, from ${from} to ${to}`)
+    const seen = boxIn(journey.at(0), (journey.until === MS ? start : target).wing)
+    const { box } = journey.until === MS ? start : target
+    for (const side of ['x', 'y', 'width', 'height']) {
+      assert.ok(Math.abs(seen[side] - box[side]) < 0.01, `${side} from ${from} to ${to}: ${seen[side]} is not ${box[side]}`)
+    }
+  }
+})

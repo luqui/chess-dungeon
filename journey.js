@@ -3,6 +3,9 @@ import { between } from './camera.js'
 
 const clamp = t => Math.min(1, Math.max(0, t))
 const mix = (a, b, t) => a + (b - a) * t
+// The largest change in size that is travelled. Beyond it a zoom would be a blur, and
+// numbers would be too coarse to tell where things are.
+const FARTHEST = 1e6
 const ease = t => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2)
 
 // A journey is a view for every time, `at(t)`. From the time `until`, it is `target`.
@@ -10,9 +13,12 @@ const ease = t => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2)
 export const stay = view => ({ target: view, until: -Infinity, scope: view.wing, at: () => view })
 
 // Leaves a journey for another target. The old one goes on beneath the new one, which
-// takes over gradually, so that the view neither jumps nor stops.
+// takes over gradually, so that the view neither jumps nor stops. A target that is too far
+// away is reached at once.
 export function headFor(journey, target, now, duration) {
   const old = now >= journey.until ? stay(journey.target) : journey
+  const zoom = boxIn(old.at(now), target.wing).width / target.box.width
+  if (!(zoom < FARTHEST && zoom > 1 / FARTHEST)) return stay(target)
   const known = new Set(around(old.scope))
   const scope = around(target.wing).find(wing => known.has(wing))
   const end = boxIn(target, scope)

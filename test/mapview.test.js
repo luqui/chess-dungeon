@@ -143,3 +143,15 @@ test('the map waits for the guesses that it needs, and goes to the last place it
   assert.equal(view.here.uci, 'e2e4')
   assert.deepEqual(answers, [], 'it knows all that it shows')
 })
+
+test('the map shows places however deep they are', async () => {
+  const deep = Array.from({ length: 500 }, (_, i) => ['g1f3', 'g8f6', 'f3g1', 'f6g8'][i % 4])
+  const { show, view, run, canvases } = await openMap({ explored: [deep] })
+  for (const plies of [500, 0, 499]) {
+    show(plies, deep)
+    while (run(16));
+    const light = canvases[1].picture.cells.reduce((sum, x) => sum + x, 0)
+    assert.ok(light > 1, `there is something to see at ${plies} plies: ${light}`)
+    assert.ok(view.stepAt(195, 120), 'which can be pointed at')
+  }
+})
