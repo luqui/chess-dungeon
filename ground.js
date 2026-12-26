@@ -151,30 +151,33 @@ export class Survey {
   // and `alpha` how far what is around it has given way to its parts.
   #visitUnplanned(wing, box, isLit, alpha = 1) {
     if (this.#isHidden(box)) return
+    const { uncharted, parent } = wing
     const isExplored = wing.uci && this.isExplored(wing)
+    // Where the trainee has been, they see all the ways on.
+    if (uncharted && (!parent.parent || this.isExplored(parent))) return this.#visitParts(wing, box, isLit, alpha)
+    // The moves that the book leaves out are not looked into before they are played.
+    const isClosed = !isExplored && (isLit || uncharted || parent?.uncharted)
+    if (isExplored) this.#addTrodden(wing, box, isLit, alpha)
     if (isLit) {
-      this.#add('seen', wing, box, { fill: `rgb(0 0 0 / ${isExplored ? 0 : 0.4})`, line: 'rgb(0 0 0 / 0.28)', lineWidth: 0.8, alpha })
-      if (!isExplored) return
-    } else if (isExplored) this.#addTrodden(wing, box, alpha)
-    else if (wing.uncharted) return this.#addUndiscovered(wing, box, alpha)
-    else this.#addUndiscovered(wing, box, alpha * (1 - emergence(box, DETAILED)))
-    this.#visitParts(wing, box, isLit, alpha)
+      const fill = `rgb(0 0 0 / ${isExplored ? 0 : 0.4})`
+      this.#add('seen', wing, box, { fill, line: 'rgb(0 0 0 / 0.28)', lineWidth: 0.8, alpha })
+    } else if (!isExplored) this.#addUndiscovered(wing, box, isClosed ? alpha : alpha * (1 - emergence(box, DETAILED)))
+    if (!isClosed) this.#visitParts(wing, box, isLit, alpha)
   }
 
-  // Visits what is in a wing. Moves that the book leaves out only show where the trainee has been.
   #visitParts(wing, box, isLit, alpha = 1) {
     const share = alpha * emergence(box, DETAILED)
     if (!share) return
-    const parts = this.#open(wing)?.filter(next => !wing.uncharted || this.isExplored(next)) ?? []
-    for (const next of parts) this.#visitUnplanned(next, within(box, next.place), isLit, share)
+    for (const next of this.#open(wing) ?? []) this.#visitUnplanned(next, within(box, next.place), isLit, share)
   }
 
   #hueOf(key) { return levelInfo(this.levelOf(key)).hue }
 
   // Marks where the trainee has been. The mark fades from the ground that they are further inside of.
-  #addTrodden(wing, box, alpha) {
+  #addTrodden(wing, box, isLit, alpha) {
     const excess = Math.max(box.width / this.focus.width, box.height / this.focus.height) - 1
-    const fill = this.isCleared(wing) ? `hsl(${this.#hueOf(wing.key)} 58% 54% / 0.4)` : 'rgb(214 200 170 / 0.13)'
+    const light = `hsl(${this.#hueOf(wing.key)} 58%`
+    const fill = isLit ? `${light} 66% / 0.2)` : this.isCleared(wing) ? `${light} 54% / 0.4)` : 'rgb(214 200 170 / 0.13)'
     this.#add('seen', wing, box, { fill, alpha: alpha * (1 - clamp(excess / SURROUNDING)) })
   }
 

@@ -5,7 +5,7 @@ import { Atlas } from '../atlas.js'
 import { Book, START, applyUci } from '../book.js'
 import { Dungeon } from '../dungeon.js'
 import { MapView } from '../mapview.js'
-import { memoryStorage } from './fixture.js'
+import { at, memoryStorage } from './fixture.js'
 import { fakeScreen } from './screen.js'
 
 const book = new Book(JSON.parse(readFileSync(new URL('../book.json', import.meta.url))))
@@ -19,17 +19,18 @@ const popular = async (rating, moves) => {
   return Object.fromEntries(theory.map(m => [m.uci, m.games / games]))
 }
 
-async function openMap() {
+// `explored` are the lines that the trainee has played, and `cleared` the rooms of the level.
+async function openMap({ cleared = line, explored = [line] } = {}) {
   const dungeon = new Dungeon(memoryStorage(), 'w', popular)
-  dungeon.clear(line.map((uci, i) => ({ uci, key: line.slice(0, i + 1).reduce((key, u) => applyUci(key, u).key, START) })))
+  dungeon.clear(cleared.map((uci, i) => ({ uci, key: at(...cleared.slice(0, i + 1)) })))
   const plan = await dungeon.plan()
   const { element, ...screen } = fakeScreen(panel)
   const view = new MapView(element, new Atlas(book), book)
-  const explored = new Set(line.map((_, i) => line.slice(0, i + 1).join()))
+  const trodden = new Set(explored.flatMap(moves => moves.map((_, i) => moves.slice(0, i + 1).join())))
   const lineOf = wing => (wing?.parent ? [...lineOf(wing.parent), ...(wing.uci ? [wing.uci] : [])] : [])
-  const known = wing => explored.has(lineOf(wing).join())
-  const show = plies => view.show(plan, line.slice(0, plies), { levelOf: () => 1, isExplored: known, isCleared: known, focus })
-  return { show, ...screen }
+  const known = wing => trodden.has(lineOf(wing).join())
+  const show = (plies, moves = line) => view.show(plan, moves.slice(0, plies), { levelOf: () => 1, isExplored: known, isCleared: known, focus })
+  return { show, view, ...screen }
 }
 
 test('nothing jumps on the map, whenever the next move comes', async () => {
@@ -78,4 +79,35 @@ test('the map fits its place on the page, even when that changes later', async (
   while (run(16));
   resize({ width: 0, height: 0 })
   assert.equal(run(16), null, 'a hidden map does nothing')
+})
+
+test('every place that the trainee has been shows on the map, in and out of the book', async () => {
+  const way = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5', 'g8f6', 'e1g1', 'f6e4', 'f1e1', 'd7d5', 'b1c3', 'e4c3', 'd2c3', 'f8e7']
+  const ambush = [...way.slice(0, 11), 'c8g4', 'c3e4']
+  const points = []
+  for (let x = 15; x < 375; x += 10) for (let y = 65; y < 175; y += 10) points.push([x, y])
+  const stops = [way, ambush].flatMap(moves => moves.map((_, i) => [i + 1, moves]).slice(2))
+  // What each point leads to at every stop, and how light it is.
+  const look = async explored => {
+    const { show, view, run, canvases: [, { picture }] } = await openMap({ cleared: way.slice(0, 2), explored })
+    return stops.map(([plies, moves]) => {
+      show(plies, moves)
+      while (run(16));
+      return points.map(([x, y]) => ({
+        uci: view.stepAt(x, y)?.uci, light: picture.cells[2 * (Math.floor(y / 10) * picture.columns + Math.floor(x / 10))],
+      }))
+    })
+  }
+  const [unknown, known] = [await look([]), await look([way, ambush])]
+  stops.forEach(([plies, moves], stop) => {
+    const so = moves.slice(0, plies).join()
+    const isLit = test => {
+      const gains = known[stop].flatMap((point, i) => (test(point) ? [point.light - unknown[stop][i].light] : []))
+      return gains.reduce((sum, gain) => sum + gain, 0) > 0.02 * gains.length
+    }
+    assert.ok(isLit(() => true), `the trainee's place after ${so}`)
+    for (const next of [way, ambush].filter(m => m.length > plies && m.slice(0, plies).join() === so).map(m => m[plies])) {
+      assert.ok(isLit(({ uci }) => uci === next), `the way to ${next} after ${so}`)
+    }
+  })
 })
