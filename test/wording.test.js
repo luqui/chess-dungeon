@@ -55,7 +55,7 @@ test('all that is said is short, plain and in one style', () => {
   const said = [
     ...Object.values(standings).map(game => standing(game, true)),
     ...Object.values(standings).map(game => standing({ ...game, side: 'w', color: 'w' }, true)),
-    remarks.ambush({ color: 'b', san: 'c5' }), remarks.reclaimed(12), remarks.repaired('Nf3', 'h3'), remarks.same('h3'), remarks.held('Nxe5'),
+    remarks.ambush({ color: 'b', san: 'c5' }), remarks.reclaimed, remarks.repaired('Nf3', 'h3'), remarks.same('h3'), remarks.held('Nxe5'),
     pointing.back, pointing.fog, pointing.stuck, pointing.move('Nf3', true), pointing.move('Nf3', false),
     ...['died', 'won', 'drawn', 'lost'].map(result => ending({ result, cp: 200, lost: 12 }, { side: 'w', key: at('e2e4') })),
     ...[{ seen: 0, isTheory: true }, { seen: 3, isTheory: true }, { isTheory: false }, { isTheory: true, cost: [20, -130] }]
@@ -64,6 +64,13 @@ test('all that is said is short, plain and in one style', () => {
     ...['portal', 'walk'].map(via => news({ result: 'home', via, cp: 200, banked: 3, isRecord: true, rose: true }, { color: 'w', level })),
     ...rules(0.7).map(([title, detail]) => ({ title, detail })),
   ]
+  const labels = [
+    captions.found(1, 8), captions.held(1, 6), captions.stake(1), captions.won(2, 'w'), captions.outside, gate.name('w'),
+    gate.level(level), gate.progress(0.4, 0.7), gate.rooms({ score: 23, best: 6, carried: 0 }), gate.rooms({ score: 23, best: 6, carried: 2 }), gate.rooms({ score: 0 }), gate.grave(2, place), gate.action(true),
+  ]
+  for (const text of [...said.flatMap(words => Object.values(words).flat()), ...labels]) {
+    assert.doesNotMatch(text, /rooms? (\w+ )?(brought|at stake|lost|to win back|you lost)|(lose|bring|win|new) (\w+ )?(rooms?|them)/, `rooms stay where they are: ${text}`)
+  }
   for (const { title, detail, note } of said) {
     if (title !== undefined) assert.match(title, /^[A-Z0-9][^.!?]{2,24}$/, title)
     for (const text of [detail, note].filter(Boolean)) {
@@ -72,8 +79,5 @@ test('all that is said is short, plain and in one style', () => {
       for (const sentence of text.split(/(?<!\d)\. /)) assert.ok(sentence.split(' ').length <= 20, sentence)
     }
   }
-  for (const label of [
-    captions.found(1, 8), captions.held(1, 6), captions.stake(1), captions.won(2, 'w'), captions.outside, gate.name('w'),
-    gate.level(level), gate.progress(0.4, 0.7), gate.rooms({ score: 23, best: 6, carried: 0 }), gate.rooms({ score: 23, best: 6, carried: 2 }), gate.rooms({ score: 0 }), gate.grave(2, place), gate.action(true),
-  ]) assert.doesNotMatch(label, /[.!]$|undefined|NaN/, label)
+  for (const label of labels) assert.doesNotMatch(label, /[.!]$|undefined|NaN/, label)
 })

@@ -259,7 +259,7 @@ async function follow(current, result) {
     const { from, san } = current.history.at(-1)
     remark = remarks.ambush({ color: turnOf(from), san })
   }
-  if (current.reclaimed) remark = remarks.reclaimed(current.reclaimed)
+  if (current.reclaimed) remark = remarks.reclaimed
   if (result === 'over') {
     await conclude(current)
     if (current.outcome.result === 'home') return enterTown(current)
