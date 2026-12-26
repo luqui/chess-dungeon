@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { MATE_CP } from '../engine.js'
 import { levelInfo } from '../levels.js'
-import { captions, ceremony, ending, gate, news, noteOnMove, pointing, remarks, rules, standing } from '../voice.js'
+import { achieved, captions, ceremony, ending, gate, news, noteOnMove, pointing, remarks, rules, standing } from '../voice.js'
 import { evalFor, limitFor, moveText } from '../wording.js'
 import { at } from './fixture.js'
 
@@ -68,7 +68,7 @@ test('all that is said is short, plain and in one style', () => {
   ]
   const labels = [
     captions.found(1, 8), captions.held(1, 6), captions.stake(1), captions.won(2, 'w'), captions.outside, gate.name('w'),
-    gate.level(level), gate.progress({ home: 123, goal: 500 }, 2), gate.haul({ best: 6, carried: 0 }), gate.haul({ best: 6, carried: 2 }), gate.haul({ best: 0, carried: 0 }), captions.progress({ home: 123, goal: 500 }), gate.grave(2, place), gate.action(true),
+    achieved.level(level), gate.closed('b'), achieved.progress({ home: 123, goal: 500 }, 2), achieved.haul({ best: 6, carried: 0 }), achieved.haul({ best: 6, carried: 2 }), achieved.haul({ best: 0, carried: 0 }), captions.progress({ home: 123, goal: 500 }), gate.grave(2, place), gate.action(true),
   ]
   for (const text of [...said.flatMap(words => Object.values(words).flat()), ...labels]) {
     assert.doesNotMatch(text, /rooms? (\w+ )?(brought|at stake|lost|to win back|you lost)|(lose|bring|win|new) (\w+ )?(rooms?|them)/, `rooms stay where they are: ${text}`)

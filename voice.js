@@ -107,17 +107,22 @@ export const ceremony = ({ number, name, rating }) => ({
   detail: number > LEVELS ? 'Your opponent knows still rarer lines.' : `Your opponent is now rated ${rating}, and knows rarer lines.`,
 })
 
-export const gate = {
-  name: color => `${colorName(color)}\u2019s dungeon`,
-  level: ({ number, name, rating }) => `Level ${number} \u00b7 ${name} \u00b7 opponent ${rating}`,
+export const achieved = {
+  level: ({ number, rating }) => `Level ${number} \u00b7 opponent ${rating}`,
   progress: ({ home, goal }, level) => `${home} of ${goal} loot for level ${level + 1}`,
   haul: ({ best, carried }) => (carried ? `Carrying ${carried} loot` : best ? `Best haul ${best}` : 'No haul yet'),
+}
+
+export const gate = {
+  name: color => `${colorName(color)}\u2019s gate`,
+  closed: away => `Finish your run as ${colorName(away)} first`,
   grave: (count, place) => `${count} loot to pick up after ${place.move}`,
   action: isAway => (isAway ? 'Continue' : 'Set out'),
 }
 
 export const rules = goal => [
   ['Goal', 'Clear rooms and bring their loot back to town. A room is a position where it is your move.'],
+  ['Gates', 'You go in as White or as Black. Loot and levels count for both.'],
   ['Loot', 'Each room you clear gives one loot. The room only stays cleared if you bring its loot home.'],
   ['Stable', 'No ordinary move loses much. Reaching stable ground clears the rooms behind you. You may go back or play on.'],
   ['Unstable', 'You must play on until it is stable.'],

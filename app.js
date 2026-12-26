@@ -6,8 +6,9 @@ import { Analyst } from './analyst.js'
 import { Book, START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
 import { Atlas, around } from './atlas.js'
 import { celebrate, prepareScene } from './ceremony.js'
-import { Dungeon, GOAL } from './dungeon.js'
+import { Dungeon } from './dungeon.js'
 import { drawDungeon, drawStake } from './dungeonview.js'
+import { GOAL, Quest } from './quest.js'
 import { drawDuel } from './duelview.js'
 import { Engine } from './engine.js'
 import { Expedition } from './expedition.js'
@@ -25,7 +26,7 @@ import { watchPointer } from './pointer.js'
 import { analysisUrl } from './record.js'
 import { RECOVERY_MOVES } from './refutation.js'
 import { connect } from './remote.js'
-import { drawGate, drawNews } from './townview.js'
+import { drawGate, drawNews, drawQuest } from './townview.js'
 import { layoutTree } from './treelayout.js'
 import { drawTree } from './treeview.js'
 import { captions, ending, news, noteOnMove, pointing, remarks, rules, standing } from './voice.js'
@@ -64,7 +65,8 @@ const [bookData] = await Promise.all([fetch('book.json').then(response => respon
 const book = new Book(bookData)
 const analyst = new Analyst(book, startEngine())
 const explorer = new Explorer(localStorage, book)
-const dungeons = Object.fromEntries(['w', 'b'].map(color => [color, new Dungeon(localStorage, color, predict)]))
+const quest = new Quest(localStorage)
+const dungeons = Object.fromEntries(['w', 'b'].map(color => [color, new Dungeon(quest, color, predict)]))
 
 const board = new Chessboard($('board'), {
   position: START,
@@ -82,7 +84,7 @@ const gates = [...document.querySelectorAll('.gate')].map(element => ({
 
 // A Game in practice, an Expedition into a dungeon, or null in town.
 let game = null
-// The dungeon of the expedition, if it is one, and its plan.
+// The dungeon of the expedition, by the gate it went in, if it is one, and its plan.
 let dungeon
 let plan
 // The level of the opponent.
@@ -108,11 +110,11 @@ function enterTown(trip = null) {
   document.body.className = 'town'
   show('town')
   drawNews($('news'), trip && news(trip.outcome, {
-    color: trip.color, level: dungeons[trip.color].level, place: placeOf(trip.soundHistory),
+    color: trip.color, level: quest.level, place: placeOf(trip.soundHistory),
   }), trip?.outcome.loot)
   if (trip) $('news').querySelector('.analysis').href = analysisOf(trip)
-  drawGates()
-  if (trip?.outcome.rose) openLevel(dungeons[trip.color])
+  drawTown()
+  if (trip?.outcome.rose) openLevel(quest)
 }
 
 async function openLevel({ level, hoard }) {
@@ -120,13 +122,17 @@ async function openLevel({ level, hoard }) {
   await celebrate($('ceremony'), { level, goal: GOAL, loot: hoard.slice(-GOAL) })
 }
 
-const drawGates = () => gates.forEach(gate =>
-  renderGate(gate).catch(error => { if (!game) drawNews($('news'), { ...remarks.failure(error.message), badges: [] }) }))
+function drawTown() {
+  drawQuest($('quest'), quest)
+  for (const gate of gates) {
+    renderGate(gate).catch(error => { if (!game) drawNews($('news'), { ...remarks.failure(error.message), badges: [] }) })
+  }
+}
 
 async function renderGate({ element, color, map }) {
   const at = dungeons[color]
   const { grave } = at
-  drawGate(element, { color, dungeon: at, place: grave && placeOf(new Line({ moves: grave.line }).history) })
+  drawGate(element, { color, level: quest.level, away: quest.away, grave, place: grave && placeOf(new Line({ moves: grave.line }).history) })
   const surveyed = await at.plan()
   if (game) return
   map.show(surveyed, [], { ...knowledgeOf(color), focus: element, namesIn: element.querySelector('.view'), share: 1, grave })
@@ -144,7 +150,7 @@ function start(created) {
 function setOut(color) {
   dungeon = dungeons[color]
   plan = null
-  level = dungeon.level.number
+  level = quest.level.number
   const toward = dungeon.grave ? dungeon.wayToGrave : maybeTowardLosses(color)
   start(new Expedition({
     ...playersOf(color, dungeon.style, toward), dungeon,
@@ -313,7 +319,7 @@ function render() {
   $('dungeon').hidden = !dungeon
   if (dungeon) {
     drawDungeon($('dungeon'), {
-      level: dungeon.level, progress: dungeon.progress,
+      level: quest.level, progress: quest.progress,
     })
     document.body.style.setProperty('--hue', levelInfo(levelReached(history)).hue)
   }
@@ -363,7 +369,7 @@ function knowledgeOf(color) {
     // The level of the opponents who lead to a position. Doors never opened belong to the present one.
     levelOf: key => {
       nodes ??= layoutTree(explorer.edges(color), START, explorer.levels(color)).nodes
-      return nodes.get(key)?.level || dungeons[color].level.number
+      return nodes.get(key)?.level || quest.level.number
     },
     isExplored: ({ parent, uci }) => explorer.count(color, parent.key, uci) > 0,
     hasLoot: wing => dungeons[color].hasLoot(around(wing).map(({ key }) => key).reverse()),
@@ -397,7 +403,7 @@ function renderTree() {
     : options.length ? captions.found(found, options.length)
     : outcome || book.has(here) ? '' : captions.outside
   $('stake').hidden = !!outcome
-  if (dungeon) drawStake($('stake'), dungeon.loot)
+  if (dungeon) drawStake($('stake'), quest.loot)
   else $('stake').textContent = captions.won(explorer.wins(color), color)
   $('map').hidden = !dungeon
   $('clearing').hidden = !dungeon || isRefuting
@@ -405,7 +411,7 @@ function renderTree() {
   $('tree').toggleAttribute('hidden', !!dungeon || isRefuting)
   if (isRefuting) return drawDuel($('duel'), { side: game.side, evals: recovery.evals, hold: recovery.hold, moves: RECOVERY_MOVES })
   if (dungeon) {
-    if (plan) mapView.show(plan, line.map(h => h.uci), { ...knowledgeOf(color), focus: $('clearing'), grave: dungeon.grave, carried: dungeon.loot, purse: $('stake') })
+    if (plan) mapView.show(plan, line.map(h => h.uci), { ...knowledgeOf(color), focus: $('clearing'), grave: dungeon.grave, carried: quest.loot, purse: $('stake') })
     return
   }
   drawTree($('tree'), {
@@ -551,8 +557,8 @@ document.addEventListener('keydown', event => {
 })
 
 $('start-fresh').addEventListener('click', () => {
-  if (!confirm('Erase your map, levels and rooms for both colours? This cannot be undone.')) return
-  for (const progress of [explorer, ...Object.values(dungeons)]) progress.forget()
+  if (!confirm('Erase your map, level and loot? This cannot be undone.')) return
+  for (const progress of [explorer, quest]) progress.forget()
   location.reload()
 })
 for (const button of document.querySelectorAll('.menu')) {
@@ -569,13 +575,13 @@ $('to-town').addEventListener('click', () => {
 for (const dialog of document.querySelectorAll('dialog')) {
   dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close() })
 }
-window.addEventListener('resize', () => (game ? renderTree() : drawGates()))
+window.addEventListener('resize', () => (game ? renderTree() : drawTown()))
 settings.addEventListener('change', () => {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(Object.fromEntries(new FormData(settings))))
   restart()
 })
 
-const away = gates.find(({ color }) => dungeons[color].journey)
-if (away) setOut(away.color)
+const { away } = quest
+if (away) setOut(away)
 else enterTown()
 if (!away && ['w', 'b'].every(color => !Object.keys(explorer.edges(color)).length)) $('guide').showModal()

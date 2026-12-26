@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Dungeon, clearanceOf, newlyCleared } from '../dungeon.js'
+import { Quest } from '../quest.js'
 import { levelInfo } from '../levels.js'
 import { START, applyUci, boardAt, turnOf } from '../book.js'
 import { memoryStorage, seeded } from './fixture.js'
@@ -20,7 +21,7 @@ const replies = async (rating, line) => {
   return Object.fromEntries(left.map(([uci, p]) => [uci, p / total]))
 }
 const clearance = async dungeon => clearanceOf(await dungeon.plan())
-const dungeonOf = (storage = memoryStorage(), predict = replies) => new Dungeon(storage, 'w', predict)
+const dungeonOf = (storage = memoryStorage(), predict = replies) => new Dungeon(new Quest(storage), 'w', predict)
 
 // Every line that a level leads to, with how likely the opponent is to choose it.
 async function lines(level, line = [ANSWERS[0]], reach = 1, chance = 1) {
@@ -31,7 +32,7 @@ async function lines(level, line = [ANSWERS[0]], reach = 1, chance = 1) {
   return (await Promise.all(deeper)).flat()
 }
 
-const storageAt = level => memoryStorage({ 'openings-dungeon-w': JSON.stringify({ version: 2, level }) })
+const storageAt = level => memoryStorage({ 'openings-dungeon': JSON.stringify({ level }) })
 const roomsOn = line => history(line).filter(h => turnOf(h.key) === 'w').map(h => h.key)
 
 test('clearance is the chance that the opponent stops in a cleared room', async () => {
@@ -66,47 +67,47 @@ test('clearance is the chance that the opponent stops in a cleared room', async 
 
 test('bringing home enough loot opens the next level, with a stronger opponent and more doors', async () => {
   const storage = memoryStorage()
-  const open = () => new Dungeon(storage, 'w', replies, 5)
+  const open = () => new Dungeon(new Quest(storage, 5), 'w', replies)
   const dungeon = open()
-  const { rating, cutoff } = dungeon.level
-  const all = await lines(dungeon.level)
+  const { rating, cutoff } = dungeon.quest.level
+  const all = await lines(dungeon.quest.level)
   const loot = new Set()
   let level = 1
   for (const { line } of all.slice(0, 8)) {
     dungeon.clear(history(line))
-    assert.equal(dungeon.level.number, level, 'nothing opens on the way')
-    const { rose } = await dungeon.goHome()
+    assert.equal(dungeon.quest.level.number, level, 'nothing opens on the way')
+    const { rose } = await dungeon.quest.goHome()
     roomsOn(line).forEach(key => loot.add(key))
     if (rose) level++
-    assert.deepEqual([dungeon.level.number, dungeon.progress], [level, { home: loot.size - 5 * (level - 1), carried: 0, goal: 5 }], 'what is left over counts')
+    assert.deepEqual([dungeon.quest.level.number, dungeon.quest.progress], [level, { home: loot.size - 5 * (level - 1), carried: 0, goal: 5 }], 'what is left over counts')
   }
   assert.equal(level, 1 + Math.floor(loot.size / 5))
-  assert.ok(dungeon.level.rating > rating && dungeon.level.cutoff < cutoff)
-  assert.deepEqual([open().level, open().progress], [dungeon.level, dungeon.progress])
+  assert.ok(dungeon.quest.level.rating > rating && dungeon.quest.level.cutoff < cutoff)
+  assert.deepEqual([open().quest.level, open().quest.progress], [dungeon.quest.level, dungeon.quest.progress])
 })
 
 test('there is no loot in a room with a portal, nor beyond it, but it is there on other ways', async () => {
   const dungeon = dungeonOf()
-  const all = await lines(dungeon.level)
+  const all = await lines(dungeon.quest.level)
   const { line } = all.find(l => l.line.length >= 7)
   const hasLoot = plies => dungeon.hasLoot(history(line.slice(0, plies)).map(h => h.key))
   assert.deepEqual([hasLoot(2), hasLoot(4), hasLoot(6)], [true, true, true])
   dungeon.clear(history(line.slice(0, 4)), true)
-  assert.deepEqual(dungeon.loot, roomsOn(line.slice(0, 3)))
+  assert.deepEqual(dungeon.quest.loot, roomsOn(line.slice(0, 3)))
   assert.deepEqual([hasLoot(2), hasLoot(4), hasLoot(6)], [false, false, false], 'found, never there, and beyond the portal')
   dungeon.clear(history(line.slice(0, 7)))
-  assert.deepEqual(dungeon.loot, roomsOn(line.slice(0, 3)))
+  assert.deepEqual(dungeon.quest.loot, roomsOn(line.slice(0, 3)))
   assert.ok(roomsOn(line.slice(0, 7)).every(key => dungeon.isCleared(key)), 'they are cleared all the same')
   assert.deepEqual(roomsOn(line.slice(0, 7)).map(key => dungeon.hasPortal(key)), [false, true, false])
   await dungeon.die(history(line))
   assert.deepEqual(dungeon.grave.loot, roomsOn(line.slice(0, 3)))
   assert.equal(hasLoot(2), false, 'it lies in the grave')
   assert.equal(dungeon.clear(history(line)), 1)
-  assert.deepEqual(dungeon.loot, roomsOn(line.slice(0, 3)))
+  assert.deepEqual(dungeon.quest.loot, roomsOn(line.slice(0, 3)))
   const other = all.find(l => l.line[1] !== line[1]).line
   dungeon.clear(history(other))
   // Ways may meet again.
-  assert.equal(dungeon.carried, 1 + roomsOn(other).filter(key => !roomsOn(line).includes(key)).length)
+  assert.equal(dungeon.quest.carried, 1 + roomsOn(other).filter(key => !roomsOn(line).includes(key)).length)
 })
 
 test('levels never run out', () => {
@@ -117,21 +118,21 @@ test('levels never run out', () => {
 
 test('a lost trip takes its rooms with it, but not those brought home before', async () => {
   const dungeon = dungeonOf()
-  const [first, ...others] = await lines(dungeon.level)
+  const [first, ...others] = await lines(dungeon.quest.level)
   const second = others.find(({ line }) => !roomsOn(line).some(key => roomsOn(first.line).includes(key)))
   dungeon.clear(history(first.line))
-  assert.deepEqual([dungeon.carried, dungeon.hoard], [roomsOn(first.line).length, []])
-  assert.deepEqual([dungeon.loot, dungeon.hoard], [roomsOn(first.line), []])
-  const { banked, loot } = await dungeon.goHome()
+  assert.deepEqual([dungeon.quest.carried, dungeon.quest.hoard], [roomsOn(first.line).length, []])
+  assert.deepEqual([dungeon.quest.loot, dungeon.quest.hoard], [roomsOn(first.line), []])
+  const { banked, loot } = await dungeon.quest.goHome()
   assert.deepEqual([banked, loot], [roomsOn(first.line).length, roomsOn(first.line)])
-  assert.deepEqual([dungeon.loot, dungeon.hoard], [[], roomsOn(first.line)])
+  assert.deepEqual([dungeon.quest.loot, dungeon.quest.hoard], [[], roomsOn(first.line)])
   const before = await clearance(dungeon)
   dungeon.saveJourney({ line: second.line })
   dungeon.clear(history([...first.line.slice(0, 2), first.line[2]]))
   dungeon.clear(history(second.line))
   assert.equal((await dungeon.die(history(second.line))).lost, roomsOn(second.line).length)
-  assert.deepEqual([await clearance(dungeon), dungeon.carried, dungeon.journey], [before, 0, null])
-  assert.ok(dungeon.state.rooms[roomsOn(second.line)[0]], 'the trainee still remembers them')
+  assert.deepEqual([await clearance(dungeon), dungeon.quest.carried, dungeon.journey], [before, 0, null])
+  assert.ok(dungeon.side.rooms[roomsOn(second.line)[0]], 'the trainee still remembers them')
 })
 
 test('rooms lost by dying are won back by clearing the place of death, unless the trainee dies first', async () => {
@@ -145,11 +146,11 @@ test('rooms lost by dying are won back by clearing the place of death, unless th
   const rooms = roomsOn(first.line).length
 
   const back = await lose()
-  assert.deepEqual([back.hoard.length + back.carried, back.grave.count, back.grave.loot], [0, rooms, roomsOn(first.line)])
+  assert.deepEqual([back.quest.hoard.length + back.quest.carried, back.grave.count, back.grave.loot], [0, rooms, roomsOn(first.line)])
   assert.deepEqual([...back.wayToGrave], history(first.line).map(h => h.key))
   assert.equal(back.clear(history(second.line)), 0, 'elsewhere there is nothing')
   assert.equal(back.clear(history(first.line)), rooms)
-  assert.deepEqual([back.grave, back.carried], [null, rooms + roomsOn(second.line).length], 'they are at stake again')
+  assert.deepEqual([back.grave, back.quest.carried], [null, rooms + roomsOn(second.line).length], 'they are at stake again')
   assert.equal(back.clear(history(first.line)), 0, 'only once')
 
   const again = await lose()
@@ -158,21 +159,21 @@ test('rooms lost by dying are won back by clearing the place of death, unless th
 
   const home = await lose()
   home.clear(history(second.line.slice(0, 3)))
-  await home.goHome()
+  await home.quest.goHome()
   assert.equal(home.grave.count, rooms, 'they wait for as long as it takes')
 })
 
 test('a run that brings home more rooms than any before is a record', async () => {
   const dungeon = dungeonOf()
-  const all = await lines(dungeon.level)
+  const all = await lines(dungeon.quest.level)
   const records = []
   for (const plies of [3, 7, 3]) {
     dungeon.clear(history(all.find(l => !dungeon.isCleared(roomsOn(l.line)[0])).line.slice(0, plies)))
-    const { banked, isRecord } = await dungeon.goHome()
+    const { banked, isRecord } = await dungeon.quest.goHome()
     records.push([banked, isRecord])
   }
   assert.deepEqual(records, [[1, true], [3, true], [1, false]])
-  assert.equal(dungeon.best, 3)
+  assert.equal(dungeon.quest.best, 3)
 })
 
 test('progress from when rooms were cleared by winning is kept', async () => {
@@ -180,9 +181,73 @@ test('progress from when rooms were cleared by winning is kept', async () => {
   const rooms = { [key]: { won: true, end: false, moves: ['d2d3'] }, [START]: { won: false, end: false, moves: ['e2e4'] } }
   const old = { level: 3, goal: 0.8, fallen: [START], rooms, replies: { [key]: [] } }
   const dungeon = dungeonOf(memoryStorage({ 'openings-dungeon-w': JSON.stringify(old) }))
-  assert.deepEqual([dungeon.level.number, dungeon.isCleared(key), dungeon.isCleared(START), dungeon.hoard], [3, true, false, [key]])
-  assert.equal(dungeon.progress.home, 0, 'the level it had reached begins anew')
-  assert.deepEqual([dungeon.state.fallen, dungeon.state.replies], [[], {}])
+  assert.deepEqual([dungeon.quest.level.number, dungeon.isCleared(key), dungeon.isCleared(START), dungeon.quest.hoard], [3, true, false, [key]])
+  assert.equal(dungeon.quest.progress.home, 0, 'the level it had reached begins anew')
+  assert.deepEqual([dungeon.side.fallen, dungeon.side.replies], [[], {}])
+})
+
+// As Black, the trainee always answers alike too.
+const blackLine = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5']
+const blackRooms = line => history(line).filter(h => turnOf(h.key) === 'b').map(h => h.key)
+const gatesOf = (storage, goal) => {
+  const quest = new Quest(storage, goal)
+  return { quest, white: new Dungeon(quest, 'w', replies), black: new Dungeon(quest, 'b', replies) }
+}
+
+test('both gates lead to one level and one hoard, but each has its own rooms', async () => {
+  const storage = memoryStorage()
+  const { quest, white, black } = gatesOf(storage, 5)
+  white.clear(history(blackLine.slice(0, 4)))
+  assert.throws(() => black.clear(history(blackLine)), 'nobody is on both sides at once')
+  assert.throws(() => black.saveJourney({ line: blackLine }))
+  assert.equal((await quest.goHome()).rose, false)
+  assert.ok(blackLine.every((_, i) => !black.isCleared(after(blackLine.slice(0, i + 1)))), 'what is clear as White is not as Black')
+  black.clear(history(blackLine))
+  assert.equal((await quest.goHome()).rose, true, 'loot from both counts')
+  assert.deepEqual([quest.level.number, quest.hoard.length, quest.best], [2, 5, 3])
+  assert.deepEqual(gatesOf(storage, 5).quest.state, quest.state)
+})
+
+test('a trip and a grave belong to the gate they began at, and there is one of each', async () => {
+  const { quest, white, black } = gatesOf(memoryStorage())
+  white.saveJourney({ line: ['e2e4'] })
+  assert.deepEqual([quest.away, white.journey, black.journey], ['w', { line: ['e2e4'] }, null])
+  white.clear(history(blackLine.slice(0, 4)))
+  await white.die(history(blackLine.slice(0, 4)))
+  assert.deepEqual([quest.away, white.grave.count, black.grave, black.wayToGrave.size], [null, 2, null, 0])
+  assert.equal(black.clear(history(blackLine)), 0)
+  assert.equal(white.grave.count, 2)
+  await black.die(history(blackLine))
+  assert.deepEqual([white.grave, black.grave.count], [null, 3], 'the next death takes its place')
+})
+
+test('when each gate had its own dungeon, no loot is lost by joining them', async () => {
+  const roomsOf = keys => Object.fromEntries(keys.map(key => [key, { cleared: true, moves: [] }]))
+  const [w, b] = [history(blackLine.slice(0, 4)).map(h => h.key), history(blackLine).map(h => h.key)]
+  const [mine, theirs] = [roomsOn(blackLine.slice(0, 4)), blackRooms(blackLine)]
+  const open = (white, black) => gatesOf(memoryStorage({
+    'openings-dungeon-w': JSON.stringify({ version: 2, ...white }), 'openings-dungeon-b': JSON.stringify({ version: 2, ...black }),
+  }))
+  const grave = keys => ({ line: ['e2e4'], rooms: keys })
+
+  const home = open({ level: 3, spent: 1, best: 2, rooms: roomsOf(w), fallen: [w[0]] }, { level: 1, spent: 0, best: 3, rooms: roomsOf(b) })
+  assert.deepEqual([home.quest.level.number, home.quest.best, home.quest.progress.home], [3, 3, mine.length + theirs.length - 1])
+  assert.deepEqual([...home.quest.hoard].sort(), [...mine, ...theirs].sort())
+  assert.deepEqual([home.white.side.fallen, home.black.side.fallen], [[w[0]], []])
+
+  const unpaid = open({ level: 3, rooms: roomsOf(w) }, { level: 1, rooms: roomsOf(b) })
+  assert.equal(unpaid.quest.progress.home, theirs.length, 'levels were not always paid for with loot')
+
+  const away = open(
+    { level: 1, rooms: roomsOf(w), trip: w, journey: { line: blackLine.slice(0, 4) }, grave: grave([after(['d2d4', 'd7d5'])]) },
+    { level: 1, rooms: roomsOf(b), trip: b, journey: { line: blackLine } })
+  assert.deepEqual([away.quest.away, away.quest.loot, away.quest.hoard], ['b', theirs, mine], 'the other trip is home')
+  assert.deepEqual([away.black.journey, away.white.grave.count], [{ line: blackLine }, 1])
+
+  const one = gatesOf(memoryStorage({ 'openings-dungeon-b': JSON.stringify({ version: 2, level: 2, spent: 0, rooms: roomsOf(b) }) }))
+  assert.deepEqual([one.quest.level.number, one.quest.hoard], [2, theirs])
+  one.quest.forget()
+  assert.deepEqual(gatesOf(one.quest.storage).quest.state, gatesOf(memoryStorage()).quest.state, 'forgetting is for good')
 })
 
 test('the opponent opens only the doors of the level, and prefers those you have not cleared', async () => {
@@ -190,26 +255,26 @@ test('the opponent opens only the doors of the level, and prefers those you have
   const weights = async () => Object.fromEntries((await dungeon.style(history(['e2e4']))).map(m => [m.uci, m.weight]))
   const fresh = await weights()
   assert.deepEqual(Object.keys(fresh), ['a7a6', 'b7b6', 'c7c6'], 'd6 is too rare for the first level')
-  for (const { line } of await lines(dungeon.level)) if (line[1] === 'a7a6') dungeon.clear(history(line))
+  for (const { line } of await lines(dungeon.quest.level)) if (line[1] === 'a7a6') dungeon.clear(history(line))
   const later = await weights()
   assert.ok(later.a7a6 > 0 && later.a7a6 < fresh.a7a6 && later.b7b6 === fresh.b7b6)
 })
 
 test('past the last door the opponent plays on like a person', async () => {
   const dungeon = dungeonOf()
-  const [{ line }] = await lines(dungeon.level)
-  const expected = await replies(dungeon.level.rating, line)
+  const [{ line }] = await lines(dungeon.quest.level)
+  const expected = await replies(dungeon.quest.level.rating, line)
   assert.deepEqual(Object.fromEntries((await dungeon.style(history(line))).map(m => [m.uci, m.weight])), expected)
 })
 
 test('forgetting returns to an untouched first level', async () => {
   const storage = memoryStorage()
   const dungeon = dungeonOf(storage)
-  for (const { line } of await lines(dungeon.level)) dungeon.clear(history(line))
-  await dungeon.goHome()
+  for (const { line } of await lines(dungeon.quest.level)) dungeon.clear(history(line))
+  await dungeon.quest.goHome()
   dungeon.saveJourney({ line: ['e2e4'] })
-  dungeon.forget()
-  assert.deepEqual(dungeonOf(storage).state, dungeonOf().state)
+  dungeon.quest.forget()
+  assert.deepEqual(dungeonOf(storage).quest.state, dungeonOf().quest.state)
 })
 
 const finalRooms = (node, chance = 1) =>
@@ -217,7 +282,7 @@ const finalRooms = (node, chance = 1) =>
 
 test('the plan has a room for every line of the level, as likely as the line', async () => {
   const dungeon = dungeonOf(storageAt(3))
-  const all = await lines(dungeon.level)
+  const all = await lines(dungeon.quest.level)
   for (const { line } of all) dungeon.clear(history(line))
   const rooms = finalRooms(await dungeon.plan())
   assert.deepEqual(rooms.map(r => [r.key, r.chance.toFixed(3)]).sort(), all.map(l => [roomsOn(l.line).at(-1), l.chance.toFixed(3)]).sort())
@@ -227,11 +292,11 @@ test('the plan has a room for every line of the level, as likely as the line', a
 test('the plan tells cleared, entered and dark rooms apart, and marks where trips were lost', async () => {
   const dungeon = dungeonOf()
   assert.deepEqual((await dungeon.plan()).state, 'dark')
-  const [first, ...others] = await lines(dungeon.level)
+  const [first, ...others] = await lines(dungeon.quest.level)
   const second = others.find(({ line }) => !roomsOn(line).some(key => roomsOn(first.line).includes(key)))
   const place = line => line.slice(0, -1)
   dungeon.clear(history(place(first.line)))
-  await dungeon.goHome()
+  await dungeon.quest.goHome()
   dungeon.enter(history(place(second.line)))
   await dungeon.die(history(place(second.line)))
   const plan = await dungeon.plan()
@@ -254,7 +319,7 @@ test('only rooms won since are newly cleared, not the parts of a room that was',
 })
 
 test('as Black, the first doors show before any are opened', async () => {
-  const dungeon = new Dungeon(memoryStorage(), 'b', async () => ({ e2e4: 0.6, d2d4: 0.35, g2g4: 0.05 }))
+  const dungeon = new Dungeon(new Quest(memoryStorage()), 'b', async () => ({ e2e4: 0.6, d2d4: 0.35, g2g4: 0.05 }))
   assert.deepEqual((await dungeon.plan()).rooms.map(r => [r.key, r.state]), [[after(['e2e4']), 'dark'], [after(['d2d4']), 'dark']])
   assert.equal(await clearance(dungeon), 0)
 })
@@ -264,7 +329,7 @@ test('a level is surveyed once, even if the page is closed', async () => {
   let asked = 0
   const counting = (...args) => { asked++; return replies(...args) }
   const dungeon = dungeonOf(storage, counting)
-  for (const { line } of await lines(dungeon.level)) dungeon.clear(history(line))
+  for (const { line } of await lines(dungeon.quest.level)) dungeon.clear(history(line))
   const plan = await dungeon.plan()
   const before = asked
   assert.deepEqual(await dungeonOf(storage, counting).plan(), plan)

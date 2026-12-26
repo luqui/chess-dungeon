@@ -1,26 +1,37 @@
 import { drawProgress } from './dungeonview.js'
 import { LEVELS, levelInfo } from './levels.js'
 import { lootIcon, sorted, tally } from './loot.js'
-import { gate } from './voice.js'
+import { achieved, gate } from './voice.js'
 
-// Draws the way into a dungeon. `place` is where its grave is.
-export function drawGate(element, { color, dungeon, place }) {
-  const { level, grave, journey, progress } = dungeon
-  const set = (name, text) => { element.querySelector(`.${name}`).textContent = text }
+const setter = element => (name, text) => { element.querySelector(`.${name}`).textContent = text }
+
+// Draws what the trainee has achieved.
+export function drawQuest(element, { level, progress, best, carried, hoard }) {
+  const set = setter(element)
   drawProgress(element, { progress, hue: level.hue })
-  set('name', gate.name(color))
-  set('depth', gate.level(level))
-  set('progress', gate.progress(progress, level.number))
-  set('best', gate.haul(dungeon))
-  element.querySelector('.hoard').replaceChildren(...tally(dungeon.hoard).map(([kind, count]) => {
+  set('name', level.name)
+  set('depth', achieved.level(level))
+  set('progress', achieved.progress(progress, level.number))
+  set('best', achieved.haul({ best, carried }))
+  element.querySelector('.hoard').replaceChildren(...tally(hoard).map(([kind, count]) => {
     const pile = document.createElement('span')
     pile.append(lootIcon(kind), count)
     return pile
   }))
-  set('grave', grave ? gate.grave(grave.count, place) : '')
-  set('action', gate.action(!!journey))
   element.querySelector('.levels').innerHTML = Array.from({ length: LEVELS }, (_, i) =>
     `<i class="${i + 1 < level.number ? 'done' : i + 1 === level.number ? 'here' : ''}" style="--hue: ${levelInfo(i + 1).hue}"></i>`).join('')
+}
+
+// Draws the way in for one colour. `away` is the colour that the trainee is on a trip as,
+// or null, and `place` is where the grave is, if it is on this side.
+export function drawGate(element, { color, level, away, grave, place }) {
+  const set = setter(element)
+  const isClosed = !!away && away !== color
+  element.style.setProperty('--hue', level.hue)
+  element.disabled = isClosed
+  set('name', gate.name(color))
+  set('note', isClosed ? gate.closed(away) : grave ? gate.grave(grave.count, place) : '')
+  set('action', isClosed ? '' : gate.action(!!away))
 }
 
 const MOST_ICONS = 40

@@ -5,6 +5,7 @@ import { Atlas, boxIn } from '../atlas.js'
 import { Book, START, applyUci } from '../book.js'
 import { frame } from '../camera.js'
 import { Dungeon } from '../dungeon.js'
+import { Quest } from '../quest.js'
 import { MapView } from '../mapview.js'
 import { at, memoryStorage } from './fixture.js'
 import { loadArt } from '../loot.js'
@@ -23,7 +24,7 @@ const popular = async (rating, moves) => {
 
 // `explored` are the lines that the trainee has played, and `cleared` the rooms of the level.
 async function openMap({ cleared = line, explored = [line], guess } = {}) {
-  const dungeon = new Dungeon(memoryStorage(), 'w', popular)
+  const dungeon = new Dungeon(new Quest(memoryStorage()), 'w', popular)
   dungeon.clear(cleared.map((uci, i) => ({ uci, key: at(...cleared.slice(0, i + 1)) })))
   const plan = await dungeon.plan()
   const { element, ...screen } = fakeScreen(panel)

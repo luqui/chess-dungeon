@@ -151,7 +151,7 @@ export class Expedition {
   }
 
   async #goHome(via) {
-    this.outcome = { result: 'home', via, cp: this.footing?.cp, ...await this.dungeon.goHome() }
+    this.outcome = { result: 'home', via, cp: this.footing?.cp, ...this.dungeon.quest.goHome() }
     return 'over'
   }
 
