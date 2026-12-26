@@ -50,6 +50,17 @@ h1 {
 #tree .won { fill: var(--good); }
 #tree .lost { fill: var(--bad); }
 #tree .hollow { fill: var(--bg); stroke: var(--dim); }
+#tree .lit { filter: drop-shadow(0 0 1.5px hsl(35 90% 60% / 0.5)); }
+#tree .rooms path { stroke: none; transition: opacity 0.6s; }
+#tree .rooms .cleared { fill: hsl(var(--hue) 58% 56%); }
+#tree .rooms .entered { fill: hsl(var(--hue) 22% 24%); }
+#tree .rooms .dark { fill: #0a0908; stroke: #38322a; stroke-width: 0.7; }
+#tree .rooms .away { opacity: 0.22; }
+#tree .rooms .kindled { animation: kindle 2.5s ease-out; }
+@keyframes kindle { 0%, 20% { fill: #0a0908; } 50% { fill: #fff1cf; } }
+#tree .fallen { fill: var(--bad); stroke: #000; stroke-width: 2px; paint-order: stroke; text-anchor: middle; dominant-baseline: central; }
+#tree .here { fill: none; stroke: var(--text); stroke-width: 1.6; opacity: 0; transition: all 0.5s; }
+#tree .here.inside { opacity: 1; }
 #caption { font-size: 0.8rem; color: var(--dim); }
 #feedback { min-height: 2.8em; margin-top: 0.3rem; }
 #feedback.good { color: var(--good); }

@@ -4,7 +4,7 @@ import { MARKER_TYPE, Markers } from './vendor/cm-chessboard/src/extensions/mark
 import { PromotionDialog } from './vendor/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
 import { Analyst } from './analyst.js'
 import { Book, START, applyUci, boardAt, turnOf } from './book.js'
-import { Dungeon, GOAL, LIVES, RELIGHT_MOVES } from './dungeon.js'
+import { Dungeon, GOAL, LIVES, RELIGHT_MOVES, clearanceOf } from './dungeon.js'
 import { describeClearance, describeResult, drawDungeon, percent } from './dungeonview.js'
 import { Engine, MATE_CP } from './engine.js'
 import { Explorer } from './explorer.js'
@@ -12,7 +12,9 @@ import { Game, RECOVERY_MOVES, goodOptions } from './game.js'
 import { levelInfo } from './levels.js'
 import { RATINGS, loadMaia } from './maia.js'
 import { humanStyle, opponent, perfectStyle } from './opponent.js'
+import { PlanView } from './planview.js'
 import { analysisUrl } from './record.js'
+import { layoutTree } from './treelayout.js'
 import { drawTree } from './treeview.js'
 
 const REPLY_DELAY_MS = 250
@@ -79,10 +81,12 @@ const board = new Chessboard($('board'), {
   extensions: [{ class: Markers, props: { autoMarkers: MARKER_TYPE.frame } }, { class: Arrows }, { class: PromotionDialog }],
 })
 
+const planView = new PlanView($('tree'))
+
 let game
-// The dungeon that the game counts in, if any, its clearance, and what the result did there.
+// The dungeon that the game counts in, if any, its plan, and what the result did there.
 let dungeon
-let cleared
+let plan
 let fate
 // The level of the opponent.
 let level
@@ -99,6 +103,7 @@ function pickSide(colors, replaying) {
   return choices[Math.floor(Math.random() * choices.length)]
 }
 
+const cleared = () => (plan ? clearanceOf(plan) : 0)
 const inPeril = () => !!game && !game.outcome && !game.paused && !!game.error
 
 async function newGame() {
@@ -108,9 +113,10 @@ async function newGame() {
   }
   const { mode, color, rating, advantage, replay } = Object.fromEntries(new FormData(settings))
   const { side, toward } = pickSide(color === 'random' ? ['w', 'b'] : [color], Math.random() < Number(replay))
-  dungeon = mode === 'dungeon' ? dungeons[side] : null
+  const entering = mode === 'dungeon' ? dungeons[side] : null
+  if (entering !== dungeon) plan = null
+  dungeon = entering
   level = dungeon ? dungeon.level.number : levelNamed(rating)
-  cleared = 0
   fate = null
   recoveries = saved = 0
   const started = game = new Game({
@@ -123,7 +129,11 @@ async function newGame() {
   })
   say(`You play ${colorName(side)}.`)
   render()
-  run(async () => { if (dungeon) cleared = await dungeon.clearance() })
+  run(async () => {
+    if (!dungeon) return
+    const surveyed = await dungeon.plan()
+    if (game === started) plan = surveyed
+  })
 }
 
 // Records the result of a game.
@@ -138,7 +148,8 @@ async function conclude(current) {
     : result === 'lost' ? await entered.lost(soundHistory) : { event: 'drawn' }
   if (game !== current) return
   fate = describeResult(change, entered)
-  cleared = await entered.clearance()
+  const surveyed = await entered.plan()
+  if (game === current) plan = surveyed
 }
 
 // Runs one trainee action, then the opponent's replies until it is the trainee's
@@ -233,7 +244,7 @@ function render() {
   $('dungeon').hidden = !dungeon
   if (dungeon) {
     const { level: current, goal, lives } = dungeon
-    drawDungeon($('dungeon'), { level: current, goal, lives, maxLives: LIVES, cleared, dark: game.dark })
+    drawDungeon($('dungeon'), { level: current, goal, lives, maxLives: LIVES, cleared: cleared(), dark: game.dark })
     document.body.style.setProperty('--hue', levelInfo(levelReached(history)).hue)
   }
   if (board.getOrientation() !== game.side) board.setOrientation(game.side)
@@ -271,6 +282,16 @@ function levelReached(history) {
   return Math.max(1, ...replies.map(({ from, uci }) => levels[from]?.[uci] ?? level))
 }
 
+// Maps positions to the level of the opponents who lead there. Doors never opened
+// belong to the present level.
+function levelsOnMap(color) {
+  let nodes
+  return key => {
+    nodes ??= layoutTree(explorer.edges(color), START, explorer.levels(color)).nodes
+    return nodes.get(key)?.level || dungeon.level.number
+  }
+}
+
 const drawArrow = (type, { uci }) => board.addArrow(type, uci.slice(0, 2), uci.slice(2, 4))
 const markMove = (uci, type) => [uci.slice(0, 2), uci.slice(2, 4)].forEach(square => board.addMarker(type, square))
 
@@ -295,8 +316,12 @@ function renderTree() {
       : recovery && !outcome ? `Refute it: ${recovery.held} of ${RECOVERY_MOVES} moves held`
       : options.length ? `${found} of ${plural(options.length, 'good move')} found here`
       : outcome || book.has(here) ? '' : 'Out of theory',
-    dungeon ? describeClearance(cleared, dungeon.goal) : `${plural(explorer.wins(color), 'line')} won as ${colorName(color)}`,
+    dungeon ? describeClearance(cleared(), dungeon.goal) : `${plural(explorer.wins(color), 'line')} won as ${colorName(color)}`,
   ].filter(Boolean).join(' · ')
+  if (dungeon) {
+    if (plan) planView.draw(plan, path, levelsOnMap(color))
+    return
+  }
   drawTree($('tree'), {
     edges: explorer.edges(color), ends: explorer.ends(color), path, unfound: options.length - found,
     levels: explorer.levels(color),
