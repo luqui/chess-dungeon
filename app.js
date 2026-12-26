@@ -13,7 +13,6 @@ import { analysisUrl } from './record.js'
 import { drawTree } from './treeview.js'
 
 const REPLY_DELAY_MS = 250
-const REVEAL_DELAY_MS = 900
 const STOCKFISH = 'Stockfish'
 const SETTINGS_KEY = 'openings-settings'
 
@@ -98,7 +97,7 @@ async function run(action) {
   setBusy(true)
   try {
     await action()
-    while (live() && !current.outcome && !current.myTurn) {
+    while (live() && !current.outcome && !current.paused && !current.myTurn) {
       await wait(REPLY_DELAY_MS)
       if (!live()) return
       const result = await current.reply()
@@ -155,10 +154,9 @@ async function follow(current, result) {
     const { moves, cp, highCp } = current.review
     say(`You slid from ${pawns(highCp)} to ${pawns(cp)} over ${moves.length} moves. Step back and improve one.`, 'bad')
   }
-  if (result === 'recovered') {
+  if (result === 'refuted') {
     recoveries++
-    say(`You see why ${current.refuted.san} was a mistake. Now find something better.`, 'good')
-    await wait(REVEAL_DELAY_MS)
+    say(`Refuted! That is why ${current.recovery.san} was a mistake.`, 'good')
   }
   if (result === 'over') save(current, playedLine(current), current.outcome.result)
   if (game === current) render()
@@ -181,7 +179,7 @@ function say(text, tone = '') {
 
 function render() {
   const { history, key, outcome, recovery, review } = game
-  document.body.classList.toggle('red', !!(recovery || review))
+  document.body.classList.toggle('red', !!(recovery || review) && !game.paused)
   if (board.getOrientation() !== game.side) board.setOrientation(game.side)
   board.setPosition(key, true)
   board.removeMarkers(MARKER_TYPE.square)
@@ -195,6 +193,7 @@ function render() {
     drawArrow(ARROW_TYPE.danger, outcome.lesson.played)
     drawArrow(ARROW_TYPE.success, outcome.lesson.better)
   }
+  $('go-back').hidden = !game.paused
   $('stepper').hidden = !review || !!outcome
 
   $('opening').textContent = [START, ...history.map(h => h.key)].map(k => book.name(k)).filter(Boolean).at(-1) ?? 'Openings'
@@ -230,7 +229,8 @@ function renderTree() {
   const found = options.filter(m => explorer.count(color, here, m.uci)).length
   drawTree($('tree'), { edges: explorer.edges(color), ends: explorer.ends(color), path, unfound: options.length - found })
   $('caption').textContent = [
-    recovery && !outcome ? `Refute it: ${recovery.held} of ${RECOVERY_MOVES} moves held`
+    game.paused ? `Refuted in ${plural(recovery.held, 'move')}`
+      : recovery && !outcome ? `Refute it: ${recovery.held} of ${RECOVERY_MOVES} moves held`
       : options.length ? `${found} of ${plural(options.length, 'good move')} found here`
       : outcome || book.has(here) ? '' : 'Out of theory',
     `${plural(explorer.wins(color), 'line')} won as ${colorName(color)}`,
@@ -281,6 +281,11 @@ for (const [id, direction] of [['step-back', -1], ['step-forward', 1]]) {
     render()
   })
 }
+$('go-back').addEventListener('click', () => {
+  game.goBack()
+  say(`Now find something better than ${game.refuted.san}.`)
+  render()
+})
 $('again').addEventListener('click', newGame)
 $('new-game').addEventListener('click', newGame)
 $('menu-button').addEventListener('click', () => $('menu').showModal())

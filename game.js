@@ -51,7 +51,9 @@ export class Game {
   get history() { return this.review ? this.#history.slice(0, this.reviewed.at) : this.#history }
   get key() { return this.history.at(-1)?.key ?? START }
   get side() { return this.recovery ? other(this.color) : this.color }
-  get myTurn() { return !this.outcome && turnOf(this.key) === this.side }
+  // Whether a finished refutation waits for goBack().
+  get paused() { return !this.outcome && !!this.recovery?.done }
+  get myTurn() { return !this.outcome && !this.paused && turnOf(this.key) === this.side }
 
   // The move being reconsidered.
   get reviewed() { return this.review.moves[this.review.cursor] }
@@ -64,7 +66,8 @@ export class Game {
   // Plays the trainee's move. Resolves to
   // - 'good' or 'over'
   // - 'mistake' or 'slide', which start a recovery or a review
-  // - 'recovered' or 'repaired', which end them
+  // - 'refuted', which ends a recovery, though the board stays until goBack()
+  // - 'repaired', which ends a review
   // - 'same' for repeating the move under review, which changes nothing.
   async play(uci) {
     if (this.recovery) return this.#refute(uci)
@@ -86,7 +89,7 @@ export class Game {
     if (this.recovery) {
       this.#advance((await this.analyst.lines(this.key))[0].uci)
       if (boardAt(this.key).isCheckmate()) return this.#end('lost', -Infinity)
-      return this.#isTerminal() || await this.#isRefuted() ? this.#resume() : 'good'
+      return this.#isTerminal() || await this.#isRefuted() ? this.#completeRefutation() : 'good'
     }
     const uci = await this.opponent(this.#history, this.random)
     const { key } = applyUci(this.key, uci)
@@ -137,7 +140,7 @@ export class Game {
     if (fails(verdict)) return this.#teach(verdict.cp, uci, verdict.bestUci)
     this.#advance(uci)
     recovery.held++
-    return this.#isTerminal() ? this.#resume() : 'good'
+    return this.#isTerminal() ? this.#completeRefutation() : 'good'
   }
 
   async #isRefuted() {
@@ -150,12 +153,18 @@ export class Game {
     return this.analyst.isStable(this.key, hold)
   }
 
-  #resume() {
-    const { uci, san } = this.#history[this.recovery.at]
-    this.#rewind(this.recovery.at)
+  #completeRefutation() {
+    this.recovery.done = true
+    return 'refuted'
+  }
+
+  // Leaves a finished refutation for the position where the mistake was made.
+  goBack() {
+    const { at } = this.recovery
+    const { uci, san } = this.#history[at]
+    this.#rewind(at)
     this.refuted = { uci, san }
     this.recovery = null
-    return 'recovered'
   }
 
   async #improve(uci) {

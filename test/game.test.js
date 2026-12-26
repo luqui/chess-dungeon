@@ -52,7 +52,10 @@ test('refuting your own mistake, for more than one move, returns you to where yo
   assert.equal(await game.play('d7d5'), 'good')
   assert.equal(await game.reply(), 'good', 'one move could be luck')
   assert.equal(await game.play('e7e5'), 'good')
-  assert.equal(await game.reply(), 'recovered')
+  assert.equal(await game.reply(), 'refuted')
+  assert.deepEqual([game.key, game.side, game.paused, game.myTurn],
+    [at('g2g4', 'd7d5', 'a2a3', 'e7e5', 'b2b3'), 'b', true, false], 'the refutation stays on the board')
+  game.goBack()
   assert.deepEqual([game.key, game.side, game.myTurn, game.recovery], [START, 'w', true, null])
   assert.deepEqual(game.refuted, { uci: 'g2g4', san: 'g4' })
   await game.play('e2e4')
@@ -77,7 +80,7 @@ test('a refutation held long enough counts even if the position never settles', 
   await game.play('g2g4')
   const results = []
   for (const uci of shuffle) { await game.play(uci); results.push(await game.reply()) }
-  assert.deepEqual(results, [...Array(RECOVERY_MOVES - 1).fill('good'), 'recovered'])
+  assert.deepEqual(results, [...Array(RECOVERY_MOVES - 1).fill('good'), 'refuted'])
 })
 
 test('a reply that exposes the last move as a mistake is never shown, since it gives the refutation away', async () => {

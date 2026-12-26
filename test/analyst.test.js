@@ -76,12 +76,16 @@ test('whole games keep their promises, whatever the trainee plays', { timeout: 1
         if (result === 'slide') assert.ok(game.review.moves.length > 1 && game.myTurn, context)
         seen.add(result)
         if (result === 'mistake') assert.ok(game.recovery && game.myTurn && shown === game.key, context)
-        if (result === 'recovered') assert.deepEqual([game.key, game.side], [mistakeAt, game.color], context)
+        if (result === 'refuted') {
+          assert.ok(game.paused && !game.myTurn, context)
+          game.goBack()
+          assert.deepEqual([game.key, game.side], [mistakeAt, game.color], context)
+        }
         assert.equal(result === 'over', !!game.outcome, context)
       }
       if (game.outcome.result === 'lost') assert.ok(game.recovery || game.review || boardAt(game.key).isGameOver(), `seed ${seed}: lost without an error`)
       if (game.outcome) seen.add(game.outcome.result)
     }
   })))
-  for (const result of ['good', 'mistake', 'recovered', 'slide', 'repaired', 'won', 'lost']) assert.ok(seen.has(result), result)
+  for (const result of ['good', 'mistake', 'refuted', 'slide', 'repaired', 'won', 'lost']) assert.ok(seen.has(result), result)
 })
