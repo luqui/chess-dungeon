@@ -7,11 +7,12 @@ import { Engine, MATE_CP } from './engine.js'
 import { Explorer } from './explorer.js'
 import { Game, RECOVERY_MOVES, goodOptions } from './game.js'
 import { RATINGS, loadMaia } from './maia.js'
-import { humanOpponent } from './opponent.js'
+import { humanOpponent, perfectOpponent } from './opponent.js'
 import { drawTree } from './treeview.js'
 
 const REPLY_DELAY_MS = 250
 const REVEAL_DELAY_MS = 900
+const STOCKFISH = 'Stockfish'
 const SETTINGS_KEY = 'openings-settings'
 
 const $ = id => document.getElementById(id)
@@ -43,8 +44,14 @@ function maiaRated(rating) {
   return maias.get(rating)
 }
 
+function opponentNamed(name) {
+  if (name === STOCKFISH) return perfectOpponent(book, analyst)
+  const maia = maiaRated(name)
+  return humanOpponent(book, async moves => (await maia)(moves))
+}
+
 const settings = $('settings')
-settings.elements.rating.append(...RATINGS.map(rating => new Option(rating)))
+settings.elements.rating.append(...[...RATINGS, STOCKFISH].map(name => new Option(name)))
 const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}')
 settings.elements.color.value = savedSettings.color ?? 'random'
 settings.elements.rating.value = savedSettings.rating ?? '1700'
@@ -69,10 +76,9 @@ let busy = false
 function newGame() {
   const { color, rating, advantage } = Object.fromEntries(new FormData(settings))
   recoveries = saved = 0
-  maiaRated(rating)
   const started = game = new Game({
     analyst,
-    opponent: humanOpponent(book, async moves => (await maiaRated(rating))(moves)),
+    opponent: opponentNamed(rating),
     color: color === 'random' ? 'wb'[Math.floor(Math.random() * 2)] : color,
     advantage: Number(advantage),
     onMove: () => { if (game === started) render() },
