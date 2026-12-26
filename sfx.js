@@ -125,9 +125,10 @@ function scatter(recordings, count, seconds, random) {
 // How loud the coins are next to the chimes.
 const COINS = 1.6
 
-// Chimes with coins over them, for much loot. They go on for longer when there is more.
+// Chimes with coins over them, for much loot. They go on for longer when there is more, up to
+// about what opens a level.
 function treasure(count, recordings, random) {
-  const size = Math.min(1, Math.max(0, Math.log(count / 5) / Math.log(100)))
+  const size = Math.min(1, Math.max(0, Math.log(count / 5) / Math.log(40)))
   const seconds = 0.5 + 1.9 * size
   const bells = hall(chimes(Math.round(9 + 36 * size), seconds, random), { seconds: 1.8, wet: 0.35 })
   const clatter = scatter(recordings.map(sound => master(sound, 1)), Math.round(3 + 13 * size), seconds, random)

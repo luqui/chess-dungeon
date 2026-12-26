@@ -2,7 +2,7 @@ import { START, other, turnOf } from './book.js'
 import { levelInfo } from './levels.js'
 
 // How much loot, brought home, opens the next level.
-export const GOAL = 500
+export const GOAL = 200
 
 const KEY = 'openings-dungeon'
 const COLORS = ['w', 'b']

@@ -33,6 +33,6 @@ test('one loot is a small coin, a few are a larger one, and more go on for longe
   const pitches = count => new Set(Array.from({ length: 40 }, () => Math.round(crossings(loot(count, random)) / 50) * 50))
   assert.deepEqual([...pitches(1)].sort(), [300, 400])
   for (const count of [2, 5]) assert.deepEqual([...pitches(count)].sort(), [500, 600])
-  const lengths = [6, 20, 80, 500].map(count => lengthOf(loot(count)))
+  const lengths = [6, 15, 50, 200].map(count => lengthOf(loot(count)))
   lengths.slice(1).forEach((length, i) => assert.ok(length > lengths[i] + 0.2, lengths.join()))
 })
