@@ -6,7 +6,7 @@ import { at } from './fixture.js'
 
 // An analyst with a script: evals by move played, a fixed best move, and
 // chosen answers about stability. Unscripted moves and positions are level.
-function scripted({ evals = {}, best = {}, stable = () => false, replies = [], engine = [], refutation }) {
+function scripted({ evals = {}, best = {}, stable = () => false, engine = [], refutation }) {
   const bestAt = key => best[key] ?? 0
   const judge = async (key, uci) => {
     const cp = evals[uci] ?? bestAt(key)
@@ -18,10 +18,10 @@ function scripted({ evals = {}, best = {}, stable = () => false, replies = [], e
     best: async key => bestAt(key),
     isStable: async (key, cp) => stable(key, cp),
     lines: async () => [{ uci: engine.shift() }],
-    humanMove: async () => replies.shift(),
   }
 }
-const start = (script, color = 'w') => new Game({ analyst: scripted(script), color, advantage: 200 })
+const start = ({ replies = [], ...script }) =>
+  new Game({ analyst: scripted(script), opponent: async () => replies.shift(), color: 'w', advantage: 200 })
 
 test('a mistake gives away the set amount since the high point', () => {
   const from = cp => winPercent(cp)
