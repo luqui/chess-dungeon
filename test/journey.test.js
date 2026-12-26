@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Atlas, boxIn } from '../atlas.js'
 import { frame } from '../camera.js'
-import { headFor, stay } from '../journey.js'
+import { headFor, sights, stay } from '../journey.js'
 import { Book } from '../book.js'
 import { seeded } from './fixture.js'
 
@@ -29,6 +29,31 @@ test('a journey that changes its mind never stops or jumps, and ends where it wa
       assert.deepEqual(end, next.target)
       journey = next
       now += random() * 1.3 * MS
+    }
+  }
+})
+
+test('all that a journey passes is in the picture of a sight, at about its size', () => {
+  const atlas = new Atlas(book)
+  const [panel, step] = [{ width: 390, height: 200 }, 4]
+  const lines = [[], ['e2e4'], ['e2e4', 'e7e5'], ['e2e4', 'c7c5', 'g1f3', 'd7d6', 'd2d4'], ['d2d4', 'd7d5', 'c2c4', 'e7e6'], ['c2c4']]
+  const viewOf = line => { const wing = atlas.find(line); return { wing, box: frame(wing.shape, focus, 0.95) } }
+  for (const from of lines) for (const to of lines.filter(line => line !== from)) {
+    const journey = headFor(stay(viewOf(from)), viewOf(to), 0, MS)
+    const chosen = [viewOf(from), ...sights(journey, 0, panel, step)]
+    assert.deepEqual(chosen.at(-1), journey.target)
+    for (let t = 0; t <= MS; t += 50) {
+      const view = journey.at(t)
+      const places = chosen.map(({ wing, box }) => {
+        const place = boxIn(view, wing)
+        const zoom = place.width / box.width
+        return { zoom, x: place.x - box.x * zoom, y: place.y - box.y * zoom, width: panel.width * zoom, height: panel.height * zoom }
+      })
+      const spare = 0.04 * panel.width
+      assert.ok(places.some(({ x, y, width, height }) =>
+        x < spare && y < spare && x + width > panel.width - spare && y + height > panel.height - spare),
+      `${from} to ${to}: nothing is missing at ${t}`)
+      assert.ok(places.some(({ zoom }) => Math.max(zoom, 1 / zoom) < step * 1.5), `${from} to ${to}: no picture is much too coarse at ${t}`)
     }
   }
 })

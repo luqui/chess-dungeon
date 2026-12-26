@@ -2,8 +2,9 @@ import { boxIn } from './atlas.js'
 import { frame, inside as within, sideways } from './camera.js'
 import { newlyCleared } from './dungeon.js'
 import { Survey, drawGlow } from './ground.js'
-import { headFor, stay } from './journey.js'
+import { headFor, sights, stay } from './journey.js'
 import { placeLabels } from './labels.js'
+import { Plates } from './plates.js'
 import { stepTowards } from './step.js'
 
 const TRAVEL_MS = 1100
@@ -11,6 +12,11 @@ const FADE_MS = 350
 // The most that the map moves on in one frame, so that it does not leap after a slow one.
 const LONGEST_FRAME_MS = 50
 const KINDLE_MS = 2200
+const BLEND_MS = 250
+// The most shapes to draw in a frame.
+const BATCH = 300
+// How much a picture is enlarged or shrunk before another one takes over.
+const ZOOM_STEP = 4
 const FONT = 'Palatino, Georgia, serif'
 
 // How much of the panel the whole dungeon and a wing take up. The whole dungeon runs out
@@ -22,7 +28,8 @@ const sides = ['x', 'y', 'width', 'height']
 const sameView = (a, b) => a?.wing === b.wing && sides.every(side => Math.abs(a.box[side] - b.box[side]) < 1e-6)
 
 // Shows the atlas on two canvases with fog between them: the undiscovered part
-// below it, and the rooms that the trainee has seen above.
+// below it, and the rooms that the trainee has seen above. It draws pictures of a few
+// views, a part in every frame, and shows the views between them from those.
 export class MapView {
   #view = null
   #journey = null
@@ -35,11 +42,19 @@ export class MapView {
   // The rooms that were won or lost last, by whether they are lit.
   #changed = { lit: new Set(), dark: new Set(), since: -Infinity }
   #frame = null
+  // The views to draw pictures of. The first one may have a survey, and a picture so far.
+  #tasks = []
+  // Whether the last picture may be out of date.
+  #isStale = false
+  // What it was last told to show.
+  #shown = null
 
   constructor(element, atlas, book) {
     Object.assign(this, { element, atlas, book })
     this.deep = element.querySelector('.deep').getContext('2d')
     this.seen = element.querySelector('.seen').getContext('2d')
+    this.plates = new Plates([this.deep, this.seen], BLEND_MS)
+    new ResizeObserver(() => this.#refit()).observe(element)
   }
 
   // Shows a dungeon's plan, and the place that a line of moves has led to.
@@ -49,7 +64,18 @@ export class MapView {
   // - `focus` is the element whose place on the page is clear, and `namesIn` the one
   //   where names may lie.
   // - `share` is how much of that place the whole dungeon takes up.
-  show(plan, line, { levelOf, isExplored, isCleared, focus, namesIn = focus, share = SHARES.whole, grave = null }) {
+  show(...shown) {
+    this.#shown = shown
+    this.#lookAt(...shown)
+  }
+
+  #refit() {
+    const { width, height } = this.element.getBoundingClientRect()
+    const hasChanged = this.panel?.width !== width || this.panel?.height !== height
+    if (this.#shown && hasChanged && width && height) this.#lookAt(...this.#shown)
+  }
+
+  #lookAt(plan, line, { levelOf, isExplored, isCleared, focus, namesIn = focus, share = SHARES.whole, grave = null }) {
     const { width, height, left, top } = this.element.getBoundingClientRect()
     const resized = this.panel?.width !== width || this.panel?.height !== height
     if (resized) this.#resize(width, height)
@@ -63,12 +89,14 @@ export class MapView {
       const keysOf = rooms => new Set(rooms.map(room => room.key))
       const lit = keysOf(sameDungeon ? newlyCleared(this.plan, plan) : [])
       const dark = keysOf(sameDungeon ? newlyCleared(plan, this.plan) : [])
-      if (lit.size || dark.size) this.#changed = { lit, dark, since: this.#clock }
+      // They show once the picture has them.
+      if (lit.size || dark.size) this.#changed = { lit, dark, since: null }
       if (!sameDungeon) this.#view = null
       Object.assign(this, { plan, levelOf })
     }
     Object.assign(this, { isExplored, isCleared, here: this.atlas.find(line), grave: grave && this.atlas.find(grave) })
     this.#highlight = null
+    this.#isStale = true
     this.#travel(resized, share)
     this.#request()
   }
@@ -89,6 +117,7 @@ export class MapView {
   #resize(width, height) {
     const density = window.devicePixelRatio || 1
     this.panel = { width, height }
+    this.sheet = { width: Math.round(width * density) / density, height: Math.round(height * density) / density }
     for (const context of [this.deep, this.seen]) {
       context.canvas.width = Math.round(width * density)
       context.canvas.height = Math.round(height * density)
@@ -105,6 +134,9 @@ export class MapView {
     const still = !this.#view || resized || matchMedia('(prefers-reduced-motion: reduce)').matches
     this.#journey = still ? stay(target) : headFor(this.#journey, target, this.#clock, TRAVEL_MS)
     this.#hasArrived = false
+    if (still) this.plates.clear()
+    this.#tasks = still ? [] : sights(this.#journey, this.#clock, this.panel, ZOOM_STEP).map(view => ({ view }))
+    this.#isStale = still
   }
 
   #request() {
@@ -129,26 +161,60 @@ export class MapView {
         measure: (text, size) => { this.seen.font = `${size}px ${FONT}`; return this.seen.measureText(text).width },
       })
     }
+    const isAtRest = this.#clock >= this.#journey.until && !this.#tasks.length
+    if (isAtRest && this.#isStale) {
+      this.#tasks = [{ view: this.#journey.target }]
+      this.#isStale = false
+    } else if (isAtRest && this.plates.isSettled(this.#clock)) this.plates.keepLast()
+    if (this.#tasks.length) this.#paint()
     for (const context of [this.deep, this.seen]) context.clearRect(0, 0, this.panel.width, this.panel.height)
-    const survey = new Survey(this.#view, this)
-    this.known = survey.known
-    for (const { layer, draw } of survey.shapes) draw(this[layer])
-    const progress = clamp((this.#clock - this.#changed.since) / KINDLE_MS)
-    if (progress < 1) this.#drawChange(survey.rooms, progress)
+    this.plates.show(this.#view, this.#clock, this.sheet)
+    const progress = clamp((this.#clock - (this.#changed.since ?? this.#clock)) / KINDLE_MS)
+    if (progress < 1 && this.#changed.since !== null) this.#drawChange(progress)
     if (this.here.parent) this.#drawFrame(this.here, 'rgb(236 229 216 / 0.9)')
     if (this.#highlight) this.#drawFrame(this.#highlight, '#ffcf70')
     this.#drawLabels()
     if (this.grave) this.#drawGrave()
     const isMoving = !this.#hasArrived || this.#labelled < 1
-    if (isMoving || !survey.isFinished || progress < 1) this.#request()
+    const isDrawing = this.#tasks.length || this.#isStale || !this.plates.isSettled(this.#clock)
+    if (isMoving || isDrawing || progress < 1) this.#request()
+  }
+
+  // Draws a part of the next picture. When there is nothing to show yet, it draws all it can at once.
+  #paint() {
+    const [task] = this.#tasks
+    const isFirst = this.plates.isEmpty
+    task.survey ??= new Survey(task.view, this)
+    const { survey } = task
+    if (!survey.isFinished && !isFirst) return delete task.survey
+    task.picture ??= this.#blank()
+    const [deep, seen] = task.picture
+    for (const { layer, draw } of survey.shapes.splice(0, isFirst ? Infinity : BATCH)) draw({ deep, seen }[layer])
+    if (survey.shapes.length) return
+    this.#tasks.shift()
+    this.plates.add(task.view, task.picture, this.#clock)
+    if (!survey.isFinished) this.#isStale = true
+    if (this.#tasks.length) return
+    Object.assign(this, { known: survey.known, rooms: survey.rooms })
+    if (!this.#isStale) this.#changed.since ??= this.#clock
+  }
+
+  #blank() {
+    const picture = this.plates.blank()
+    const density = window.devicePixelRatio || 1
+    for (const context of picture) {
+      context.setTransform(density, 0, 0, density, 0, 0)
+      context.clearRect(0, 0, this.panel.width, this.panel.height)
+    }
+    return picture
   }
 
   // Lets the rooms that were won flare up, and those that were lost die down.
-  #drawChange(rooms, progress) {
+  #drawChange(progress) {
     const glow = { lit: 0.8 * Math.sin(Math.PI * progress), dark: 0.8 * (1 - progress) }
     for (const [change, alpha] of Object.entries(glow)) {
       for (const key of this.#changed[change]) {
-        const room = rooms.get(key)
+        const room = this.rooms.get(key)
         if (room) drawGlow(this.seen, room.wing, boxIn(this.#view, room.wing), room.hue, alpha)
       }
     }
