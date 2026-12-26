@@ -15,7 +15,7 @@ export function drawDungeon(element, { level, goal, carried, cleared }) {
 }
 
 // What a trip came to, as { figure, reason, summary }. `lesson` is about its last move.
-export function describeTrip({ result, via, cp, banked, lost, cleared, rose }, { level, goal, lesson }) {
+export function describeTrip({ result, via, cp, banked, lost, cleared, rose }, { level, goal, score, lesson }) {
   if (result === 'died') {
     const cause = lesson
       ? `${lesson.played.san} leaves ${pawns(lesson.played.cp)}, and ${lesson.better.san} was ${pawns(lesson.better.cp)}.`
@@ -29,7 +29,7 @@ export function describeTrip({ result, via, cp, banked, lost, cleared, rose }, {
   return {
     figure: `+${banked}`,
     reason: via === 'portal' ? `You take the portal to town, with a stable ${pawns(cp)}.` : 'You walk back into town.',
-    summary: `${rooms(banked)} brought home. ` +
+    summary: `${banked ? `${plural(banked, 'new room')} brought home` : 'No new rooms'}, ${score} in all. ` +
       (rose ? `You reach level ${level.number}, ${place}.` : `${percent(cleared)} of the level cleared, goal ${goalOf(goal)}.`),
   }
 }

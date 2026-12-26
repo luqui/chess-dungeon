@@ -6,7 +6,7 @@ import { Analyst } from './analyst.js'
 import { Book, START, applyUci, boardAt, other, turnOf } from './book.js'
 import { Atlas } from './atlas.js'
 import { Dungeon, GOAL, clearanceOf } from './dungeon.js'
-import { describeTrip, drawDungeon, rooms } from './dungeonview.js'
+import { describeTrip, drawDungeon } from './dungeonview.js'
 import { Engine } from './engine.js'
 import { Expedition } from './expedition.js'
 import { Explorer } from './explorer.js'
@@ -354,7 +354,7 @@ function renderTree() {
       : recovery && !outcome ? `Refute it: ${recovery.held} of ${RECOVERY_MOVES} moves held, stay above ${pawns(recovery.hold)}`
       : options.length ? `${found} of ${plural(options.length, 'good move')} found`
       : outcome || book.has(here) ? '' : 'Out of theory',
-    recovery && !outcome ? '' : dungeon ? `${rooms(dungeon.score)} cleared` : `${plural(explorer.wins(color), 'line')} won as ${colorName(color)}`,
+    dungeon ? '' : `${plural(explorer.wins(color), 'line')} won as ${colorName(color)}`,
   ].filter(Boolean).join(' · ')
   $('map').hidden = $('clearing').hidden = !dungeon
   $('tree').toggleAttribute('hidden', !!dungeon)
@@ -377,7 +377,9 @@ function renderOutcome() {
   $('analysis').href = analysisUrl(game.record.toPgn(), game.color, game.history.length)
   $('again').textContent = dungeon ? 'Set out' : 'Again'
   if (dungeon) {
-    const { figure, reason, summary } = describeTrip(game.outcome, { level: dungeon.level, goal: GOAL, lesson: game.lesson })
+    const { figure, reason, summary } = describeTrip(game.outcome, {
+      level: dungeon.level, goal: GOAL, score: dungeon.score, lesson: game.lesson,
+    })
     $('eval').textContent = figure
     $('reason').textContent = reason
     $('summary').textContent = summary
