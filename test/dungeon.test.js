@@ -103,6 +103,47 @@ test('a lost trip takes its rooms with it, but not those brought home before', a
   assert.ok(dungeon.state.rooms[roomsOn(second.line)[0]], 'the trainee still remembers them')
 })
 
+test('rooms lost by dying are won back by clearing the place of death, unless the trainee dies first', async () => {
+  const [first, ...others] = await lines(levelInfo(1))
+  const second = others.find(({ line }) => !roomsOn(line).some(key => roomsOn(first.line).includes(key)))
+  const lose = () => {
+    const dungeon = dungeonOf()
+    dungeon.clear(history(first.line))
+    return dungeon.die(history(first.line)).then(() => dungeon)
+  }
+  const rooms = roomsOn(first.line).length
+
+  const back = await lose()
+  assert.deepEqual([back.score, back.grave.count], [0, rooms])
+  assert.deepEqual([...back.wayToGrave], history(first.line).map(h => h.key))
+  assert.equal(back.clear(history(second.line)), 0, 'elsewhere there is nothing')
+  assert.equal(back.clear(history(first.line)), rooms)
+  assert.deepEqual([back.grave, back.carried], [null, rooms + roomsOn(second.line).length], 'they are at stake again')
+  assert.equal(back.clear(history(first.line)), 0, 'only once')
+
+  const again = await lose()
+  await again.die(history(second.line.slice(0, 2)))
+  assert.deepEqual([again.grave, again.wayToGrave.size], [null, 0], 'whoever dies with nothing leaves nothing')
+
+  const home = await lose()
+  home.clear(history(second.line.slice(0, 3)))
+  await home.goHome()
+  assert.equal(home.grave.count, rooms, 'they wait for as long as it takes')
+})
+
+test('a run that brings home more rooms than any before is a record', async () => {
+  const dungeon = dungeonOf()
+  const all = await lines(dungeon.level)
+  const records = []
+  for (const plies of [3, 7, 3]) {
+    dungeon.clear(history(all.find(l => !dungeon.isCleared(roomsOn(l.line)[0])).line.slice(0, plies)))
+    const { banked, isRecord } = await dungeon.goHome()
+    records.push([banked, isRecord])
+  }
+  assert.deepEqual(records, [[1, true], [3, true], [1, false]])
+  assert.equal(dungeon.best, 3)
+})
+
 test('progress from when rooms were cleared by winning is kept', async () => {
   const key = after(['e2e4', 'a7a6'])
   const rooms = { [key]: { won: true, end: false, moves: ['d2d3'] }, [START]: { won: false, end: false, moves: ['e2e4'] } }
