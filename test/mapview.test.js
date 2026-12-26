@@ -19,16 +19,21 @@ const popular = async (rating, moves) => {
   return Object.fromEntries(theory.map(m => [m.uci, m.games / games]))
 }
 
-test('nothing jumps on the map, whenever the next move comes', async () => {
+async function openMap() {
   const dungeon = new Dungeon(memoryStorage(), 'w', popular)
   dungeon.clear(line.map((uci, i) => ({ uci, key: line.slice(0, i + 1).reduce((key, u) => applyUci(key, u).key, START) })))
   const plan = await dungeon.plan()
-  const { element, run } = fakeScreen(panel)
+  const { element, ...screen } = fakeScreen(panel)
   const view = new MapView(element, new Atlas(book), book)
   const explored = new Set(line.map((_, i) => line.slice(0, i + 1).join()))
   const lineOf = wing => (wing?.parent ? [...lineOf(wing.parent), ...(wing.uci ? [wing.uci] : [])] : [])
   const known = wing => explored.has(lineOf(wing).join())
   const show = plies => view.show(plan, line.slice(0, plies), { levelOf: () => 1, isExplored: known, isCleared: known, focus })
+  return { show, ...screen }
+}
+
+test('nothing jumps on the map, whenever the next move comes', async () => {
+  const { show, run } = await openMap()
   show(0)
   let last
   for (let i = 0; i < 2000; i++) last = run(1) ?? last
@@ -45,4 +50,32 @@ test('nothing jumps on the map, whenever the next move comes', async () => {
     }
   }
   assert.deepEqual(jumps, [])
+})
+
+test('the map moves without drawing what is on it again and again', async () => {
+  const { show, run, drawn } = await openMap()
+  show(0)
+  while (run(16));
+  const whole = drawn()
+  for (const plies of [1, 2, 4, 0]) {
+    show(plies)
+    const frames = []
+    while (run(16)) frames.push(drawn())
+    assert.ok(frames.length > 60, 'it moves')
+    assert.ok(Math.max(...frames) <= 350, `${Math.max(...frames)} shapes in a frame towards ${plies} plies`)
+    const average = frames.reduce((sum, n) => sum + n) / frames.length
+    assert.ok(average < 60, `${average.toFixed()} shapes a frame towards ${plies} plies, of ${whole}`)
+  }
+})
+
+test('the map fits its place on the page, even when that changes later', async () => {
+  const { show, run, resize, canvases } = await openMap()
+  show(0)
+  run(16)
+  resize({ height: 120 })
+  assert.ok(run(16).some(x => x > 0), 'it is drawn again')
+  for (const canvas of canvases) assert.deepEqual([canvas.width, canvas.height], [panel.width, 120])
+  while (run(16));
+  resize({ width: 0, height: 0 })
+  assert.equal(run(16), null, 'a hidden map does nothing')
 })
