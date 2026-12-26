@@ -99,21 +99,21 @@ function newGame() {
   descending = mode === 'dungeon'
   fate = null
   recoveries = 0
-  const guard = descending ? dungeon.guard : null
-  const { side, toward } = guard ? { side: guard.color }
+  const blockader = descending ? dungeon.blockader : null
+  const { side, toward } = blockader ? { side: blockader.color }
     : pickSide(color === 'random' ? ['w', 'b'] : [color], Math.random() < Number(replay))
-  saved = guard?.line.length ?? 0
+  saved = blockader?.line.length ?? 0
   const started = game = new Game({
     analyst,
     opponent: opponent(styleNamed(descending ? String(dungeon.floor.rating) : rating), toward),
     color: side,
     advantage: Number(advantage),
     relight: descending ? RELIGHT_MOVES : 0,
-    line: guard?.line,
-    refuted: guard?.move,
+    line: blockader?.line,
+    refuted: blockader?.move,
     onMove: () => { if (game === started) render() },
   })
-  say(guard ? `The guard waits where ${guard.move.san} lost. Play ${colorName(side)} and win from here to get past.`
+  say(blockader ? `The Blockader waits where ${blockader.move.san} lost. Play ${colorName(side)} and win from here to get past.`
     : `You play ${colorName(side)}.`)
   render()
   run(async () => {})
@@ -128,7 +128,7 @@ function conclude(result) {
     : result === 'lost' ? dungeon.lost(game.color, game.soundHistory, game.error) : 'drawn'
   fate = describe(event, dungeon)
   if (event === 'descended') $('again').textContent = 'Descend'
-  else if (dungeon.guard) $('again').textContent = 'Face guard'
+  else if (dungeon.blockader) $('again').textContent = 'Fight back'
 }
 
 // Runs one trainee action, then the opponent's replies until it is the trainee's
@@ -271,7 +271,7 @@ function renderTree() {
   const found = options.filter(m => explorer.count(color, here, m.uci)).length
   drawTree($('tree'), {
     edges: explorer.edges(color), ends: explorer.ends(color), path, unfound: options.length - found,
-    guard: descending && dungeon.guard?.color === color ? dungeon.guard.key : null,
+    blockader: descending && dungeon.blockader?.color === color ? dungeon.blockader.key : null,
   })
   $('caption').textContent = [
     game.paused ? `Refuted in ${plural(recovery.held, 'move')}`

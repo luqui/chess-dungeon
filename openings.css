@@ -102,7 +102,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 @media (prefers-reduced-motion: reduce) { #torch.lit .flame { animation: none; } }
 #rules, #leaving { font-size: 0.8rem; line-height: 1.35; }
 #leaving { color: var(--bad); }
-#tree .guard { fill: var(--bad); stroke: var(--text); }
+#tree .blockader { fill: var(--bad); stroke: var(--text); }
 
 body.dungeon {
   --bg: hsl(var(--hue) 16% calc(10% - var(--depth) * 0.4%));

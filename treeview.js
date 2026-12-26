@@ -12,9 +12,9 @@ const curve = (a, b) => `M${a.x} ${a.y}C${(a.x + b.x) / 2} ${a.y} ${(a.x + b.x) 
 const weightClass = n => (n >= 8 ? 'n3' : n >= 3 ? 'n2' : 'n1')
 
 // Draws the explored tree. `path` is the list of positions of the current game,
-// `unfound` is the number of good moves still to discover at its end, and `guard`
+// `unfound` is the number of good moves still to discover at its end, and `blockader`
 // is a position to mark, if any.
-export function drawTree(svg, { edges, ends, path, unfound, guard }) {
+export function drawTree(svg, { edges, ends, path, unfound, blockader }) {
   const { width, height } = svg.getBoundingClientRect()
   const { nodes, links, depth, rows } = layoutTree(edges, START)
   const reach = d => d / (d + HALF_DEPTH)
@@ -54,7 +54,7 @@ export function drawTree(svg, { edges, ends, path, unfound, guard }) {
     `<path class="unfound" d="${stubs.map(s => curve(here, s)).join('')}"/>`,
     ...stubs.map(s => mark('hollow', s, 2)),
     `<path class="current" d="${steps.slice(1).map((s, i) => curve(steps[i], s)).join('')}"/>`,
-    nodes.has(guard) ? shield('guard', at(guard)) : '',
+    nodes.has(blockader) ? shield('blockader', at(blockader)) : '',
     mark('here', here, 3.5),
   ].join('')
 }
