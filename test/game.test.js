@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Game, RECOVERY_MOVES, givesAway } from '../game.js'
+import { Game } from '../game.js'
+import { givesAway } from '../judgement.js'
+import { RECOVERY_MOVES } from '../refutation.js'
 import { START, winPercent } from '../book.js'
 import { at } from './fixture.js'
 
@@ -20,8 +22,8 @@ function scripted({ evals = {}, best = {}, stable = () => false, engine = [], re
     lines: async () => [{ uci: engine.shift() }],
   }
 }
-const start = ({ replies = [], relight, ...script }) =>
-  new Game({ analyst: scripted(script), opponent: async () => replies.shift(), color: 'w', advantage: 200, relight })
+const start = ({ replies = [], ...script }) =>
+  new Game({ analyst: scripted(script), opponent: async () => replies.shift(), color: 'w', advantage: 200 })
 
 test('a mistake gives away the set amount since the high point', () => {
   const from = cp => winPercent(cp)
@@ -141,30 +143,6 @@ test('failing to improve a slide loses, and names the loosest move', async () =>
   assert.equal(failed.record.toPgn(), '1. a3 (1. d4) 1... a6 2. b3 b6 3. c3 (3. h3)')
 })
 
-test('a recovery burns the torch, and another error in the dark loses at once', async () => {
-  const game = await slide({ relight: 2 })
-  assert.equal(game.dark, 2)
-  game.step(-1)
-  await game.play('d2d4')
-  await game.reply()
-  assert.equal(game.dark, 1, 'a sound move brings the light closer')
-  game.analyst = scripted({ evals: { g2g4: -300 }, engine: ['g1f3'] })
-  assert.equal(await game.play('g2g4'), 'over')
-  const { result, lesson } = game.outcome
-  assert.deepEqual([result, lesson.played.san, lesson.better.san], ['lost', 'g4', 'Nf3'])
-  assert.equal(game.key, at('a2a3', 'a7a6', 'd2d4', 'e7e5'), 'the board shows the position the lesson is about')
-})
-
-test('enough sound moves relight the torch', async () => {
-  const game = await slide({ relight: 2 }, ['h7h6'])
-  game.step(-1)
-  await game.play('d2d4'); await game.reply()
-  await game.play('g1f3'); await game.reply()
-  assert.equal(game.dark, 0)
-  game.analyst = scripted({ evals: { g2g4: -300 } })
-  assert.equal(await game.play('g2g4'), 'mistake')
-})
-
 test('being mated blames the last move of the trainee, not the mate', async () => {
   const game = start({
     replies: ['e7e5', 'd8h4'], evals: { f2f3: -900, g2g4: -950 }, best: { [START]: -900, [at('f2f3', 'e7e5')]: -900 },
@@ -174,10 +152,4 @@ test('being mated blames the last move of the trainee, not the mate', async () =
   await game.play('g2g4')
   assert.equal(await game.reply(), 'over')
   assert.deepEqual([game.error.san, game.soundHistory.map(h => h.san)], ['g4', ['f3', 'e5']])
-})
-
-test('resigning loses by the error being put right', async () => {
-  const game = await slide()
-  game.resign()
-  assert.deepEqual([game.outcome.result, game.error.san, game.soundHistory.length], ['lost', 'c3', 4])
 })

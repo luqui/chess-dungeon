@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Atlas } from '../atlas.js'
-import { between, frame, project, withinSides } from '../camera.js'
+import { Atlas, around, boxIn, lineTo, widen } from '../atlas.js'
+import { between, frame, inside, sideways } from '../camera.js'
 import { placeLabels } from '../labels.js'
+import { stepTowards } from '../step.js'
 import { Book, START, applyUci, boardAt } from '../book.js'
 import { seeded } from './fixture.js'
 
@@ -26,20 +27,21 @@ function randomLine(random, plies) {
   }
   return line
 }
+const UNIT = { x: 0, y: 0, width: 1, height: 1 }
 
 test('every line has a place inside its opening, which never moves', () => {
-  const lines = Array.from({ length: 60 }, (_, i) => randomLine(seeded((i + 1) * 7919), 10))
+  const lines = Array.from({ length: 40 }, (_, i) => randomLine(seeded((i + 1) * 7919), 12))
   const [atlas, other] = [new Atlas(book), new Atlas(book)]
-  const places = lines.map(line => atlas.find(line).box)
+  const places = lines.map(line => around(atlas.find(line)).map(w => w.place))
   for (const [i, line] of [...lines.entries()].reverse()) {
-    assert.deepEqual(other.find(line).box, places[i], 'whatever is looked at first')
-    let wing = atlas.root
-    for (const [ply] of line.entries()) {
-      const next = atlas.find(line.slice(0, ply + 1))
-      assert.equal(next.key, applyUci(wing.key, line[ply]).key)
-      assert.ok(area(next.box) > 0 && area(next.box) < area(wing.box))
-      near(overlap(next.box, wing.box) / area(next.box), 1, line.join(' '))
-      wing = next
+    const wing = other.find(line)
+    assert.deepEqual(around(wing).map(w => w.place), places[i], 'whatever is looked at first')
+    assert.deepEqual(lineTo(wing), line)
+    assert.equal(wing.key, line.reduce((key, uci) => applyUci(key, uci).key, START))
+    for (const { place, shape, parent } of around(wing).slice(0, -1)) {
+      assert.ok(area(place) > 0 && area(place) < 1)
+      near(overlap(place, UNIT) / area(place), 1, line.join(' '))
+      near(shape, parent.shape * place.width / place.height, 'undistorted', shape)
     }
   }
 })
@@ -47,69 +49,92 @@ test('every line has a place inside its opening, which never moves', () => {
 test('neighbouring wings are apart, and the more popular one is larger', () => {
   const atlas = new Atlas(book)
   for (const line of [[], ['e2e4'], ['e2e4', 'c7c5'], ['d2d4', 'g8f6']]) {
-    const { key } = atlas.find(line)
-    const moves = book.theory(key).sort((a, b) => b.games - a.games)
-    const boxes = moves.map(m => atlas.find([...line, m.uci]).box)
+    const wing = atlas.find(line)
+    const moves = book.theory(wing.key).sort((a, b) => b.games - a.games)
+    const boxes = moves.map(m => atlas.enter(wing, m.uci).place)
     boxes.forEach((box, i) => boxes.slice(0, i).forEach(b => {
       near(overlap(box, b), 0, 'apart')
-      assert.ok(area(b) >= area(box) * 0.95, `${line} ${i}`)
+      assert.ok(area(b) >= area(box) * 0.9, `${line} ${i}`)
     }))
   }
 })
 
-test('the camera frames a wing in the middle of the panel, with its surroundings', () => {
-  const [panel, focus] = [{ width: 390, height: 200 }, { x: 10, y: 60, width: 370, height: 120 }]
-  const random = seeded(7919)
-  for (let i = 0; i < 100; i++) {
-    const box = { x: random(), y: random(), width: random() ** 4 + 1e-5, height: random() ** 4 + 1e-5 }
-    const camera = frame(box, panel, focus, 0.8)
-    const shown = project(box, camera, panel)
-    near(shown.x + shown.width / 2, 195, 'centred', 100)
-    near(shown.y + shown.height / 2, 120, 'centred', 100)
-    near(Math.max(shown.width / 370, shown.height / 120), 0.8, 'as large as asked')
-    near(shown.width / shown.height, box.width / box.height, 'undistorted', shown.width / shown.height)
+const panel = { width: 390, height: 200 }
+const focus = { x: 10, y: 60, width: 370, height: 120 }
+
+test('a view shows the same wings in the same places, however deep it is', () => {
+  const atlas = new Atlas(book)
+  for (let i = 1; i <= 20; i++) {
+    const wing = atlas.find(randomLine(seeded(i * 7919), 60))
+    const view = { wing, box: frame(wing.shape, focus, 0.95) }
+    near(view.box.x + view.box.width / 2, 195, 'centred', 100)
+    near(view.box.y + view.box.height / 2, 120, 'centred', 100)
+    near(Math.max(view.box.width / 370, view.box.height / 120), 0.95, 'as large as asked')
+    const wide = widen(view, panel)
+    const again = boxIn(wide, wing)
+    for (const side of ['x', 'y', 'width', 'height']) near(again[side], view.box[side], side, 1000)
+    const [from, to] = [wide.box, { ...UNIT, width: wide.box.width * 7, height: wide.box.height * 7 }]
+    assert.deepEqual([between(from, to, 0), between(from, to, 1)], [from, to])
   }
 })
 
-test('the camera does not look past the sides of the world, unless it sees all of it', () => {
-  const world = { x: 0, y: 0, width: 3, height: 1 }
-  const camera = (x, width) => ({ x, y: -0.2, width, height: width / 2 })
-  assert.deepEqual(withinSides(camera(-0.4, 1), world), camera(0, 1))
-  assert.deepEqual(withinSides(camera(2.5, 1), world), camera(2, 1))
-  assert.deepEqual(withinSides(camera(1.2, 1), world), camera(1.2, 1))
-  assert.deepEqual(withinSides(camera(1, 4), world), camera(-0.5, 4))
-})
-
-test('the camera moves smoothly from one view to the next, without leaving their neighbourhood', () => {
-  const [far, close] = [{ x: 0, y: 0, width: 3.4, height: 1 }, { x: 0.7, y: 0.2, width: 0.034, height: 0.01 }]
-  assert.deepEqual([between(far, close, 0), between(far, close, 1)], [far, close])
-  assert.deepEqual(between(far, far, 0.5), far)
+test('the view moves smoothly from one place to the next, without leaving their neighbourhood', () => {
+  const box = { x: 0.7, y: 0.2, width: 0.01, height: 0.01 }
+  const far = { x: 0, y: 0, width: 390, height: 200 }
+  const close = { x: -0.7 * 39000, y: -0.2 * 20000, width: 39000, height: 20000 }
   let last = far
   for (let t = 0.05; t < 1; t += 0.05) {
     const now = between(far, close, t)
-    near(now.width / last.width, 0.01 ** 0.05, 'steady zoom')
-    near(overlap(now, close) / area(close), 1, 'the goal stays in view')
+    near(now.width / last.width, 100 ** 0.05, 'steady zoom')
+    const goal = inside(now, box)
+    near(overlap(goal, far) / area(goal), 1, 'the goal stays in view')
     last = now
   }
+  assert.deepEqual(between(far, far, 0.5), far)
+})
+
+test('the view does not look past the sides of the world, unless it sees all of it', () => {
+  const shifted = world => world.x + sideways(world, panel)
+  assert.equal(shifted({ x: 50, width: 1000 }), 0)
+  assert.equal(shifted({ x: -900, width: 1000 }), -610)
+  assert.equal(shifted({ x: -300, width: 1000 }), -300)
+  assert.equal(shifted({ x: 0, width: 300 }), 45)
+})
+
+test('pointing at the map means one step towards that place', () => {
+  const atlas = new Atlas(book)
+  const line = ['e2e4', 'e7e5']
+  const here = { wing: atlas.find(line), box: { x: 0, y: 0, width: 400, height: 400 / atlas.find(line).shape } }
+  const middle = wing => { const b = boxIn(here, wing); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } }
+  const step = (wing, known = () => false) => stepTowards(atlas, here, middle(wing), known)
+  for (const beyond of [['g1f3'], ['g1f3', 'b8c6'], ['g1f3', 'b8c6', 'f1b5']]) {
+    assert.equal(step(atlas.find([...line, ...beyond])).uci, 'g1f3', 'however deep the place')
+  }
+  for (const elsewhere of [['e2e4', 'c7c5'], ['d2d4']]) assert.deepEqual(step(atlas.find(elsewhere)), { back: true })
+  const odd = atlas.find([...line, 'a2a4'])
+  assert.deepEqual(step(odd), { fog: true })
+  assert.equal(step(odd, wing => wing.uci === 'a2a4').uci, 'a2a4', 'until the trainee has been there')
+  const town = { wing: atlas.root, box: here.box }
+  assert.equal(stepTowards(atlas, town, { x: -50, y: -50 }, () => false), null, 'nothing is outside')
 })
 
 test('labels fit their regions, keep apart, and do not repeat the region around them', () => {
   const atlas = new Atlas(book)
-  const [panel, focus] = [{ width: 390, height: 200 }, { x: 0, y: 60, width: 390, height: 120 }]
+  const focus = { x: 0, y: 60, width: 390, height: 120 }
   const measure = (text, size) => text.length * size * 0.55
   const named = []
   for (const line of [[], ['e2e4'], ['e2e4', 'c7c5'], ['e2e4', 'c7c5', 'g1f3'], ['d2d4', 'd7d5', 'c2c4']]) {
     const here = atlas.find(line)
-    const camera = frame(here.box, panel, focus, 0.9)
-    const labels = placeLabels({ atlas, book, camera, panel, focus, line, measure })
+    const view = { wing: here, box: frame(here.shape, focus, 0.9) }
+    const labels = placeLabels({ atlas, book, view, panel, focus, measure })
     assert.ok(labels.length >= 2, `${line}: ${labels.length} labels`)
     labels.forEach((label, i) => {
       const box = { x: label.x - label.width / 2, y: label.y - label.height / 2, width: label.width, height: label.height }
-      near(overlap(box, project(label.wing.box, camera, panel)), area(box), `${label.rows} fits`, area(box))
+      near(overlap(box, boxIn(view, label.wing)), area(box), `${label.rows} fits`, area(box))
       near(overlap(box, focus), area(box), `${label.rows} is all in view`, area(box))
-      const anchor = project({ ...label.anchor, width: 0, height: 0 }, camera, panel)
+      const anchor = inside(boxIn(view, label.wing), label.anchor)
       near(Math.hypot(anchor.x - label.x, anchor.y - label.y), 0, 'anchored to the map', 1000)
-      labels.slice(0, i).forEach(other => near(overlap(project(other.wing.box, camera, panel), box), 0, 'apart'))
+      labels.slice(0, i).forEach(other => near(overlap(boxIn(view, other.wing), box), 0, 'apart'))
     })
     named.push(labels.map(l => l.rows.join(' ')))
   }

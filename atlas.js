@@ -1,58 +1,100 @@
 import { START, applyUci, boardAt } from './book.js'
+import { inside, outside } from './camera.js'
 import { squarify } from './squarify.js'
 
-const WORLD = { x: 0, y: 0, width: 3, height: 1 }
+const SHAPE = 3
 // The part of a wing for all the moves that the book leaves out.
 const UNCHARTED = 0.08
 const WALL = 0.02
 // Wings tend to be this much wider than high, since they are seen on wide panels.
 const LANDSCAPE = 1.9
 
-function divide(weights, { x, y, width, height }) {
-  return squarify(weights, { x: 0, y, width: width / LANDSCAPE, height })
-    .map(b => inset({ ...b, x: x + b.x * LANDSCAPE, width: b.width * LANDSCAPE }))
+// Divides a wing of some shape, in fractions of its size, with walls between the parts.
+function divide(weights, shape) {
+  return squarify(weights, { x: 0, y: 0, width: shape / LANDSCAPE, height: 1 }).map(({ x, y, width, height }) => {
+    const wall = WALL * Math.min(width * LANDSCAPE, height)
+    const place = {
+      x: (x * LANDSCAPE + wall) / shape, y: y + wall,
+      width: (width * LANDSCAPE - 2 * wall) / shape, height: height - 2 * wall,
+    }
+    return { place, shape: place.width * shape / place.height }
+  })
 }
 
-function inset({ x, y, width, height }) {
-  const wall = WALL * Math.min(width, height)
-  return { x: x + wall, y: y + wall, width: width - 2 * wall, height: height - 2 * wall }
-}
-
-// Every line of chess has a wing in the atlas: { uci, key, box, wings }. It lies inside
-// the wing of the line before its last move, and moves played more often have more
-// room. The atlas depends on the book alone, so nothing in it ever moves.
+// Every line of chess has a wing in the atlas: { uci, key, parent, place, shape, wings }.
+// - `place` is where it lies in its parent, in fractions of the parent's width and
+//   height. Lines go too deep for coordinates that they could all share.
+// - `shape` is its width relative to its height.
+// - Moves played more often have more room.
+//
+// The atlas depends on the book alone, so nothing in it ever moves.
 export class Atlas {
   constructor(book) {
     this.book = book
-    this.root = { uci: null, key: START, box: WORLD, wings: null }
+    this.root = { uci: null, key: START, parent: null, place: null, shape: SHAPE, wings: null }
   }
 
   // Works out the wings directly inside one. `uncharted` is a wing without a move,
   // around those of the moves that the book leaves out.
   open(wing) {
     if (wing.wings) return wing.wings
-    const inside = (moves, weights) => divide(weights, wing.box)
-      .map((box, i) => ({ ...moves[i], from: wing.key, box, wings: null }))
-    if (wing.uncharted) {
-      const known = new Set(this.book.theory(wing.key).map(m => m.uci))
-      const others = boardAt(wing.key).moves({ verbose: true }).map(m => m.lan).filter(uci => !known.has(uci)).sort()
-      return (wing.wings = inside(others.map(uci => ({ uci })), others.map(() => 1)))
-    }
-    wing.key ??= applyUci(wing.from, wing.uci).key
+    wing.key ??= applyUci(wing.parent.key, wing.uci).key
+    const fill = (parts, weights) => (wing.wings = divide(weights, wing.shape)
+      .map((where, i) => ({ ...parts[i], ...where, parent: wing, wings: null })))
     const theory = this.book.theory(wing.key)
+    if (wing.uncharted) {
+      const known = new Set(theory.map(m => m.uci))
+      const others = boardAt(wing.key).moves({ verbose: true }).map(m => m.lan).filter(uci => !known.has(uci)).sort()
+      return fill(others.map(uci => ({ uci })), others.map(() => 1))
+    }
     const games = theory.reduce((sum, m) => sum + m.games, 0)
     const rest = { uci: null, uncharted: true, key: wing.key }
-    return (wing.wings = inside([...theory.map(({ uci }) => ({ uci })), rest],
-      [...theory.map(m => m.games), games ? games * UNCHARTED / (1 - UNCHARTED) : 1]))
+    return fill([...theory.map(({ uci }) => ({ uci })), rest],
+      [...theory.map(m => m.games), games ? games * UNCHARTED / (1 - UNCHARTED) : 1])
   }
 
   // The wing for a move from another wing.
   enter(wing, uci) {
     const wings = this.open(wing)
     const next = wings.find(w => w.uci === uci) ?? this.open(wings.at(-1)).find(w => w.uci === uci)
-    next.key ??= applyUci(next.from, uci).key
+    next.key ??= applyUci(next.parent.key, uci).key
     return next
   }
 
   find(line) { return line.reduce((wing, uci) => this.enter(wing, uci), this.root) }
+}
+
+// The moves that lead to a wing.
+export function lineTo(wing) {
+  const line = []
+  for (let w = wing; w; w = w.parent) if (w.uci) line.unshift(w.uci)
+  return line
+}
+
+// The wings around a wing, itself first and the whole atlas last.
+export function around(wing) {
+  const wings = []
+  for (let w = wing; w; w = w.parent) wings.push(w)
+  return wings
+}
+
+// Where a wing lies on the panel, in a view given by where another one does.
+export function boxIn({ wing, box }, target) {
+  const shared = new Set(around(target))
+  while (!shared.has(wing)) {
+    box = outside(box, wing.place)
+    wing = wing.parent
+  }
+  const down = around(target)
+  return down.slice(0, down.indexOf(wing)).reduceRight((outer, w) => inside(outer, w.place), box)
+}
+
+// The same view, given by the smallest wing that fills the panel, or else the whole atlas.
+export function widen({ wing, box }, panel) {
+  const fills = () => box.x <= 0 && box.y <= 0 && box.x + box.width >= panel.width && box.y + box.height >= panel.height
+  while (wing.parent && !fills()) {
+    box = outside(box, wing.place)
+    wing = wing.parent
+  }
+  return { wing, box }
 }

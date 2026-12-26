@@ -1,22 +1,19 @@
 import { START, applyUci, turnOf } from './book.js'
 import { levelInfo } from './levels.js'
 
-export const LIVES = 3
-// Sound moves that light the torch again after a recovery.
-export const RELIGHT_MOVES = 10
-// The clearance that completes a level, and how much more a fallen trainee must clear.
+// The clearance that completes a level.
 export const GOAL = 0.7
-const GOAL_STEP = 0.1
-const MAX_GOAL = 0.95
 // How likely a cleared door is to be opened again, next to one that is not.
 const REVISIT = 0.25
-const RECORDED_PLIES = 40
+const RECORDED_PLIES = 60
 
 // The clearance of a plan, or of any wing in it.
-export const clearanceOf = ({ state, answers, rooms }) =>
-  !rooms.length ? (state === 'cleared' ? 1 : 0)
-  : answers ? Math.max(...rooms.map(clearanceOf))
-  : rooms.reduce((sum, room) => sum + room.share * clearanceOf(room), 0)
+export function clearanceOf({ key, state, answers, final, rooms }) {
+  if (!answers) return rooms.reduce((sum, room) => sum + room.share * clearanceOf(room), 0)
+  const here = state === 'cleared' ? 1 : 0
+  const beyond = Math.max(final ? here : 0, ...rooms.map(clearanceOf))
+  return key === START ? beyond : (here + beyond) / 2
+}
 
 const isCleared = ({ state, rooms }) => !rooms.length && state === 'cleared'
 
@@ -30,75 +27,113 @@ export function newlyCleared(before, after) {
 
 const keysOf = history => [START, ...history.map(h => h.key)]
 
-// The lines that one colour can meet, and how many of them the trainee has cleared.
+// The rooms that one colour can meet, and which of them the trainee has cleared.
 // `predict` maps a rating and the moves so far to { uci: probability }.
 //
-// A door is an opponent's reply. It is open when the opponent of the level leads
-// there with a chance of at least the level's cutoff, given the trainee's moves. A
-// line is cleared if the last game through its final open door was won.
+// Rooms cleared on a trip only stay cleared once the trainee is home.
 //
-// Clearance means the chance that an opponent who only opens doors stays in cleared
-// lines, when the trainee chooses the best of the answers they have given so far.
+// A door is an opponent's reply. It is open when the opponent of the level leads
+// there with a chance of at least the level's cutoff, given the trainee's moves.
+//
+// Clearance has a meaning in terms of an opponent who only opens doors, against the
+// best of the answers the trainee has given so far. In each room they stop with a chance
+// of one half, or else go on until there are no doors. Clearance is the chance that
+// they stop in a cleared room.
 export class Dungeon {
   constructor(storage, color, predict) {
     Object.assign(this, { storage, color, predict, storageKey: `openings-dungeon-${color}` })
+    // - `rooms` maps positions to { cleared, moves }, with the trainee's moves there.
+    // - `trip` lists the rooms cleared since the trainee left town, and `journey` is
+    //   where they are, or null in town.
+    // - `fallen` lists where trips were lost.
+    // - `replies` caches predictions for this level.
+    const fresh = { version: 2, level: 1, rooms: {}, trip: [], journey: null, fallen: [], replies: {} }
     const saved = JSON.parse(storage.getItem(this.storageKey) ?? '{}')
-    // `rooms` maps positions to { won, end, moves }: whether the last game there was
-    // won, whether it was won right there, and the trainee's moves. `replies` caches predictions
-    // for this level, and `fallen` lists where lives were lost.
-    this.state = { level: 1, goal: GOAL, fallen: [], rooms: {}, replies: {}, ...saved }
+    this.state = { ...fresh, ...(saved.version || !saved.level ? saved : modernize(saved)) }
   }
 
   get level() { return levelInfo(this.state.level) }
-  get goal() { return this.state.goal }
-  get lives() { return LIVES - this.state.fallen.length }
+  get journey() { return this.state.journey }
+  // How many rooms are cleared, and how many of those are not yet home.
+  get score() { return Object.keys(this.state.rooms).filter(key => this.#counts(key) && this.isCleared(key)).length }
+  get carried() { return this.state.trip.filter(key => this.#counts(key)).length }
+
+  isCleared(key) { return !!this.state.rooms[key]?.cleared }
 
   // Erases what is stored. A new Dungeon then starts at the first level.
   forget() { this.storage.removeItem(this.storageKey) }
 
   async clearance() { return clearanceOf(await this.plan()) }
 
-  // The lines of this level as nested rooms, { uci, key, state, fallen, share, answers,
+  // The rooms of this level, nested as { uci, key, state, fallen, share, answers, final,
   // rooms }, each entered by the move `uci`.
   // - A room with `rooms` beyond it is a wing. They are the trainee's `answers` there,
   //   or the opponent's open doors.
+  // - `final` marks a room with an answer that leaves the opponent no doors.
   // - `share` is the chance of a door opening, once the trainee is there. Answers have 1.
   // - `state` is 'cleared', 'entered' or 'dark'.
-  // - `fallen` tells whether a life was lost there.
+  // - `fallen` tells whether a trip was lost there.
   async plan() {
     const plan = await this.#wing([], START, 1)
     this.#save()
     return plan
   }
 
-  // Records a won game. Resolves to { event: 'won' | 'rose', cleared, regained }.
-  async won(history) {
-    const { state } = this
-    this.#mark(history, true)
-    const passed = new Set(keysOf(history))
-    const fallen = state.fallen.filter(key => !passed.has(key))
-    const regained = state.fallen.length - fallen.length
-    state.fallen = fallen
-    const cleared = await this.clearance()
-    const rose = cleared >= state.goal
-    if (rose) this.#enter(state.level + 1, GOAL)
+  // Remembers the rooms on the way to a place.
+  enter(history) {
+    const { rooms } = this.state
+    keysOf(history).slice(0, RECORDED_PLIES + 1).forEach((key, i) => {
+      const room = (rooms[key] ??= { cleared: false, moves: [] })
+      const move = history[i]?.uci
+      if (move && turnOf(key) === this.color && !room.moves.includes(move)) room.moves.push(move)
+    })
     this.#save()
-    return { event: rose ? 'rose' : 'won', cleared, regained }
   }
 
-  // Records a lost game, up to its losing move. Resolves to { event: 'lost' | 'fell' }.
-  async lost(history) {
+  // Clears the rooms on the way to a place.
+  clear(history) {
+    this.enter(history)
     const { state } = this
-    this.#mark(history, false)
-    state.fallen.push(await this.#lastDoor(history))
-    const fell = !this.lives
-    if (fell) {
-      this.#enter(Math.max(1, state.level - 1), GOAL)
-      state.goal = Math.min(MAX_GOAL, Math.max(GOAL, await this.clearance()) + GOAL_STEP)
+    const passed = new Set(keysOf(history))
+    for (const key of passed) {
+      if (!state.rooms[key] || this.isCleared(key)) continue
+      state.rooms[key].cleared = true
+      state.trip.push(key)
     }
+    state.fallen = state.fallen.filter(key => !passed.has(key))
     this.#save()
-    return { event: fell ? 'fell' : 'lost' }
   }
+
+  saveJourney(journey) {
+    this.state.journey = journey
+    this.#save()
+  }
+
+  // Ends a trip in town. Resolves to { banked, cleared, rose }: how many rooms came
+  // home, the clearance, and whether that opened the next level.
+  async goHome() {
+    const banked = this.carried
+    this.#endTrip()
+    const cleared = await this.clearance()
+    const rose = cleared >= GOAL
+    if (rose) Object.assign(this.state, { level: this.state.level + 1, replies: {} })
+    this.#save()
+    return { banked, cleared, rose }
+  }
+
+  // Loses a trip at the end of a line. Resolves to { lost }, how many rooms went with it.
+  async die(history) {
+    const lost = this.carried
+    for (const key of this.state.trip) this.state.rooms[key].cleared = false
+    const place = keysOf(history).at(-1)
+    if (place !== START && !this.state.fallen.includes(place)) this.state.fallen.push(place)
+    this.#endTrip()
+    this.#save()
+    return { lost }
+  }
+
+  #endTrip() { Object.assign(this.state, { trip: [], journey: null }) }
+  #counts(key) { return key !== START && turnOf(key) === this.color }
 
   // The opponent of this level, as a style.
   style = async history => {
@@ -122,14 +157,16 @@ export class Dungeon {
     const room = rooms[key]
     const answers = turnOf(key) === this.color
     const wing = {
-      uci: line.at(-1) ?? null, key, share, answers, rooms: [], fallen: fallen.includes(key),
-      state: room?.won ? 'cleared' : room ? 'entered' : 'dark',
+      uci: line.at(-1) ?? null, key, share, answers, final: false, rooms: [], fallen: fallen.includes(key),
+      state: room?.cleared ? 'cleared' : room ? 'entered' : 'dark',
     }
     const entrance = key === START && !answers
-    if (!(room || entrance) || room?.end || line.length >= RECORDED_PLIES) return wing
+    if (!(room || entrance) || line.length >= RECORDED_PLIES) return wing
     const beyond = (uci, chance, part) => this.#wing([...line, uci], applyUci(key, uci).key, chance, part)
     if (answers) {
-      wing.rooms = await Promise.all(room.moves.map(uci => beyond(uci, reach, 1)))
+      const rooms = await Promise.all(room.moves.map(uci => beyond(uci, reach, 1)))
+      wing.final = rooms.some(r => !r.rooms.length)
+      if (!wing.final || rooms.some(r => r.rooms.length)) wing.rooms = rooms
       return wing
     }
     const doors = await this.#doors(line, key, reach)
@@ -164,27 +201,11 @@ export class Dungeon {
     return reach
   }
 
-  // The position where the last open door led, or where the game ended before that.
-  async #lastDoor(history) {
-    const keys = keysOf(history)
-    for (const [i, key] of keys.entries()) {
-      if (turnOf(key) === this.color) continue
-      const before = history.slice(0, i)
-      if (!(await this.#doors(before.map(h => h.uci), key, await this.#reach(before))).length) return key
-    }
-    return keys.at(-1)
-  }
-
-  #mark(history, won) {
-    const { rooms } = this.state
-    keysOf(history).slice(0, RECORDED_PLIES + 1).forEach((key, i) => {
-      const room = (rooms[key] ??= { won: false, end: false, moves: [] })
-      const move = history[i]?.uci
-      if (move && turnOf(key) === this.color && !room.moves.includes(move)) room.moves.push(move)
-      Object.assign(room, { won, end: won && !move })
-    })
-  }
-
-  #enter(level, goal) { Object.assign(this.state, { level, goal, fallen: [], replies: {} }) }
   #save() { this.storage.setItem(this.storageKey, JSON.stringify(this.state)) }
+}
+
+// Rooms used to be cleared by winning a game there.
+function modernize({ level, rooms }) {
+  const cleared = Object.entries(rooms ?? {}).map(([key, { won, moves }]) => [key, { cleared: won, moves }])
+  return { level, rooms: Object.fromEntries(cleared) }
 }

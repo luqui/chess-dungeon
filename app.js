@@ -5,16 +5,20 @@ import { PromotionDialog } from './vendor/cm-chessboard/src/extensions/promotion
 import { Analyst } from './analyst.js'
 import { Book, START, applyUci, boardAt, turnOf } from './book.js'
 import { Atlas } from './atlas.js'
-import { Dungeon, GOAL, LIVES, RELIGHT_MOVES, clearanceOf } from './dungeon.js'
-import { describeClearance, describeResult, drawDungeon, percent } from './dungeonview.js'
+import { Dungeon, GOAL, clearanceOf } from './dungeon.js'
+import { describeTrip, drawDungeon, percent, rooms } from './dungeonview.js'
 import { Engine, MATE_CP } from './engine.js'
+import { Expedition, FULL_HEALTH } from './expedition.js'
 import { Explorer } from './explorer.js'
-import { Game, RECOVERY_MOVES, goodOptions } from './game.js'
+import { Game } from './game.js'
+import { goodOptions } from './judgement.js'
 import { levelInfo } from './levels.js'
 import { MapView } from './mapview.js'
 import { RATINGS, loadMaia } from './maia.js'
 import { humanStyle, opponent, perfectStyle } from './opponent.js'
+import { watchPointer } from './pointer.js'
 import { analysisUrl } from './record.js'
+import { RECOVERY_MOVES } from './refutation.js'
 import { layoutTree } from './treelayout.js'
 import { drawTree } from './treeview.js'
 
@@ -84,73 +88,72 @@ const board = new Chessboard($('board'), {
 
 const mapView = new MapView($('map'), new Atlas(book), book)
 
+// A Game in practice, or an Expedition into a dungeon.
 let game
-// The dungeon that the game counts in, if any, its plan, and what the result did there.
+// The dungeon of the expedition, if it is one, and its plan.
 let dungeon
 let plan
-let fate
 // The level of the opponent.
 let level
 let recoveries
 let saved
 let busy = false
 
+const pick = list => list[Math.floor(Math.random() * list.length)]
+
 // The trainee's side, and the positions for the opponent to head for: when
 // replaying, those that lead to a line lost before, if there is one.
 function pickSide(colors, replaying) {
   const all = colors.map(side => ({ side, toward: replaying ? explorer.towardLosses(side) : new Set() }))
   const withLosses = all.filter(({ toward }) => toward.size)
-  const choices = withLosses.length ? withLosses : all
-  return choices[Math.floor(Math.random() * choices.length)]
+  return pick(withLosses.length ? withLosses : all)
 }
 
 const cleared = () => (plan ? clearanceOf(plan) : 0)
-const inPeril = () => !!game && !game.outcome && !game.paused && !!game.error
 
-async function newGame() {
-  if (dungeon && inPeril()) {
-    game.resign()
-    await conclude(game)
-  }
+function newGame() {
   const { mode, color, rating, advantage, replay } = Object.fromEntries(new FormData(settings))
-  const { side, toward } = pickSide(color === 'random' ? ['w', 'b'] : [color], Math.random() < Number(replay))
+  const colors = color === 'random' ? ['w', 'b'] : [color]
+  const away = mode === 'dungeon' ? colors.filter(c => dungeons[c].journey) : []
+  const { side, toward } = pickSide(away.length ? away : colors, Math.random() < Number(replay))
   const entering = mode === 'dungeon' ? dungeons[side] : null
   if (entering !== dungeon) plan = null
   dungeon = entering
   level = dungeon ? dungeon.level.number : levelNamed(rating)
-  fate = null
   recoveries = saved = 0
-  const started = game = new Game({
-    analyst,
+  const shared = {
+    analyst, color: side, advantage: Number(advantage),
     opponent: opponent(dungeon ? dungeon.style : styleNamed(rating), toward),
-    color: side,
-    advantage: Number(advantage),
-    relight: dungeon ? RELIGHT_MOVES : 0,
     onMove: () => { if (game === started) render() },
-  })
-  say(`You play ${colorName(side)}.`)
+  }
+  const started = dungeon ? new Expedition({
+    ...shared, dungeon,
+    onEnter: (history, start) => explorer.record(side, history, { start, level }),
+  }) : new Game(shared)
+  game = started
+  say(away.length ? `You are still out there, as ${colorName(side)}.` : `You play ${colorName(side)}.`)
   render()
-  run(async () => {
-    if (!dungeon) return
-    const surveyed = await dungeon.plan()
-    if (game === started) plan = surveyed
-  })
+  run(() => dungeon && game.arrive())
+  survey()
+}
+
+// Brings the plan of the dungeon up to date.
+async function survey() {
+  if (!dungeon) return
+  const current = game
+  const surveyed = await dungeon.plan()
+  if (game !== current) return
+  plan = surveyed
+  render()
 }
 
 // Records the result of a game.
 async function conclude(current) {
-  const { history, soundHistory, outcome: { result } } = current
-  save(current, soundHistory, result)
-  if (!dungeon) return
-  const entered = dungeon
-  fate = 'Surveying the dungeon…'
-  if (game === current) render()
-  const change = result === 'won' ? await entered.won(history)
-    : result === 'lost' ? await entered.lost(soundHistory) : { event: 'drawn' }
-  if (game !== current) return
-  fate = describeResult(change, entered)
-  const surveyed = await entered.plan()
-  if (game === current) plan = surveyed
+  const { soundHistory, outcome: { result, via } } = current
+  if (dungeon) {
+    const end = via === 'portal' ? 'won' : result === 'died' ? 'lost' : null
+    explorer.record(current.color, soundHistory, { start: soundHistory.length, result: end, level })
+  } else save(current, soundHistory, result)
 }
 
 // Runs one trainee action, then the opponent's replies until it is the trainee's
@@ -161,11 +164,11 @@ async function run(action) {
   setBusy(true)
   try {
     await action()
-    while (live() && !current.outcome && !current.paused && !current.myTurn) {
+    while (live() && current.theirTurn) {
       await wait(REPLY_DELAY_MS)
       if (!live()) return
       const result = await current.reply()
-      if (result === 'good' && !current.recovery) save(current, current.history)
+      if (!dungeon && result === 'good' && !current.recovery) save(current, current.history)
       await follow(current, result)
     }
   } catch (error) {
@@ -175,6 +178,7 @@ async function run(action) {
   if (!live()) return
   setBusy(false)
   render()
+  survey()
 }
 
 function setBusy(value) {
@@ -191,7 +195,10 @@ const attempt = uci => run(async () => {
   const at = current.review && current.reviewed.at
   const result = await current.play(uci)
   if (game !== current) return
-  if (result === 'good') say(praise(current, san, seen), 'good')
+  if (result === 'good') {
+    if (current.harm) say(`${san} costs you ${current.harm} health.`, 'bad')
+    else say(praise(current, san, seen), 'good')
+  }
   if (result === 'same') say(`${san} is what you played. Find something better.`, 'bad')
   if (result === 'repaired') {
     recoveries++
@@ -212,7 +219,8 @@ async function follow(current, result) {
   if (result === 'mistake') {
     const { san, cp, best, hold } = current.recovery
     const task = hold > 0 ? 'reach a stable advantage' : 'show that the advantage is gone'
-    say(`${san} takes you from ${pawns(best)} to ${pawns(cp)}. Now play ${colorName(current.side)} and ${task}.`, 'bad')
+    const [cost, reward] = dungeon ? [` and costs ${current.harm} health`, ' to heal half'] : ['', '']
+    say(`${san} takes you from ${pawns(best)} to ${pawns(cp)}${cost}. Now play ${colorName(current.side)} and ${task}${reward}.`, 'bad')
   }
   if (result === 'slide') {
     const { moves, cp, highCp } = current.review
@@ -222,6 +230,12 @@ async function follow(current, result) {
     recoveries++
     say(`Refuted! That is why ${current.recovery.san} was a mistake.`, 'good')
   }
+  if (result === 'failed') {
+    const { lesson } = current
+    say(lesson ? `${lesson.played.san} lets it slip. ${lesson.better.san} was the way to show it.` : 'You were mated instead.', 'bad')
+  }
+  if (result === 'ambush') say(`Ambush! ${colorName(turnOf(current.history.at(-1).from))} plays ${current.history.at(-1).san} this time.`, 'bad')
+  if (result === 'back') say(`Back at ${lineText(current.history)}`)
   if (result === 'over') await conclude(current)
   if (game === current) render()
 }
@@ -232,20 +246,36 @@ function save(current, line, result) {
   saved = line.length
 }
 
+let said = {}
 function say(text, tone = '') {
+  said = { text, tone }
+  hint(text, tone)
+}
+
+// Says something only until the next render.
+function hint(text, tone = '') {
   $('feedback').textContent = text
   $('feedback').className = tone
 }
 
+const nameOf = keys => [START, ...keys].map(key => book.name(key)).filter(Boolean).at(-1) ?? 'Openings'
+const lineText = history => history.map((h, i) => (i % 2 ? '' : `${i / 2 + 1}. `) + h.san).join(' ')
+
 function render() {
-  const { history, key, outcome, recovery, review } = game
+  const { history, key, outcome, recovery, review, lesson } = game
+  const isFight = !!dungeon && !outcome && !recovery && !!game.footing && !game.free
+  previewed = null
+  pointer.forget()
+  hint(said.text, said.tone)
+  document.body.classList.remove('preview')
   document.body.classList.toggle('red', !!(recovery || review) && !game.paused)
   document.body.classList.toggle('dungeon', !!dungeon)
-  document.body.classList.toggle('dark', !!dungeon && game.dark > 0)
+  document.body.classList.toggle('fight', isFight)
   $('dungeon').hidden = !dungeon
   if (dungeon) {
-    const { level: current, goal, lives } = dungeon
-    drawDungeon($('dungeon'), { level: current, goal, lives, maxLives: LIVES, cleared: cleared(), dark: game.dark })
+    drawDungeon($('dungeon'), {
+      level: dungeon.level, goal: GOAL, health: game.health, fullHealth: FULL_HEALTH, cleared: cleared(),
+    })
     document.body.style.setProperty('--hue', levelInfo(levelReached(history)).hue)
   }
   if (board.getOrientation() !== game.side) board.setOrientation(game.side)
@@ -257,20 +287,23 @@ function render() {
   if (review && !outcome) renderStepper(review)
   if (game.refuted) markMove(game.refuted.uci, MARKER_TYPE.framePrimary)
   board.removeArrows()
-  if (outcome?.lesson) {
-    drawArrow(ARROW_TYPE.danger, outcome.lesson.played)
-    drawArrow(ARROW_TYPE.success, outcome.lesson.better)
+  if (lesson) {
+    drawArrow(ARROW_TYPE.danger, lesson.played)
+    drawArrow(ARROW_TYPE.success, lesson.better)
   }
   $('go-back').hidden = !game.paused
   $('stepper').hidden = !review || !!outcome
 
-  $('opening').textContent = [START, ...history.map(h => h.key)].map(k => book.name(k)).filter(Boolean).at(-1) ?? 'Openings'
+  $('opening').textContent = nameOf(history.map(h => h.key))
   const line = document.createElement('span')
-  line.textContent = history.map((h, i) => (i % 2 ? '' : `${i / 2 + 1}. `) + h.san).join(' ')
+  line.textContent = lineText(history)
   $('moves').replaceChildren(line)
   $('moves').classList.toggle('long', line.offsetWidth > $('moves').clientWidth)
 
-  $('feedback').hidden = !!outcome
+  $('talk').hidden = !!outcome
+  $('fight').hidden = !isFight
+  $('back').hidden = !dungeon || !game.free
+  $('portal').hidden = !dungeon || !game.free || !game.footing.portal
   $('result').hidden = !outcome
   if (outcome) renderOutcome()
   renderTree()
@@ -313,17 +346,21 @@ function renderTree() {
   const options = choosing ? goodOptions(book, here, game.advantage) : []
   const found = options.filter(m => explorer.count(color, here, m.uci)).length
   $('caption').textContent = [
-    game.paused ? `Refuted in ${plural(recovery.held, 'move')}`
+    game.paused ? (recovery.result === 'failed' ? 'Not refuted' : `Refuted in ${plural(recovery.held, 'move')}`)
       : recovery && !outcome ? `Refute it: ${recovery.held} of ${RECOVERY_MOVES} moves held`
-      : options.length ? `${found} of ${plural(options.length, 'good move')} found here`
+      : options.length ? `${found} of ${plural(options.length, 'good move')} found`
       : outcome || book.has(here) ? '' : 'Out of theory',
-    dungeon ? describeClearance(cleared(), dungeon.goal) : `${plural(explorer.wins(color), 'line')} won as ${colorName(color)}`,
+    dungeon ? describeRooms() : `${plural(explorer.wins(color), 'line')} won as ${colorName(color)}`,
   ].filter(Boolean).join(' · ')
   $('map').hidden = $('clearing').hidden = !dungeon
   $('tree').toggleAttribute('hidden', !!dungeon)
   if (dungeon) {
     $('map').style.top = `${$('board').offsetTop + $('board').offsetHeight}px`
-    if (plan) mapView.show(plan, line.map(h => h.uci), { levelOf: levelsOnMap(color), focus: $('clearing'), over: !!outcome })
+    if (plan) mapView.show(plan, outcome?.result === 'home' ? [] : line.map(h => h.uci), {
+      levelOf: levelsOnMap(color), focus: $('clearing'),
+      isExplored: ({ parent, uci }) => explorer.count(color, parent.key, uci) > 0,
+      isCleared: ({ parent, uci }) => dungeon.isCleared(applyUci(parent.key, uci).key),
+    })
     return
   }
   drawTree($('tree'), {
@@ -332,7 +369,22 @@ function renderTree() {
   })
 }
 
+function describeRooms() {
+  const { score, carried } = dungeon
+  return carried ? `${rooms(score)}, ${carried} to bring home` : `${rooms(score)} cleared`
+}
+
 function renderOutcome() {
+  $('analysis').href = analysisUrl(game.record.toPgn(), game.color, game.history.length)
+  $('again').textContent = dungeon ? 'Set out' : 'Again'
+  if (dungeon) {
+    const { figure, reason, summary } = describeTrip(game.outcome, { level: dungeon.level, goal: GOAL, lesson: game.lesson })
+    $('eval').textContent = figure
+    $('reason').textContent = reason
+    $('summary').textContent = summary
+    return
+  }
+
   const { result, cp, lesson } = game.outcome
   const { recovery, review } = game
   $('eval').textContent = pawns(cp)
@@ -340,24 +392,63 @@ function renderOutcome() {
     result === 'won' ? `You win. ${boardAt(game.key).isCheckmate() ? 'That is checkmate' : 'Your advantage is stable'}.`
     : result === 'drawn' ? 'A draw, without a mistake.'
     : recovery ? `You lose. ${recovery.san} was a mistake${lesson ? `, and ${lesson.better.san} was the way to show it` : ''}.`
-    : review?.inTheDark && lesson ? `You lose, with no torch. ${lesson.better.san} was better than ${lesson.played.san}.`
     : lesson ? `You lose. ${lesson.played.san} was your loosest move, and ${lesson.better.san} was better.`
     : 'You lose.'
-  $('summary').textContent = fate ?? [
+  $('summary').textContent = [
     plural(Math.ceil((recovery ? recovery.at : game.history.length) / 2), 'move'),
     `${recoveries} recovered`,
   ].join(' · ')
-  $('analysis').href = analysisUrl(game.record.toPgn(), game.color, game.history.length)
 }
 
 function renderSettings() {
   const practice = settings.elements.mode.value === 'practice'
   $('opponent').hidden = !practice
+  $('new-game').hidden = !practice
   $('rules').hidden = practice
 }
-$('rules').textContent = `Clear lines by winning them. At ${percent(GOAL)} clearance you go up a level, where stronger ` +
-  `opponents open new doors. You have ${LIVES} lives, and lose a level when they run out. Win a lost line to get its life back. ` +
-  `Your torch lets you recover from one error, then takes ${RELIGHT_MOVES} good moves to relight.`
+$('rules').textContent = 'Clear as many rooms as you can, and get back to town alive to keep them. On stable ground you may go ' +
+  'back or play on. On unstable ground you must play on. Weak moves cost health, and only the town restores it. A stable ' +
+  `advantage opens a portal to town. At ${percent(GOAL)} clearance you go up a level.`
+
+// The step that the trainee is pointing at on the map.
+let previewed = null
+const mayTravel = () => !!dungeon && !busy && !game.outcome && !game.recovery && (game.myTurn || game.free)
+
+function preview(step) {
+  if (!mayTravel()) return
+  render()
+  mapView.highlight(step)
+  if (!step) return
+  if (step.fog) return hint('Fog. Find the way there on the board.')
+  if (step.back && !game.free) return hint('This ground is unstable. You must play on.', 'bad')
+  const { history, key, color } = game
+  const keys = step.back ? history.slice(0, turnOf(key) === color ? -2 : -1).map(h => h.key)
+    : [...history.map(h => h.key), applyUci(key, step.uci).key]
+  previewed = step
+  document.body.classList.add('preview')
+  board.removeMarkers(MARKER_TYPE.square)
+  if (step.uci) markMove(step.uci, MARKER_TYPE.square)
+  board.setPosition(keys.at(-1) ?? START, true)
+  $('opening').textContent = keys.length ? nameOf(keys) : 'Town'
+  hint(step.back ? 'Go back here?' : `Play ${applyUci(key, step.uci).san}?`)
+}
+
+const goBack = () => run(async () => {
+  const current = game
+  await follow(current, await current.back())
+})
+
+function travel(step) {
+  if (!mayTravel() || step.fog) return
+  if (step.uci) attempt(step.uci)
+  else if (game.free) goBack()
+}
+
+const pointer = watchPointer($('explored'), {
+  targetAt: (x, y) => (mayTravel() ? mapView.stepAt(x, y) : null),
+  same: (a, b) => a?.uci === b?.uci && a?.back === b?.back && a?.fog === b?.fog,
+  preview, act: travel,
+})
 
 const legalMoves = (from, to) =>
   boardAt(game.key).moves({ verbose: true }).filter(m => m.from === from && (!to || m.to === to))
@@ -365,6 +456,10 @@ const legalMoves = (from, to) =>
 board.enableMoveInput(event => {
   switch (event.type) {
     case INPUT_EVENT_TYPE.moveInputStarted:
+      if (previewed) {
+        render()
+        return false
+      }
       return !busy && game.myTurn && legalMoves(event.squareFrom).length > 0
     case INPUT_EVENT_TYPE.validateMoveInput: {
       const [move, ...others] = legalMoves(event.squareFrom, event.squareTo)
@@ -391,15 +486,16 @@ $('go-back').addEventListener('click', () => {
   say(`Now find something better than ${game.refuted.san}.`)
   render()
 })
+$('back').addEventListener('click', goBack)
+$('portal').addEventListener('click', () => run(async () => follow(game, await game.takePortal())))
 $('again').addEventListener('click', newGame)
 $('new-game').addEventListener('click', newGame)
 $('start-fresh').addEventListener('click', () => {
-  if (!confirm('Erase your map, levels and lives for both colours? This cannot be undone.')) return
+  if (!confirm('Erase your map, levels and rooms for both colours? This cannot be undone.')) return
   for (const progress of [explorer, ...Object.values(dungeons)]) progress.forget()
   location.reload()
 })
 $('menu-button').addEventListener('click', () => {
-  $('leaving').hidden = !dungeon || !inPeril()
   $('menu').showModal()
 })
 $('menu').addEventListener('click', event => { if (event.target === $('menu')) $('menu').close() })

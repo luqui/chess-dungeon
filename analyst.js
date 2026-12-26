@@ -64,13 +64,15 @@ export class Analyst {
     return { cp: moves.find(m => m.uci === uci).cp, best: moves[0].cp, bestUci: moves[0].uci }
   }
 
-  // An advantage of `cp` is stable when it survives any ordinary move, and even a pass.
-  async isStable(key, cp) {
-    if (boardAt(key).inCheck()) return false
-    const ordinary = (await this.lines(key)).slice(0, ORDINARY_MOVES)
-    if (ordinary.at(-1).cp < cp) return false
-    return -(await this.best(passed(key))) >= cp
+  // Whether the side to move could play any ordinary move, or even pass, and still have
+  // an eval that `holds`.
+  async survives(key, holds) {
+    if (boardAt(key).inCheck() || !holds(-(await this.best(passed(key))))) return false
+    return holds((await this.lines(key)).slice(0, ORDINARY_MOVES).at(-1).cp)
   }
+
+  // An advantage of `cp` is stable when it survives.
+  isStable(key, cp) { return this.survives(key, reached => reached >= cp) }
 
   async #search(key, options) {
     const evals = await this.engine.grade(key, { ...options, nodes: Math.round(options.nodes) })

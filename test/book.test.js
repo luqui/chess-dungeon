@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Book, START, applyUci, winPercent } from '../book.js'
-import { givesAway, goodOptions } from '../game.js'
+import { givesAway, goodOptions } from '../judgement.js'
 import { at } from './fixture.js'
 
 const book = new Book(JSON.parse(readFileSync(new URL('../book.json', import.meta.url))))
