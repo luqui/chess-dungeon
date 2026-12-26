@@ -175,6 +175,9 @@ test('loot lies in rooms that are not cleared, and flies to and from the purse',
   const isCleared = () => false
   show(0, line, { purse, isCleared })
   assert.ok(finish().length > 0, 'the other rooms of the level have some')
+  const asked = []
+  show(0, line, { purse, isCleared, hasLoot: room => { asked.push(room.key); return false } })
+  assert.deepEqual([finish(), asked.length > 0, asked.every(Boolean)], [[], true, true], 'unless there is none')
   show(2, line, { purse })
   finish()
   const carried = [at('e2e4', 'e7e5'), at('e2e4', 'e7e5', 'g1f3', 'b8c6')]

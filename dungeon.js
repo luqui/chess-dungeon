@@ -1,8 +1,8 @@
 import { START, applyUci, turnOf } from './book.js'
 import { levelInfo } from './levels.js'
 
-// The clearance that completes a level.
-export const GOAL = 0.7
+// How much loot, brought home, opens the next level.
+export const GOAL = 500
 // How likely a cleared door is to be opened again, next to one that is not.
 const REVISIT = 0.25
 const RECORDED_PLIES = 60
@@ -37,23 +37,30 @@ const keysOf = history => [START, ...history.map(h => h.key)]
 // A door is an opponent's reply. It is open when the opponent of the level leads
 // there with a chance of at least the level's cutoff, given the trainee's moves.
 //
+// Each room that is cleared gives one loot, unless there was a portal there or on the way:
+// nothing is learned by winning a won game.
+//
 // Clearance has a meaning in terms of an opponent who only opens doors, against the
 // best of the answers the trainee has given so far. In each room they stop with a chance
 // of one half, or else go on until there are no doors. Clearance is the chance that
 // they stop in a cleared room.
 export class Dungeon {
-  constructor(storage, color, predict) {
-    Object.assign(this, { storage, color, predict, storageKey: `openings-dungeon-${color}` })
-    // - `rooms` maps positions to { cleared, moves }, with the trainee's moves there.
+  constructor(storage, color, predict, goal = GOAL) {
+    Object.assign(this, { storage, color, predict, goal, storageKey: `openings-dungeon-${color}` })
+    // - `rooms` maps positions to { cleared, moves, portal, barren }, with the trainee's moves
+    //   there, whether a portal opened, and whether there was no loot.
+    // - `spent` is how much loot the levels so far have taken.
     // - `trip` lists the rooms cleared since the trainee left town, and `journey` is
     //   where they are, or null in town.
     // - `fallen` lists where trips were lost.
     // - `grave` is the last of those, as { line, rooms }, if there were rooms to lose.
     // - `best` is the most rooms brought home at once.
     // - `replies` caches predictions for this level.
-    const fresh = { version: 2, level: 1, rooms: {}, trip: [], journey: null, fallen: [], grave: null, best: 0, replies: {} }
+    const fresh = { version: 2, level: 1, rooms: {}, trip: [], journey: null, fallen: [], grave: null, best: 0, spent: 0, replies: {} }
     const saved = JSON.parse(storage.getItem(this.storageKey) ?? '{}')
     this.state = { ...fresh, ...(saved.version || !saved.level ? saved : modernize(saved)) }
+    // Levels were not always paid for with loot.
+    if (saved.level > 1 && saved.spent === undefined) this.state.spent = this.hoard.length
   }
 
   get level() { return levelInfo(this.state.level) }
@@ -76,14 +83,19 @@ export class Dungeon {
     return this.#roomsOf(Object.keys(this.state.rooms).filter(key => this.isCleared(key) && !trip.has(key)))
   }
   get carried() { return this.loot.length }
-  get score() { return this.hoard.length + this.carried }
+  // The loot of this level: how much is home, how much is on the way, and how much it takes.
+  get progress() { return { home: this.hoard.length - this.state.spent, carried: this.carried, goal: this.goal } }
 
   isCleared(key) { return !!this.state.rooms[key]?.cleared }
+  hasPortal(key) { return !!this.state.rooms[key]?.portal }
+  // Whether loot lies in the last room on a way, given by its positions.
+  hasLoot(way) {
+    const room = way.at(-1)
+    return !this.isCleared(room) && !this.grave?.loot.includes(room) && !way.some(key => this.hasPortal(key))
+  }
 
   // Erases what is stored. A new Dungeon then starts at the first level.
   forget() { this.storage.removeItem(this.storageKey) }
-
-  async clearance() { return clearanceOf(await this.plan()) }
 
   // The rooms of this level, nested as { uci, key, state, fallen, share, answers, final,
   // rooms }, each entered by the move `uci`.
@@ -110,11 +122,18 @@ export class Dungeon {
     this.#save()
   }
 
-  // Clears the rooms on the way to a place. Returns how many were lost before and came
-  // back by reaching a grave.
-  clear(history) {
+  // Clears the rooms on the way to a place, which may have a portal. Returns how much loot
+  // that was lost before came back by reaching a grave.
+  clear(history, hasPortal = false) {
     this.enter(history)
     const { state } = this
+    const here = state.rooms[keysOf(history).at(-1)]
+    if (hasPortal && here && !here.cleared) here.portal = true
+    let isBarren = false
+    for (const key of keysOf(history)) {
+      isBarren ||= this.hasPortal(key)
+      if (isBarren && !this.isCleared(key) && state.rooms[key]) state.rooms[key].barren = true
+    }
     const passed = new Set(keysOf(history))
     const place = [...this.wayToGrave].at(-1)
     const regained = passed.has(place) ? state.grave.rooms : []
@@ -134,18 +153,17 @@ export class Dungeon {
     this.#save()
   }
 
-  // Ends a trip in town. Resolves to { banked, loot, isRecord, cleared, rose }: how many rooms
-  // came home, and which, whether that is the most so far, the clearance, and whether that opened the next level.
+  // Ends a trip in town. Resolves to { banked, loot, isRecord, rose }: how much loot came
+  // home, and from which rooms, whether that is the most so far, and whether it opened the next level.
   async goHome() {
     const { loot, carried: banked } = this
     const isRecord = banked > this.best
     this.state.best = Math.max(banked, this.best)
     this.#endTrip()
-    const cleared = await this.clearance()
-    const rose = cleared >= GOAL
-    if (rose) Object.assign(this.state, { level: this.state.level + 1, replies: {} })
+    const rose = this.progress.home >= this.goal
+    if (rose) Object.assign(this.state, { level: this.state.level + 1, spent: this.state.spent + this.goal, replies: {} })
     this.#save()
-    return { banked, loot, isRecord, cleared, rose }
+    return { banked, loot, isRecord, rose }
   }
 
   // Loses a trip at the end of a line. Resolves to { lost, loot }: how many rooms went
@@ -162,8 +180,9 @@ export class Dungeon {
   }
 
   #endTrip() { Object.assign(this.state, { trip: [], journey: null }) }
-  // Those of some positions that are rooms: where the trainee is to move, outside of town.
-  #roomsOf(keys) { return keys.filter(key => key !== START && turnOf(key) === this.color) }
+  // Those of some positions that are rooms with loot. Rooms are where the trainee is to move,
+  // outside of town.
+  #roomsOf(keys) { return keys.filter(key => key !== START && turnOf(key) === this.color && !this.state.rooms[key]?.barren) }
 
   // The opponent of this level, as a style.
   style = async history => {

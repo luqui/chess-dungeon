@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="vendor/cm-chessboard/assets/extensions/promotion-dialog/promotion-dialog.css">
 <link rel="stylesheet" href="vendor/cm-chessboard/assets/extensions/arrows/arrows.css">
 <link rel="stylesheet" href="openings.css">
+<link rel="stylesheet" href="ceremony.css">
 </head>
 <body>
 <main id="town" hidden>
@@ -37,7 +38,7 @@
       <span class="levels" aria-hidden="true"></span>
       <span class="bar" role="img"></span>
       <span class="progress"></span>
-      <span class="rooms"></span>
+      <span class="best"></span>
       <span class="hoard" aria-hidden="true"></span>
       <span class="action"></span>
     </button>
@@ -50,7 +51,7 @@
       <span class="levels" aria-hidden="true"></span>
       <span class="bar" role="img"></span>
       <span class="progress"></span>
-      <span class="rooms"></span>
+      <span class="best"></span>
       <span class="hoard" aria-hidden="true"></span>
       <span class="action"></span>
     </button>
@@ -66,7 +67,7 @@
     <div id="dungeon">
       <span id="level"></span>
       <span id="depth"></span>
-      <span id="cleared"></span>
+      <span id="progress"></span>
       <span class="bar" role="img"></span>
     </div>
     <h1 id="opening">Openings</h1>
@@ -108,6 +109,20 @@
     </figure>
   </section>
 </main>
+<dialog id="ceremony" aria-labelledby="new-level">
+  <div class="scene"></div>
+  <div class="file"></div>
+  <div class="walker"></div>
+  <div class="rain"></div>
+  <p class="toll"><b class="sum"></b> loot</p>
+  <div class="flash"></div>
+  <form class="herald" method="dialog">
+    <p class="depth"></p>
+    <h2 id="new-level" class="name"></h2>
+    <p class="detail"></p>
+    <button class="primary">Enter</button>
+  </form>
+</dialog>
 <dialog id="menu" aria-label="Settings">
   <form id="settings" method="dialog">
     <h2 tabindex="-1" autofocus>Settings</h2>

@@ -1,5 +1,6 @@
 import { boardAt } from './book.js'
-import { evalFor, limitFor, percent, plural, colorName } from './wording.js'
+import { LEVELS } from './levels.js'
+import { evalFor, limitFor, plural, colorName } from './wording.js'
 
 // Everything that the game says. A `title` names the state of play. A `detail` gives the
 // facts of it, or what to do. A `note` is about the last move. Evals are White's.
@@ -31,7 +32,7 @@ export function standing(game, isDungeon) {
   if (!footing) return null
   if (free && footing.portal) {
     const isMate = boardAt(history.at(-1).key).isCheckmate()
-    return { title: 'Portal', tone: 'good', detail: isMate ? 'Checkmate.' : `You have a stable advantage of ${evalFor(color, footing.cp)}.` }
+    return { title: 'Portal', tone: 'good', detail: isMate ? 'Checkmate.' : `You have a stable advantage of ${evalFor(color, footing.cp)}. There is no loot from here on.` }
   }
   if (free) return { title: footing.stable ? 'Stable' : 'Cleared', tone: '', detail: 'Go back or play on.' }
   return { title: 'Unstable', tone: 'bad', detail: 'Play on until it is stable.' }
@@ -62,6 +63,7 @@ export const captions = {
   found: (found, all) => `Good moves found here: ${found} of ${all}`,
   outside: 'Outside the book',
   held: (held, all) => `Moves held: ${held} of ${all}`,
+  progress: ({ home, goal }) => `${home} of ${goal} loot`,
   stake: count => (count ? `Loot: ${count}` : ''),
   won: (count, color) => `Lines won as ${colorName(color)}: ${count}`,
 }
@@ -99,12 +101,17 @@ export function news({ result, via, cp, banked, isRecord, lost, rose }, { color,
   }
 }
 
+// What is said when a level opens, as { depth, name, detail }.
+export const ceremony = ({ number, name, rating }) => ({
+  depth: `Level ${number}`, name,
+  detail: number > LEVELS ? 'Your opponent knows still rarer lines.' : `Your opponent is now rated ${rating}, and knows rarer lines.`,
+})
+
 export const gate = {
   name: color => `${colorName(color)}\u2019s dungeon`,
   level: ({ number, name, rating }) => `Level ${number} \u00b7 ${name} \u00b7 opponent ${rating}`,
-  progress: (cleared, goal) => `${percent(cleared)} cleared, next level at ${percent(goal)}`,
-  rooms: ({ score, best, carried }) =>
-    !score ? 'No rooms cleared' : `${plural(score, 'room')} cleared, ${carried ? `carrying ${carried} loot` : `best haul ${best}`}`,
+  progress: ({ home, goal }, level) => `${home} of ${goal} loot for level ${level + 1}`,
+  haul: ({ best, carried }) => (carried ? `Carrying ${carried} loot` : best ? `Best haul ${best}` : 'No haul yet'),
   grave: (count, place) => `${count} loot to pick up after ${place.move}`,
   action: isAway => (isAway ? 'Continue' : 'Set out'),
 }
@@ -115,9 +122,9 @@ export const rules = goal => [
   ['Stable', 'No ordinary move loses much. Reaching stable ground clears the rooms behind you. You may go back or play on.'],
   ['Unstable', 'You must play on until it is stable.'],
   ['Ambush', 'On the way back, the opponent may choose another reply that leads to unstable ground.'],
-  ['Portal', 'A stable, big advantage opens a portal straight to town.'],
+  ['Portal', 'A stable, big advantage opens a portal straight to town. There is no loot in that room, or beyond it.'],
   ['Mistake', 'A move that gives away a big advantage. Switch sides and refute it, or die. Book moves never count.'],
   ['Death', 'You drop your loot where you fell, and its rooms go dark. Clear that position to pick it up. If you die first, it goes back to its rooms.'],
-  ['Levels', `Reach town with ${percent(goal)} cleared to meet a stronger opponent.`],
+  ['Levels', `Bring home ${goal} loot to reach the next level. The opponent there is stronger.`],
   ['Map', 'Point at a room to see its position, and click to go there. On a touch screen, tap twice.'],
 ]

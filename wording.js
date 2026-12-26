@@ -1,7 +1,6 @@
 import { MATE_CP } from './engine.js'
 
 export const plural = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`
-export const percent = fraction => `${Math.floor(100 * fraction + 1e-6)}%`
 // The last move of a line, with its number.
 export const moveText = history => {
   const i = history.length - 1

@@ -74,6 +74,7 @@ test('a stable advantage opens a portal, which is optional', async () => {
   const { trip } = start({ replies: ['f7f6', 'a7a6'], winning, moves: { d2d4: 300 } })
   await turn(trip, 'e2e4')
   assert.ok(trip.footing.portal && trip.free)
+  assert.ok(trip.dungeon.isCleared(trip.key) && !trip.dungeon.loot.includes(trip.key), 'there is no loot in winning')
   assert.equal(trip.footing.cp, 300)
   assert.equal(await trip.takePortal(), 'over')
   assert.deepEqual([trip.outcome.result, trip.outcome.via, trip.outcome.cp], ['home', 'portal', 300])
