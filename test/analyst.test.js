@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Analyst } from '../analyst.js'
-import { humanOpponent, pickWeighted } from '../opponent.js'
+import { humanStyle, opponent, pickWeighted } from '../opponent.js'
 import { loadMaia } from '../maia.js'
 import { Game } from '../game.js'
 import { Book, boardAt, winPercent } from '../book.js'
@@ -49,12 +49,12 @@ test('whole games keep their promises, whatever the trainee plays', { timeout: 1
   const seeds = Array.from({ length: 24 }, (_, i) => i + 1)
   const seen = new Set()
   const maia = await loadMaia(readFileSync(new URL('../vendor/maia/maia-1500.pb.gz', import.meta.url)))
-  const opponent = humanOpponent(book, async moves => maia(moves))
+  const human = opponent(humanStyle(book, async moves => maia(moves)))
   await Promise.all(Array.from({ length: 4 }, () => withEngine(async engine => {
     for (let seed; (seed = seeds.shift());) {
       const random = seeded(seed * 7919)
       const analyst = new Analyst(book, engine, { nodes: 3000 })
-      const game = new Game({ analyst, opponent, color: 'wb'[seed % 2], advantage: 200, random })
+      const game = new Game({ analyst, opponent: human, color: 'wb'[seed % 2], advantage: 200, random })
       let mistakeAt = null
       let shown = null
       game.onMove = () => { shown = game.key }

@@ -8,7 +8,7 @@ import { Engine, MATE_CP } from './engine.js'
 import { Explorer } from './explorer.js'
 import { Game, RECOVERY_MOVES, goodOptions } from './game.js'
 import { RATINGS, loadMaia } from './maia.js'
-import { humanOpponent, perfectOpponent } from './opponent.js'
+import { humanStyle, opponent, perfectStyle } from './opponent.js'
 import { analysisUrl } from './record.js'
 import { drawTree } from './treeview.js'
 
@@ -45,10 +45,10 @@ function maiaRated(rating) {
   return maias.get(rating)
 }
 
-function opponentNamed(name) {
-  if (name === STOCKFISH) return perfectOpponent(book, analyst)
+function styleNamed(name) {
+  if (name === STOCKFISH) return perfectStyle(book, analyst)
   const maia = maiaRated(name)
-  return humanOpponent(book, async moves => (await maia)(moves))
+  return humanStyle(book, async moves => (await maia)(moves))
 }
 
 const settings = $('settings')
@@ -56,6 +56,7 @@ settings.elements.rating.append(...[...RATINGS, STOCKFISH].map(name => new Optio
 const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}')
 settings.elements.color.value = savedSettings.color ?? 'random'
 settings.elements.rating.value = savedSettings.rating ?? '1700'
+settings.elements.replay.value = savedSettings.replay ?? '0.25'
 settings.elements.advantage.value = savedSettings.advantage ?? '200'
 
 const book = new Book(await (await fetch('book.json')).json())
@@ -74,13 +75,24 @@ let recoveries
 let saved
 let busy = false
 
+// The trainee's side, and the positions for the opponent to head for: when
+// replaying, those that lead to a line lost before, if there is one.
+function pickSide(colors, replaying) {
+  const all = colors.map(side => ({ side, toward: replaying ? explorer.towardLosses(side) : new Set() }))
+  const withLosses = all.filter(({ toward }) => toward.size)
+  const choices = withLosses.length ? withLosses : all
+  return choices[Math.floor(Math.random() * choices.length)]
+}
+
 function newGame() {
-  const { color, rating, advantage } = Object.fromEntries(new FormData(settings))
+  const { color, rating, advantage, replay } = Object.fromEntries(new FormData(settings))
   recoveries = saved = 0
+  const colors = color === 'random' ? ['w', 'b'] : [color]
+  const { side, toward } = pickSide(colors, Math.random() < Number(replay))
   const started = game = new Game({
     analyst,
-    opponent: opponentNamed(rating),
-    color: color === 'random' ? 'wb'[Math.floor(Math.random() * 2)] : color,
+    opponent: opponent(styleNamed(rating), toward),
+    color: side,
     advantage: Number(advantage),
     onMove: () => { if (game === started) render() },
   })

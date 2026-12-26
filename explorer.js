@@ -18,13 +18,35 @@ export class Explorer {
   count(color, key, uci) { return this.edges(color)[key]?.[uci] ?? 0 }
   wins(color) { return Object.values(this.ends(color)).filter(r => r === 'won').length }
 
+  // Every position from which recorded moves lead to a loss, that loss included.
+  towardLosses(color) {
+    const parents = new Map()
+    for (const [from, moves] of Object.entries(this.edges(color))) {
+      for (const uci of Object.keys(moves)) {
+        const { key } = applyUci(from, uci)
+        parents.set(key, [...parents.get(key) ?? [], from])
+      }
+    }
+    const found = new Set()
+    const queue = Object.entries(this.ends(color)).filter(([, result]) => result === 'lost').map(([key]) => key)
+    for (let key; (key = queue.pop());) {
+      if (found.has(key)) continue
+      found.add(key)
+      queue.push(...parents.get(key) ?? [])
+    }
+    return found
+  }
+
   // Records a game's history of { from, uci, key } from ply `start` onwards, and
-  // its result once it has one.
+  // its result once it has one. Winning a game settles any loss along its way.
   record(color, history, { start = 0, result = null } = {}) {
     const line = history.slice(0, RECORDED_PLIES)
     for (const { from, uci } of line.slice(start)) {
       const moves = (this.edges(color)[from] ??= {})
       moves[uci] = (moves[uci] ?? 0) + 1
+    }
+    if (result === 'won') {
+      for (const { from } of history) if (this.ends(color)[from] === 'lost') delete this.ends(color)[from]
     }
     if (result && line.length) this.ends(color)[line.at(-1).key] = result
     this.storage.setItem(STORAGE_KEY, JSON.stringify(this.trees))

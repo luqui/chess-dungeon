@@ -43,3 +43,22 @@ test('the layout places each position once, and branches never overlap', () => {
   const spots = [...nodes.values()].map(n => `${n.depth},${n.row}`)
   assert.equal(new Set(spots).size, spots.length)
 })
+
+test('lost lines are remembered until a game through them is won', () => {
+  const explorer = new Explorer(memoryStorage(), empty)
+  explorer.record('w', history('e2e4', 'e7e5'), { result: 'lost' })
+  explorer.record('w', history('e2e4', 'c7c5'), { result: 'won' })
+  const toLoss = [START, at('e2e4'), at('e2e4', 'e7e5')]
+  assert.deepEqual([...explorer.towardLosses('w')].sort(), toLoss.sort())
+  assert.equal(explorer.towardLosses('b').size, 0)
+  explorer.record('w', history('e2e4', 'e7e5', 'g1f3'))
+  assert.equal(explorer.towardLosses('w').size, 3, 'getting past it is not enough')
+  explorer.record('w', history('e2e4', 'e7e5', 'g1f3', 'f7f6'), { result: 'won' })
+  assert.equal(explorer.towardLosses('w').size, 0)
+})
+
+test('looking for losses copes with positions that repeat', () => {
+  const explorer = new Explorer(memoryStorage(), empty)
+  explorer.record('w', history('g1f3', 'g8f6', 'f3g1', 'f6g8', 'e2e4'), { result: 'lost' })
+  assert.equal(explorer.towardLosses('w').size, 5)
+})
