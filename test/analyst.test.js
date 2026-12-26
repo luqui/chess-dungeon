@@ -54,7 +54,7 @@ test('whole games keep their promises, whatever the trainee plays', { timeout: 1
     for (let seed; (seed = seeds.shift());) {
       const random = seeded(seed * 7919)
       const analyst = new Analyst(book, engine, { nodes: 3000 })
-      const game = new Game({ analyst, opponent: human, color: 'wb'[seed % 2], advantage: 200, relight: seed % 3 ? 0 : 10, random })
+      const game = new Game({ analyst, opponent: human, color: 'wb'[seed % 2], advantage: 200, random })
       let mistakeAt = null
       let shown = null
       game.onMove = () => { shown = game.key }
@@ -63,7 +63,7 @@ test('whole games keep their promises, whatever the trainee plays', { timeout: 1
         assert.ok(ply < 600, context)
         const before = game.key
         let result
-        const { review, dark } = game
+        const { review } = game
         if (review) {
           // Mostly improve the loosest move, and sometimes guess.
           const worst = review.moves.reduce((a, b) => (b.loss > a.loss ? b : a))
@@ -82,7 +82,6 @@ test('whole games keep their promises, whatever the trainee plays', { timeout: 1
           result = await game.reply()
           if (result === 'mistake') mistakeAt = game.history.at(-1).from
         }
-        if (['mistake', 'slide'].includes(result)) assert.equal(dark, 0, `${context}: a recovery in the dark`)
         if (result === 'slide') assert.ok(game.review.moves.length > 1 && game.myTurn, context)
         seen.add(result)
         if (result === 'mistake') assert.ok(game.recovery && game.myTurn && shown === game.key, context)

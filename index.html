@@ -19,8 +19,7 @@
   <header>
     <div id="dungeon">
       <span id="level"></span>
-      <span id="lives" role="img"></span>
-      <span id="torch" role="img"></span>
+      <span id="health" role="img"></span>
       <div id="clearance" role="img"></div>
     </div>
     <h1 id="opening">Openings</h1>
@@ -28,7 +27,12 @@
     <p id="moves"></p>
   </header>
   <div id="board"></div>
-  <p id="feedback" role="status">Loading&hellip;</p>
+  <div id="talk">
+    <p id="feedback" role="status">Loading&hellip;</p>
+    <span id="fight" hidden>Unstable</span>
+    <button id="portal" class="primary" hidden>Portal</button>
+    <button id="back" hidden>Back</button>
+  </div>
   <nav id="stepper" aria-label="Your recent moves" hidden>
     <button id="step-back" aria-label="Earlier move">&#9664;</button>
     <span id="reviewed"></span>
@@ -77,16 +81,15 @@
         <option value="400">4 pawns</option>
       </select>
     </label>
-    <label>Replay lines you lost
+    <label>Lead me where I lost
       <select name="replay">
         <option value="0">Only by chance</option>
-        <option value="0.1">1 game in 10</option>
-        <option value="0.25">1 game in 4</option>
-        <option value="0.5">1 game in 2</option>
-        <option value="1">Every game</option>
+        <option value="0.1">1 time in 10</option>
+        <option value="0.25">1 time in 4</option>
+        <option value="0.5">1 time in 2</option>
+        <option value="1">Every time</option>
       </select>
     </label>
-    <p id="leaving" hidden>Starting a new game now costs a life.</p>
     <button id="new-game">New game</button>
     <button class="primary">Done</button>
     <button id="start-fresh" type="button">Erase all progress&hellip;</button>

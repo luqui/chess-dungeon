@@ -2,7 +2,7 @@ import { START, applyUci, turnOf } from './book.js'
 
 const STORAGE_KEY = 'openings-tree'
 const LEGACY_KEY = 'openings-progress'
-const RECORDED_PLIES = 30
+const RECORDED_PLIES = 60
 
 // What the trainee has explored, for each colour: `edges` counts the moves played
 // by either side at each position, `levels` holds the lowest level of opponent to

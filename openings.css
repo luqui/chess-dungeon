@@ -67,7 +67,15 @@ main > :not(#board, #map) { position: relative; }
 @media (prefers-reduced-motion: reduce) { #map .fog::before, #map .fog::after { animation: none; } }
 #map::after { content: ''; position: absolute; inset: 0; background: linear-gradient(var(--bg) 1.6rem, transparent 5rem, transparent calc(100% - 3rem), var(--bg) calc(100% - 0.8rem)); }
 #caption { font-size: 0.8rem; color: var(--dim); }
-#feedback { min-height: 2.8em; margin-top: 0.3rem; }
+#talk { display: flex; align-items: flex-start; gap: 0.5rem; margin-top: 0.3rem; }
+#feedback { flex: 1; min-height: 2.8em; }
+#talk button {
+  min-height: 2.75rem; padding: 0 0.9rem; border-radius: 999px; border: 1px solid var(--accent); background: none; color: var(--accent);
+}
+#talk #portal { background: #7fb8d8; border-color: #7fb8d8; color: #0d1a22; font-weight: 600; box-shadow: 0 0 12px #7fb8d8a0; }
+#fight { padding: 0.55rem 0.2rem; color: var(--bad); font-size: 0.85rem; font-weight: 600; }
+body.dungeon #explored { cursor: pointer; }
+body.preview #board .pieces { opacity: 0.6; }
 #feedback.good { color: var(--good); }
 #feedback.bad { color: var(--bad); }
 #result { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 0.5rem 0.8rem; margin-top: 0.4rem; margin-bottom: 0; display: grid; grid-template-columns: auto 1fr auto; column-gap: 0.9rem; align-items: center; }
@@ -102,8 +110,14 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 #dungeon { position: relative; grid-column: 1 / -1; display: flex; align-items: center; gap: 0.7rem; height: 2.1rem; padding-bottom: 0.3rem; margin-top: 0.1rem; font-size: 0.8rem; color: var(--dim); }
 #level { flex: 1; white-space: nowrap; }
 #level b { font: 400 1rem Palatino, Georgia, serif; font-variant: small-caps; letter-spacing: 0.04em; color: hsl(var(--hue) 65% 68%); margin-right: 0.3rem; }
-#lives { font-size: 1.05rem; letter-spacing: 0.05em; color: var(--text); }
-#lives i { opacity: 0.25; font-style: normal; }
+#health {
+  position: relative; width: 6rem; height: 1.15rem; border-radius: 999px; overflow: hidden; text-align: center;
+  font-size: 0.75rem; line-height: 1.15rem; color: #fff; text-shadow: 0 1px 2px #000;
+  background: linear-gradient(#c2453a 0 0) no-repeat 0 / calc(var(--health) * 100%) 100%, #0009;
+  transition: background-size 0.6s;
+}
+#health.low { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 8px 1px #ff5a45; } }
 #clearance {
   position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 2px;
   background: linear-gradient(hsl(var(--hue) 65% 60%) 0 0) no-repeat 0 / calc(var(--cleared) * 100%) 100%, var(--border);
@@ -111,19 +125,9 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 #clearance::after {
   content: ''; position: absolute; left: calc(var(--goal) * 100%); top: -2px; bottom: -2px; width: 2px; background: var(--text);
 }
-#torch { display: flex; align-items: center; justify-content: flex-end; width: 2.1rem; gap: 0.15rem; }
-#torch svg { height: 1.6rem; overflow: visible; }
-#torch .handle { fill: #7a5a38; }
-#torch .cup { fill: #96856a; }
-#torch .flame { fill: #ffb347; opacity: 0; transform-origin: 50% 45%; }
-#torch.lit .flame { opacity: 1; filter: drop-shadow(0 0 5px #ff8c2e); animation: flicker 1.7s ease-in-out infinite; }
-@keyframes flicker {
-  0%, 100% { transform: scale(1); } 30% { transform: scale(0.93, 1.07); } 60% { transform: scale(1.05, 0.94); }
-}
-@media (prefers-reduced-motion: reduce) { #torch.lit .flame { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #health.low { animation: none; } }
 dialog #start-fresh { min-height: 2rem; border: 0; color: var(--dim); font-size: 0.85rem; }
-#rules, #leaving { font-size: 0.8rem; line-height: 1.35; }
-#leaving { color: var(--bad); }
+#rules { font-size: 0.8rem; line-height: 1.35; }
 
 body.dungeon .cm-chessboard .square { transition: fill 0.8s; }
 body.dungeon {
@@ -137,7 +141,7 @@ body.dungeon #board::after {
   content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0.25; transition: opacity 1s;
   background: radial-gradient(circle, transparent 45%, #000 110%);
 }
-body.dungeon.dark #board::after { opacity: 0.8; }
+body.dungeon.fight #board::after { opacity: 0.7; }
 
 body.red {
   --bg: #4a1210; --card: #5c1a17; --border: #7d2c27;
