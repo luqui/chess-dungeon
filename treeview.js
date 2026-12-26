@@ -1,4 +1,5 @@
 import { START } from './book.js'
+import { levelInfo } from './levels.js'
 import { layoutTree } from './treelayout.js'
 
 const MARGIN = 6
@@ -7,16 +8,15 @@ const STUB_GAP = 14
 const HALF_DEPTH = 8
 
 const mark = (cls, { x, y }, r) => `<circle class="${cls}" cx="${x}" cy="${y}" r="${r}"/>`
-const shield = (cls, { x, y }) => `<path class="${cls}" d="M${x} ${y - 7}l6 2v4c0 4-2 6-6 8c-4-2-6-4-6-8v-4z"/>`
 const curve = (a, b) => `M${a.x} ${a.y}C${(a.x + b.x) / 2} ${a.y} ${(a.x + b.x) / 2} ${b.y} ${b.x} ${b.y}`
 const weightClass = n => (n >= 8 ? 'n3' : n >= 3 ? 'n2' : 'n1')
 
 // Draws the explored tree. `path` is the list of positions of the current game,
-// `unfound` is the number of good moves still to discover at its end, and `blockader`
-// is a position to mark, if any.
-export function drawTree(svg, { edges, ends, path, unfound, blockader }) {
+// and `unfound` is the number of good moves still to discover at its end. Lines take
+// the colour of their level.
+export function drawTree(svg, { edges, levels, ends, path, unfound }) {
   const { width, height } = svg.getBoundingClientRect()
-  const { nodes, links, depth, rows } = layoutTree(edges, START)
+  const { nodes, links, depth, rows } = layoutTree(edges, START, levels)
   const reach = d => d / (d + HALF_DEPTH)
   const widest = reach(Math.max(depth, path.length, 6))
   const round = v => Math.round(v * 10) / 10
@@ -26,8 +26,11 @@ export function drawTree(svg, { edges, ends, path, unfound, blockader }) {
   })
   const at = key => place(nodes.get(key))
 
-  const strokes = { n1: '', n2: '', n3: '' }
-  for (const { from, to, n } of links) strokes[weightClass(n)] += curve(at(from), at(to))
+  const strokes = new Map()
+  for (const { from, to, n, level } of links) {
+    const style = `class="${weightClass(n)}"${level ? ` style="--hue: ${levelInfo(level).hue}"` : ''}`
+    strokes.set(style, (strokes.get(style) ?? '') + curve(at(from), at(to)))
+  }
   const tips = Object.entries(ends).filter(([key]) => nodes.has(key)).map(([key, result]) => mark(result, at(key), 2))
 
   // Lines visited once thin out as they crowd together.
@@ -49,12 +52,11 @@ export function drawTree(svg, { edges, ends, path, unfound, blockader }) {
 
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`)
   svg.innerHTML = [
-    ...Object.entries(strokes).map(([cls, d]) => `<path class="${cls}" stroke-width="${hairline}" d="${d}"/>`),
+    ...[...strokes].map(([style, d]) => `<path ${style} stroke-width="${hairline}" d="${d}"/>`),
     ...tips,
     `<path class="unfound" d="${stubs.map(s => curve(here, s)).join('')}"/>`,
     ...stubs.map(s => mark('hollow', s, 2)),
     `<path class="current" d="${steps.slice(1).map((s, i) => curve(steps[i], s)).join('')}"/>`,
-    nodes.has(blockader) ? shield('blockader', at(blockader)) : '',
     mark('here', here, 3.5),
   ].join('')
 }

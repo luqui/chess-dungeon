@@ -5,7 +5,8 @@ const LEGACY_KEY = 'openings-progress'
 const RECORDED_PLIES = 30
 
 // What the trainee has explored, for each colour: `edges` counts the moves played
-// by either side at each position, and `ends` holds how lines finished.
+// by either side at each position, `levels` holds the lowest level of opponent to
+// play each reply, and `ends` holds how lines finished.
 export class Explorer {
   constructor(storage, book) {
     this.storage = storage
@@ -15,6 +16,7 @@ export class Explorer {
 
   edges(color) { return this.trees[color].edges }
   ends(color) { return this.trees[color].ends }
+  levels(color) { return (this.trees[color].levels ??= {}) }
   count(color, key, uci) { return this.edges(color)[key]?.[uci] ?? 0 }
   wins(color) { return Object.values(this.ends(color)).filter(r => r === 'won').length }
 
@@ -37,13 +39,17 @@ export class Explorer {
     return found
   }
 
-  // Records a game's history of { from, uci, key } from ply `start` onwards, and
-  // its result once it has one. Winning a game settles any loss along its way.
-  record(color, history, { start = 0, result = null } = {}) {
+  // Records a game's history of { from, uci, key } from ply `start` onwards, against
+  // an opponent of some level, and its result once it has one. Winning a game settles any loss along its way.
+  record(color, history, { start = 0, result = null, level = null } = {}) {
     const line = history.slice(0, RECORDED_PLIES)
     for (const { from, uci } of line.slice(start)) {
       const moves = (this.edges(color)[from] ??= {})
       moves[uci] = (moves[uci] ?? 0) + 1
+      if (level && turnOf(from) !== color) {
+        const levels = (this.levels(color)[from] ??= {})
+        levels[uci] = Math.min(levels[uci] ?? level, level)
+      }
     }
     if (result === 'won') {
       for (const { from } of history) if (this.ends(color)[from] === 'lost') delete this.ends(color)[from]

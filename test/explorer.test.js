@@ -62,3 +62,23 @@ test('looking for losses copes with positions that repeat', () => {
   explorer.record('w', history('g1f3', 'g8f6', 'f3g1', 'f6g8', 'e2e4'), { result: 'lost' })
   assert.equal(explorer.towardLosses('w').size, 5)
 })
+
+test('the map remembers the weakest opponent to play each reply, and levels only rise along a line', () => {
+  const storage = memoryStorage()
+  const explorer = new Explorer(storage, empty)
+  explorer.record('w', history('e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5', 'a7a6'), { level: 3 })
+  explorer.record('w', history('e2e4', 'e7e5', 'g1f3', 'g8f6'), { level: 5 })
+  explorer.record('w', history('e2e4', 'e7e5', 'g1f3', 'g8f6', 'f3e5', 'd7d6'), { level: 2 })
+  const { edges, levels } = new Explorer(storage, empty).trees.w
+  assert.deepEqual(levels[at('e2e4')], { e7e5: 2 })
+  assert.deepEqual(levels[at('e2e4', 'e7e5', 'g1f3')], { b8c6: 3, g8f6: 2 })
+  const { nodes } = layoutTree(edges, START, levels)
+  const levelAfter = (...line) => nodes.get(at(...line)).level
+  assert.deepEqual([levelAfter('e2e4'), levelAfter('e2e4', 'e7e5', 'g1f3')], [0, 2])
+  assert.equal(levelAfter('e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5'), 3)
+  explorer.record('w', history('e2e4', 'e7e5'), { level: 1 })
+  explorer.record('w', history('e2e4', 'c7c5', 'g1f3', 'd7d6'), { level: 4 })
+  explorer.record('w', history('e2e4', 'c7c5', 'g1f3', 'd7d6', 'd2d4', 'c5d4'), { start: 4, level: 1 })
+  const { nodes: later } = layoutTree(explorer.edges('w'), START, explorer.levels('w'))
+  assert.equal(later.get(at('e2e4', 'c7c5', 'g1f3', 'd7d6', 'd2d4', 'c5d4')).level, 4)
+})

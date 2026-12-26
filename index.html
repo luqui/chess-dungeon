@@ -18,9 +18,10 @@
 <main>
   <header>
     <div id="dungeon">
-      <span id="floor"></span>
-      <span id="stairs" role="img"></span>
+      <span id="level"></span>
+      <span id="lives" role="img"></span>
       <span id="torch" role="img"></span>
+      <div id="clearance" role="img"></div>
     </div>
     <h1 id="opening">Openings</h1>
     <button id="menu-button" aria-label="Settings" aria-haspopup="dialog">&#9776;</button>
@@ -83,7 +84,7 @@
         <option value="1">Every game</option>
       </select>
     </label>
-    <p id="leaving" hidden>Starting a new game now counts as a loss.</p>
+    <p id="leaving" hidden>Starting a new game now costs a life.</p>
     <button id="new-game">New game</button>
     <button class="primary">Done</button>
   </form>
