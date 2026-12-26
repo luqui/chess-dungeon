@@ -29,9 +29,9 @@ export const perfectStyle = (book, analyst) => async history => {
 }
 
 // An opponent who plays in a style, but heads for the positions in `toward` when
-// the style allows it.
-export const opponent = (style, toward = new Set()) => async (history, random) => {
+// the style allows it, with a chance of `pull` at each move.
+export const opponent = (style, toward = new Set(), pull = 1) => async (history, random) => {
   const moves = await style(history)
   const steered = moves.filter(m => m.weight > 0 && toward.has(applyUci(positionAfter(history), m.uci).key))
-  return pickWeighted(steered.length ? steered : moves, m => m.weight, random).uci
+  return pickWeighted(steered.length && random() < pull ? steered : moves, m => m.weight, random).uci
 }

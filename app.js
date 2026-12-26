@@ -35,6 +35,8 @@ import { captions, ending, news, noteOnMove, pointing, remarks, rules, standing 
 import { evalFor, moveText } from './wording.js'
 
 const REPLY_DELAY_MS = 250
+// How likely each reply is to lead towards dropped loot, where one does.
+const GRAVE_PULL = 0.8
 const STOCKFISH = 'Stockfish'
 const SETTINGS_KEY = 'openings-settings'
 // Whose moves the map goes by outside the book: about those of the players in it.
@@ -161,9 +163,9 @@ function setOut(color) {
   dungeon = dungeons[color]
   plan = null
   level = quest.level.number
-  const toward = dungeon.grave ? dungeon.wayToGrave : maybeTowardLosses(color)
+  const steering = dungeon.grave ? [dungeon.wayToGrave, GRAVE_PULL] : [maybeTowardLosses(color)]
   start(new Expedition({
-    ...playersOf(color, dungeon.style, toward), dungeon,
+    ...playersOf(color, opponent(dungeon.style, ...steering)), dungeon,
     onEnter: (history, start) => explorer.record(color, history, { start, level }),
   }))
   run(() => game.arrive())
@@ -177,16 +179,16 @@ function practise() {
   level = levelNamed(rating.value)
   saved = 0
   const side = pick(colors)
-  start(new Game(playersOf(side, styleNamed(rating.value), maybeTowardLosses(side))))
+  start(new Game(playersOf(side, opponent(styleNamed(rating.value), maybeTowardLosses(side)))))
   run(() => {})
 }
 
 const maybeTowardLosses = color =>
   Math.random() < Number(settings.elements.replay.value) ? explorer.towardLosses(color) : new Set()
 
-function playersOf(color, style, toward) {
+function playersOf(color, opponent) {
   return {
-    analyst, color, advantage: Number(settings.elements.advantage.value), opponent: opponent(style, toward),
+    analyst, color, advantage: Number(settings.elements.advantage.value), opponent,
     onMove: () => { if (game?.color === color) render() },
   }
 }
