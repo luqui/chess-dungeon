@@ -1,28 +1,35 @@
-import { around, boxIn, lineTo, widen } from './atlas.js'
-import { between, frame, inside as within, sideways } from './camera.js'
+import { boxIn, lineTo, widen } from './atlas.js'
+import { frame, inside as within, sideways } from './camera.js'
 import { newlyCleared } from './dungeon.js'
 import { fogImage } from './fog.js'
+import { headFor, stay } from './journey.js'
 import { placeLabels } from './labels.js'
 import { levelInfo } from './levels.js'
 import { stepTowards } from './step.js'
 
 const TRAVEL_MS = 1100
 const FADE_MS = 350
+// The most that the map moves on in one frame, so that it does not leap after a slow one.
+const LONGEST_FRAME_MS = 50
 const KINDLE_MS = 2200
 // The time per frame for working out parts of the atlas that were never in view.
 const SURVEY_MS = 5
-// The smallest wings, in pixels, that are drawn and that are looked into.
+// The sizes in pixels from which wings are drawn, are rough-hewn, and are looked into.
+// Each of these comes in gradually, up to twice the size.
 const TINY = 2.5
+const ROUGH = 9
 const DETAILED = 13
+// How much larger than the clear part of the panel a wing is when it is all around the trainee.
+const SURROUNDING = 0.3
 const FONT = 'Palatino, Georgia, serif'
 
 // How much of the panel the whole dungeon and a wing take up. The whole dungeon runs out
 // of view into the fog.
 const SHARES = { whole: 1.3, wing: 0.95 }
 
-const ease = t => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2)
 const clamp = t => Math.min(1, Math.max(0, t))
 const smallest = box => Math.min(box.width, box.height)
+const emergence = (box, size) => clamp(smallest(box) / size - 1)
 const sides = ['x', 'y', 'width', 'height']
 const sameView = (a, b) => a?.wing === b.wing && sides.every(side => Math.abs(a.box[side] - b.box[side]) < 1e-6)
 
@@ -39,6 +46,10 @@ export class MapView {
   #journey = null
   #highlight = null
   #labels = []
+  #labelled = 0
+  #hasArrived = false
+  #clock = 0
+  #lastFrame = null
   #kindled = { rooms: new Set(), since: -Infinity }
   #frame = null
 
@@ -62,12 +73,11 @@ export class MapView {
     if (this.plan !== plan) {
       const sameDungeon = this.plan?.answers === plan.answers
       const rooms = new Set(sameDungeon ? newlyCleared(this.plan, plan) : [])
-      if (rooms.size) this.#kindled = { rooms, since: performance.now() }
+      if (rooms.size) this.#kindled = { rooms, since: this.#clock }
       if (!sameDungeon) this.#view = null
       Object.assign(this, { plan, levelOf })
     }
     Object.assign(this, { isExplored, isCleared, here: this.atlas.find(line) })
-    this.path = new Set(around(this.here).slice(1))
     this.#highlight = null
     this.#travel(resized)
     this.#request()
@@ -75,7 +85,7 @@ export class MapView {
 
   // The step towards a place on the page, as in step.js.
   stepAt(clientX, clientY) {
-    if (!this.#journey?.arrived) return null
+    if (!this.#journey || this.#clock < this.#journey.until) return null
     const { left, top } = this.element.getBoundingClientRect()
     return stepTowards(this.atlas, this.#journey.target, { x: clientX - left, y: clientY - top }, this.isExplored)
   }
@@ -101,28 +111,31 @@ export class MapView {
     const box = frame(wing.shape, this.focus, wing.parent ? SHARES.wing : SHARES.whole)
     box.x += sideways(boxIn({ wing, box }, this.atlas.root), this.panel)
     const target = { wing, box }
-    if (sameView(this.#journey?.target, target) && this.#view) return
+    if (sameView(this.#journey?.target, target) && this.#view && !resized) return
     const still = !this.#view || resized || matchMedia('(prefers-reduced-motion: reduce)').matches
-    const from = still ? target : this.#view
-    const known = new Set(around(from.wing))
-    const shared = around(wing).find(w => known.has(w))
-    this.#journey = {
-      target, shared, from: boxIn(from, shared), to: boxIn(target, shared),
-      since: performance.now() - (still ? TRAVEL_MS : 0), arrived: false,
-    }
+    this.#journey = still ? stay(target) : headFor(this.#journey, target, this.#clock, TRAVEL_MS)
+    this.#hasArrived = false
   }
 
-  #request() { this.#frame ??= requestAnimationFrame(now => { this.#frame = null; this.#draw(now) }) }
+  #request() {
+    this.#frame ??= requestAnimationFrame(now => {
+      this.#frame = null
+      const passed = Math.min(LONGEST_FRAME_MS, now - (this.#lastFrame ?? now))
+      this.#lastFrame = now
+      this.#clock += passed
+      this.#draw(passed)
+      if (!this.#frame) this.#lastFrame = null
+    })
+  }
 
-  #draw(now) {
-    const journey = this.#journey
-    const progress = clamp((now - journey.since) / TRAVEL_MS)
-    const { target, shared, from, to } = journey
-    this.#view = progress === 1 ? target : { wing: shared, box: between(from, to, ease(progress)) }
-    if (progress === 1 && !journey.arrived) {
-      journey.arrived = true
+  #draw(passed) {
+    this.#view = this.#journey.at(this.#clock)
+    if (this.#hasArrived) this.#labelled = clamp(this.#labelled + passed / FADE_MS)
+    else this.#labelled = clamp(this.#labelled - 2 * passed / FADE_MS)
+    if (!this.#hasArrived && !this.#labelled && this.#clock >= this.#journey.until) {
+      this.#hasArrived = true
       this.#labels = placeLabels({
-        ...this, view: target,
+        ...this, view: this.#view,
         measure: (text, size) => { this.seen.font = `${size}px ${FONT}`; return this.seen.measureText(text).width },
       })
     }
@@ -131,15 +144,14 @@ export class MapView {
     this.unfinished = false
     this.known = new Set()
     this.fallen = []
-    this.now = now
     const top = widen(this.#view, this.panel)
-    this.#drawWing(top.wing, top.box, this.#planOf(top.wing), around(top.wing).includes(this.here))
+    this.#drawWing(top.wing, top.box, this.#planOf(top.wing))
     if (this.here.parent) this.#drawFrame(this.here, 'rgb(236 229 216 / 0.9)')
     if (this.#highlight) this.#drawFrame(this.#highlight, '#ffcf70')
-    const sinceArrival = now - journey.since - TRAVEL_MS
-    this.#drawLabels(progress < 1 ? 1 - clamp((now - journey.since) / (FADE_MS / 2)) : clamp(sinceArrival / FADE_MS))
+    this.#drawLabels()
     for (const box of this.fallen) this.#drawFallen(box)
-    if (sinceArrival < FADE_MS || this.unfinished || now - this.#kindled.since < KINDLE_MS) this.#request()
+    const isMoving = !this.#hasArrived || this.#labelled < 1
+    if (isMoving || this.unfinished || this.#clock - this.#kindled.since < KINDLE_MS) this.#request()
   }
 
   // The part of the plan for a wing. The wing of uncharted moves shares its parent's.
@@ -149,17 +161,15 @@ export class MapView {
     return Math.min(width, height) < TINY || x > this.panel.width || y > this.panel.height || x + width < 0 || y + height < 0
   }
 
-  // Draws a wing and what is in it. `plan` is its part of the level, if it has any, and
-  // `isInside` tells whether the trainee is somewhere around it.
-  #drawWing(wing, box, plan, isInside) {
+  // Draws a wing and what is in it. `plan` is its part of the level, if it has any.
+  #drawWing(wing, box, plan) {
     if (this.#isHidden(box)) return
-    isInside ||= wing === this.here
     if (!plan) return this.#drawUnplanned(wing, box, false)
     if (!wing.uncharted) {
       if (plan.state !== 'dark') this.known.add(wing)
       if (plan.fallen) this.fallen.push(box)
       if (!plan.rooms.length) {
-        this.#drawRoom(wing, box, plan, isInside)
+        this.#drawRoom(wing, box, plan)
         return this.#drawParts(wing, box, plan.state !== 'dark')
       }
       if (plan.state === 'cleared' && wing.parent) this.#drawFloor(wing, box, plan)
@@ -167,7 +177,7 @@ export class MapView {
     const isOffBook = room => !wing.wings.some(w => w.uci === room.uci)
     for (const next of this.#look(wing) ?? []) {
       const beyond = next.uncharted ? plan.rooms.some(isOffBook) && plan : plan.rooms.find(r => r.uci === next.uci)
-      this.#drawWing(next, within(box, next.place), beyond || null, isInside)
+      this.#drawWing(next, within(box, next.place), beyond || null)
     }
   }
 
@@ -178,97 +188,103 @@ export class MapView {
     return null
   }
 
-  // Draws a wing that is not part of the level. `isLit` tells whether a room around it is.
-  #drawUnplanned(wing, box, isLit) {
+  // Draws a wing that is not part of the level. `isLit` tells whether a room around it is,
+  // and `alpha` how far what is around it has given way to its parts.
+  #drawUnplanned(wing, box, isLit, alpha = 1) {
     if (this.#isHidden(box)) return
     const isExplored = wing.uci && this.isExplored(wing)
     if (isLit) {
-      this.#drawWalls(wing, box, isExplored)
+      this.#drawWalls(wing, box, isExplored, alpha)
       if (!isExplored) return
-    } else if (isExplored) this.#drawTrodden(wing, box)
-    else if (wing.uncharted || smallest(box) < DETAILED) return this.#drawUndiscovered(wing, box)
-    if (smallest(box) >= DETAILED) this.#drawParts(wing, box, isLit)
+    } else if (isExplored) this.#drawTrodden(wing, box, alpha)
+    else if (wing.uncharted) return this.#drawUndiscovered(wing, box, alpha)
+    else this.#drawUndiscovered(wing, box, alpha * (1 - emergence(box, DETAILED)))
+    this.#drawParts(wing, box, isLit, alpha)
   }
 
   // Draws what is in a wing. Moves that the book leaves out only show where the trainee has been.
-  #drawParts(wing, box, isLit) {
-    if (smallest(box) < DETAILED) return
+  #drawParts(wing, box, isLit, alpha = 1) {
+    const share = alpha * emergence(box, DETAILED)
+    if (!share) return
     const parts = this.#look(wing)?.filter(next => !wing.uncharted || this.isExplored(next)) ?? []
-    for (const next of parts) this.#drawUnplanned(next, within(box, next.place), isLit)
+    for (const next of parts) this.#drawUnplanned(next, within(box, next.place), isLit, share)
   }
 
-  // Marks where the trainee has been, but not the ground that they are further inside of.
-  #drawTrodden(wing, box) {
-    if (this.path.has(wing)) return
-    this.#outline(this.seen, wing, box)
+  // Marks where the trainee has been. The mark fades from the ground that they are further inside of.
+  #drawTrodden(wing, box, alpha) {
+    const excess = Math.max(box.width / this.focus.width, box.height / this.focus.height) - 1
     this.seen.fillStyle = this.isCleared(wing) ? `hsl(${this.#hueOf(wing.key)} 58% 54% / 0.4)` : 'rgb(214 200 170 / 0.13)'
-    this.seen.fill()
+    this.#fill(this.seen, wing, box, alpha * (1 - clamp(excess / SURROUNDING)))
+  }
+
+  // Fills a wing with the current style. The smallest ones are faint.
+  #fill(context, wing, box, alpha = 1) {
+    context.globalAlpha = alpha * emergence(box, TINY)
+    this.#outline(context, wing, box)
+    context.fill()
+    context.globalAlpha = 1
   }
 
   #hueOf(key) { return levelInfo(this.levelOf(key)).hue }
 
   // Lights the ground between the rooms of a cleared wing.
   #drawFloor(wing, box, { key }) {
-    this.#outline(this.deep, wing, box)
     this.deep.fillStyle = `hsl(${this.#hueOf(key)} 58% 54% / 0.3)`
-    this.deep.fill()
+    this.#fill(this.deep, wing, box)
   }
 
   // The walls inside a room that the trainee has seen.
-  #drawWalls(wing, box, isExplored) {
-    this.#outline(this.seen, wing, box)
-    this.seen.strokeStyle = 'rgb(0 0 0 / 0.28)'
-    this.seen.lineWidth = 0.8
-    this.seen.stroke()
-    this.seen.fillStyle = 'rgb(0 0 0 / 0.4)'
-    if (!isExplored) this.seen.fill()
+  #drawWalls(wing, box, isExplored, alpha) {
+    const { seen } = this
+    seen.fillStyle = `rgb(0 0 0 / ${isExplored ? 0 : 0.4})`
+    this.#fill(seen, wing, box, alpha)
+    this.#stroke(seen, 'rgb(0 0 0 / 0.28)', 0.8, box, alpha)
   }
 
-  #drawUndiscovered(wing, box) {
-    const shade = noiseOf(wing)()
-    const { deep } = this
-    this.#outline(deep, wing, box)
-    deep.fillStyle = `rgb(0 0 0 / ${0.25 + 0.3 * shade})`
-    deep.fill()
-    deep.strokeStyle = 'rgb(200 195 185 / 0.17)'
-    deep.lineWidth = 0.6
-    deep.stroke()
+  #drawUndiscovered(wing, box, alpha) {
+    if (!alpha) return
+    this.deep.fillStyle = `rgb(0 0 0 / ${0.25 + 0.3 * noiseOf(wing)()})`
+    this.#fill(this.deep, wing, box, alpha)
+    this.#stroke(this.deep, 'rgb(200 195 185 / 0.17)', 0.6, box, alpha)
   }
 
-  #drawRoom(wing, box, { key, state }, isInside) {
+  // Lines the wing that was filled last.
+  #stroke(context, style, width, box, alpha = 1) {
+    context.globalAlpha = alpha * emergence(box, TINY)
+    context.strokeStyle = style
+    context.lineWidth = width
+    context.stroke()
+    context.globalAlpha = 1
+  }
+
+  #drawRoom(wing, box, { key, state }) {
     const hue = this.#hueOf(key)
-    const room = [...this.#kindled.rooms].find(r => r.key === key)
-    const heat = room ? clamp((this.now - this.#kindled.since) / KINDLE_MS) : 1
     if (state === 'dark') {
-      const { deep } = this
-      this.#outline(deep, wing, box)
-      deep.fillStyle = 'rgb(0 0 0 / 0.6)'
-      deep.fill()
-      deep.strokeStyle = `hsl(${hue} 45% 62% / 0.75)`
-      deep.lineWidth = 1
-      deep.stroke()
-      return
+      this.deep.fillStyle = 'rgb(0 0 0 / 0.6)'
+      this.#fill(this.deep, wing, box)
+      return this.#stroke(this.deep, `hsl(${hue} 45% 62% / 0.75)`, 1, box)
     }
     const { seen } = this
+    const room = [...this.#kindled.rooms].find(r => r.key === key)
+    const heat = room ? clamp((this.#clock - this.#kindled.since) / KINDLE_MS) : 1
     const lit = state === 'cleared'
-    seen.save()
-    seen.globalAlpha = isInside ? 1 : 0.6
-    seen.shadowColor = lit ? `hsl(35 95% 60% / ${0.7 * heat})` : 'rgb(0 0 0 / 0.9)'
-    seen.shadowBlur = Math.min(10, 2 + smallest(box) / 5) * (window.devicePixelRatio || 1)
-    this.#outline(seen, wing, box)
     const flash = heat < 1 ? Math.sin(Math.PI * heat) : 0
     const light = (lit ? 54 : 22) * Math.min(1, heat * 2) + 40 * flash
+    seen.save()
+    seen.shadowColor = lit ? `hsl(35 95% 60% / ${0.7 * heat})` : 'rgb(0 0 0 / 0.9)'
+    seen.shadowBlur = Math.min(10, 2 + smallest(box) / 5) * (window.devicePixelRatio || 1)
     seen.fillStyle = `hsl(${hue} ${lit ? 58 : 20}% ${light}%)`
-    seen.fill()
+    this.#fill(seen, wing, box)
     seen.restore()
   }
 
   // Traces a rough-hewn room: a box with its corners cut unevenly.
   #outline(context, wing, { x, y, width, height }) {
     context.beginPath()
-    if (Math.min(width, height) < 9) return context.rect(x, y, width, height)
+    const roughness = emergence({ width, height }, ROUGH)
+    if (!roughness) return context.rect(x, y, width, height)
     const noise = noiseOf(wing)
-    const cut = () => Math.min(14, Math.min(width, height) * (0.08 + 0.14 * noise()))
+    const cut = () => Math.min(14, roughness * Math.min(width, height) * (0.08 + 0.14 * noise()))
     const [right, bottom] = [x + width, y + height]
     const corners = [
       [x + cut(), y], [right - cut(), y], [right, y + cut()], [right, bottom - cut()],
@@ -305,13 +321,13 @@ export class MapView {
     seen.fillText('\u265A\uFE0E', x, y)
   }
 
-  #drawLabels(alpha) {
+  #drawLabels() {
     const { seen } = this
     seen.save()
     Object.assign(seen, { textAlign: 'center', textBaseline: 'middle', lineJoin: 'round', lineWidth: 3 })
     for (const { wing, rows, size, anchor } of this.#labels) {
       const { x, y: middle } = within(boxIn(this.#view, wing), anchor)
-      seen.globalAlpha = alpha * (this.known.has(wing) ? 1 : 0.6)
+      seen.globalAlpha = this.#labelled * (this.known.has(wing) ? 1 : 0.6)
       seen.font = `${size}px ${FONT}`
       seen.strokeStyle = 'rgb(0 0 0 / 0.75)'
       seen.fillStyle = '#f4ecdc'
