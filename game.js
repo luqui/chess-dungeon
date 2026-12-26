@@ -29,6 +29,8 @@ export const goodOptions = (book, key, advantage) => {
 // - Several moves are a slide. The trainee steps back through them (`review`) and
 //   must improve one, to continue from there.
 //
+// `refuted` is the mistake just taken back, until another move replaces it.
+//
 // `outcome` is null, or { result: 'won' | 'lost' | 'drawn', cp, lesson }, cp from
 // the trainee's current side. A loss may have a lesson, { played, better }, about
 // the position then on the board. `record` keeps every line played. The caller alternates play() with reply().
@@ -41,6 +43,7 @@ export class Game {
     this.record = new GameRecord()
     this.recovery = null
     this.review = null
+    this.refuted = null
     this.outcome = null
   }
 
@@ -148,7 +151,9 @@ export class Game {
   }
 
   #resume() {
+    const { uci, san } = this.#history[this.recovery.at]
     this.#rewind(this.recovery.at)
+    this.refuted = { uci, san }
     this.recovery = null
     return 'recovered'
   }
@@ -181,6 +186,7 @@ export class Game {
   #advance(uci, judged = {}) {
     this.#history.push({ from: this.key, uci, ...applyUci(this.key, uci), ...judged })
     this.record.play(this.#history.at(-1).san)
+    this.refuted = null
     this.onMove()
   }
 

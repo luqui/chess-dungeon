@@ -54,6 +54,9 @@ test('refuting your own mistake, for more than one move, returns you to where yo
   assert.equal(await game.play('e7e5'), 'good')
   assert.equal(await game.reply(), 'recovered')
   assert.deepEqual([game.key, game.side, game.myTurn, game.recovery], [START, 'w', true, null])
+  assert.deepEqual(game.refuted, { uci: 'g2g4', san: 'g4' })
+  await game.play('e2e4')
+  assert.equal(game.refuted, null, 'forgotten once the game moves on')
 })
 
 test('failing to refute your own mistake loses, and shows the refutation', async () => {

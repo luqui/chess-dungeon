@@ -157,7 +157,7 @@ async function follow(current, result) {
   }
   if (result === 'recovered') {
     recoveries++
-    say('You see why it was a mistake. Now find something better.', 'good')
+    say(`You see why ${current.refuted.san} was a mistake. Now find something better.`, 'good')
     await wait(REVEAL_DELAY_MS)
   }
   if (result === 'over') save(current, playedLine(current), current.outcome.result)
@@ -189,6 +189,7 @@ function render() {
   if (last) markMove(last.uci, MARKER_TYPE.square)
   board.removeMarkers(MARKER_TYPE.framePrimary)
   if (review && !outcome) renderStepper(review)
+  if (game.refuted) markMove(game.refuted.uci, MARKER_TYPE.framePrimary)
   board.removeArrows()
   if (outcome?.lesson) {
     drawArrow(ARROW_TYPE.danger, outcome.lesson.played)
