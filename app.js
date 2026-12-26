@@ -264,6 +264,7 @@ const lineText = history => history.map((h, i) => (i % 2 ? '' : `${i / 2 + 1}. `
 function render() {
   const { history, key, outcome, recovery, review, lesson } = game
   const isFight = !!dungeon && !outcome && !recovery && !!game.footing && !game.free
+  const wasPreviewed = !!previewed
   previewed = null
   pointer.forget()
   hint(said.text, said.tone)
@@ -279,7 +280,7 @@ function render() {
     document.body.style.setProperty('--hue', levelInfo(levelReached(history)).hue)
   }
   if (board.getOrientation() !== game.side) board.setOrientation(game.side)
-  board.setPosition(key, true)
+  board.setPosition(key, !wasPreviewed)
   board.removeMarkers(MARKER_TYPE.square)
   const last = history.at(-1)
   if (last) markMove(last.uci, MARKER_TYPE.square)
@@ -416,11 +417,12 @@ const mayTravel = () => !!dungeon && !busy && !game.outcome && !game.recovery &&
 
 function preview(step) {
   if (!mayTravel()) return
-  render()
+  const isPlace = !!step && !step.fog && (!step.back || game.free)
+  if (!isPlace) render()
   mapView.highlight(step)
-  if (!step) return
-  if (step.fog) return hint('Fog. Find the way there on the board.')
-  if (step.back && !game.free) return hint('This ground is unstable. You must play on.', 'bad')
+  if (step?.fog) hint('Fog. Find the way there on the board.')
+  else if (step && !isPlace) hint('This ground is unstable. You must play on.', 'bad')
+  if (!isPlace) return
   const { history, key, color } = game
   const keys = step.back ? history.slice(0, turnOf(key) === color ? -2 : -1).map(h => h.key)
     : [...history.map(h => h.key), applyUci(key, step.uci).key]
@@ -428,7 +430,7 @@ function preview(step) {
   document.body.classList.add('preview')
   board.removeMarkers(MARKER_TYPE.square)
   if (step.uci) markMove(step.uci, MARKER_TYPE.square)
-  board.setPosition(keys.at(-1) ?? START, true)
+  board.setPosition(keys.at(-1) ?? START)
   $('opening').textContent = keys.length ? nameOf(keys) : 'Town'
   hint(step.back ? 'Go back here?' : `Play ${applyUci(key, step.uci).san}?`)
 }
@@ -440,6 +442,7 @@ const goBack = () => run(async () => {
 
 function travel(step) {
   if (!mayTravel() || step.fog) return
+  if (previewed) render()
   if (step.uci) attempt(step.uci)
   else if (game.free) goBack()
 }
