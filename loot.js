@@ -1,7 +1,7 @@
 import { randomFrom } from './chance.js'
 
-// Gold chess pieces, the most precious first. There are as many of each as in a chess set,
-// without the king.
+// Gold chess pieces, as many of each as in a chess set, without the king. They only differ
+// in looks.
 const COUNTS = { queen: 1, rook: 2, bishop: 2, knight: 2, pawn: 8 }
 const KINDS = Object.keys(COUNTS)
 const SET = KINDS.flatMap(kind => Array(COUNTS[kind]).fill(kind))
@@ -21,16 +21,57 @@ async function fetchArt(kind) {
 export const loadArt = (load = fetchArt) =>
   Promise.allSettled([...KINDS, HEAP].map(async kind => art.set(kind, await load(kind))))
 
-// The loot of the room at a position. It is always the same.
-export const lootOf = key => SET[Math.floor(randomFrom(key)() * SET.length)]
+export const pickLoot = random => SET[Math.floor(random() * SET.length)]
 
-// The kinds of loot at some positions, the best first.
-export const sorted = keys => keys.map(lootOf).sort((a, b) => KINDS.indexOf(a) - KINDS.indexOf(b))
+// The piece that stands for something with a name, such as the position of a room.
+export const lootOf = key => pickLoot(randomFrom(key))
 
-// How many there are of each kind at some positions, as [kind, count], the best first.
-export function tally(keys) {
-  const kinds = sorted(keys)
-  return [...new Set(kinds)].map(kind => [kind, kinds.filter(k => k === kind).length])
+// The height of a queen in a pile, and how far apart pieces lie there.
+const PIECE = 64
+const APART = { x: 20, y: 13 }
+const MARGIN = 0.6 * PIECE
+
+// Places in a mound, from the middle of the ground up and out. Those of the first `k` layers
+// make a mound `k` high.
+function* mound() {
+  for (let layer = 0; ; layer++) {
+    for (let row = layer; row >= 0; row--) {
+      const column = layer - row
+      yield { row, column }
+      if (column) yield { row, column: -column }
+    }
+  }
+}
+
+// A pile of `count` pieces, as { width, height, pieces }. The `pieces` are { kind, x, y, turn },
+// with `x` from the middle and `y` up from the ground. More loot is added on top of what is there.
+export function pileOf(count) {
+  const random = randomFrom('pile')
+  const stray = size => (random() - 0.5) * size
+  const pieces = mound().take(count).map(({ row, column }) => ({
+    kind: pickLoot(random), turn: stray(2.2),
+    x: column * APART.x + stray(0.5 * APART.x), y: row * APART.y + stray(0.5 * APART.y),
+  })).toArray()
+  if (!count) return { width: 0, height: 0, pieces }
+  const reach = Math.max(...pieces.map(({ x }) => Math.abs(x)))
+  return { width: 2 * (reach + MARGIN), height: Math.max(...pieces.map(({ y }) => y)) + 2 * MARGIN, pieces }
+}
+
+// A picture of a pile, on a scale where a queen is 1em high.
+export function lootPile(count) {
+  const { width, height, pieces } = pileOf(count)
+  const canvas = document.createElement('canvas')
+  Object.assign(canvas, { width: Math.ceil(width), height: Math.ceil(height), className: 'pile' })
+  canvas.style.width = `${width / PIECE}em`
+  const context = canvas.getContext('2d')
+  for (const { kind, x, y, turn } of pieces.toSorted((a, b) => b.y - a.y)) {
+    context.save()
+    context.translate(width / 2 + x, height - MARGIN - y)
+    context.rotate(turn)
+    drawLoot(context, kind, 0, 0, PIECE)
+    context.restore()
+  }
+  return canvas
 }
 
 // Draws loot around a point, on a scale where a queen is `size` high.

@@ -1,5 +1,5 @@
 import { LEVELS } from './levels.js'
-import { lootIcon, sorted } from './loot.js'
+import { lootIcon, pickLoot } from './loot.js'
 import { ceremony } from './voice.js'
 
 const RAIN = 70
@@ -15,9 +15,9 @@ export async function prepareScene(number) {
   await image.decode().catch(() => {})
 }
 
-function rainOf(kinds) {
-  return Array.from({ length: Math.min(RAIN, kinds.length) }, (_, i) => {
-    const icon = lootIcon(kinds[Math.floor(i * kinds.length / Math.min(RAIN, kinds.length))])
+function rain() {
+  return Array.from({ length: RAIN }, () => {
+    const icon = lootIcon(pickLoot(Math.random))
     const place = { '--x': Math.random(), '--y': Math.random(), '--turn': Math.random() - 0.5, '--when': Math.random() }
     for (const [name, value] of Object.entries(place)) icon.style.setProperty(name, value)
     return icon
@@ -35,14 +35,14 @@ function count(element, goal) {
 }
 
 // Celebrates a new level on a dialog: the loot pours in, a pawn walks up the board and
-// becomes a queen, and the level opens. `loot` are rooms whose loot paid for it. Resolves once
+// becomes a queen, and the level opens. It cost `goal` loot. Resolves once
 // the trainee goes on. A click skips to the end.
-export function celebrate(dialog, { level, goal, loot }) {
+export function celebrate(dialog, { level, goal }) {
   const part = name => dialog.querySelector(`.${name}`)
   const { depth, name, detail } = ceremony(level)
   dialog.style.setProperty('--hue', level.hue)
   part('scene').style.backgroundImage = `url(${sceneOf(level.number)})`
-  part('rain').replaceChildren(...rainOf(sorted(loot)))
+  part('rain').replaceChildren(...rain())
   part('file').replaceChildren(...Array.from({ length: ROWS }, () => document.createElement('i')))
   part('walker').replaceChildren(lootIcon('pawn'), lootIcon('queen'))
   part('depth').textContent = depth

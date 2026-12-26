@@ -1,23 +1,19 @@
 import { drawProgress } from './dungeonview.js'
 import { LEVELS, levelInfo } from './levels.js'
-import { lootIcon, sorted, tally } from './loot.js'
+import { lootPile } from './loot.js'
 import { achieved, gate } from './voice.js'
 
 const setter = element => (name, text) => { element.querySelector(`.${name}`).textContent = text }
 
 // Draws what the trainee has achieved.
-export function drawQuest(element, { level, progress, best, carried, hoard }) {
+export function drawQuest(element, { level, progress, best, carried }) {
   const set = setter(element)
   drawProgress(element, { progress, hue: level.hue })
   set('name', level.name)
   set('depth', achieved.level(level))
   set('progress', achieved.progress(progress, level.number))
   set('best', achieved.haul({ best, carried }))
-  element.querySelector('.hoard').replaceChildren(...tally(hoard).map(([kind, count]) => {
-    const pile = document.createElement('span')
-    pile.append(lootIcon(kind), count)
-    return pile
-  }))
+  element.querySelector('.hoard').replaceChildren(lootPile(progress.home))
   element.querySelector('.levels').innerHTML = Array.from({ length: LEVELS }, (_, i) =>
     `<i class="${i + 1 < level.number ? 'done' : i + 1 === level.number ? 'here' : ''}" style="--hue: ${levelInfo(i + 1).hue}"></i>`).join('')
 }
@@ -34,20 +30,14 @@ export function drawGate(element, { color, level, away, grave, place }) {
   set('action', isClosed ? '' : gate.action(!!away))
 }
 
-const MOST_ICONS = 40
-
-// `loot` are the rooms whose loot the news is about.
-export function drawNews(element, news, loot = []) {
+// `loot` is how much loot the news is about.
+export function drawNews(element, news, loot = 0) {
   element.hidden = !news
   if (!news) return
   element.className = news.tone
   element.querySelector('h2').textContent = news.title
   element.querySelector('p').textContent = news.detail
-  element.querySelector('.haul').replaceChildren(...sorted(loot).slice(0, MOST_ICONS).map((kind, i) => {
-    const icon = lootIcon(kind)
-    icon.style.setProperty('--turn', i)
-    return icon
-  }))
+  element.querySelector('.haul').replaceChildren(lootPile(loot))
   element.querySelector('.badges').replaceChildren(...news.badges.map(text => {
     const badge = document.createElement('b')
     badge.textContent = text

@@ -1,4 +1,4 @@
-import { lootIcon, sorted } from './loot.js'
+import { lootPile } from './loot.js'
 import { captions } from './voice.js'
 
 // Shows the loot of a level, on an element that holds a `.bar`.
@@ -18,14 +18,11 @@ export function drawDungeon(element, { level, progress }) {
   element.querySelector('#progress').textContent = captions.progress(progress)
 }
 
-const MOST_ICONS = 5
-
-// Shows the loot of some rooms, that the trainee carries, and marks when there is more of it.
-export function drawStake(element, rooms) {
-  const count = rooms.length
+// Shows how much loot the trainee carries, and marks when there is more of it.
+export function drawStake(element, count) {
   const before = Number(element.dataset.count ?? 0)
   element.dataset.count = count
-  element.replaceChildren(...sorted(rooms).slice(0, MOST_ICONS).map(lootIcon), captions.stake(count))
+  element.replaceChildren(lootPile(count), captions.stake(count))
   if (count <= before) return
   element.classList.remove('more')
   void element.offsetWidth

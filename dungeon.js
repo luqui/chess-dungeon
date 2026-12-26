@@ -126,11 +126,10 @@ export class Dungeon {
     this.quest.save()
   }
 
-  // Loses a trip at the end of a line. Resolves to { lost, loot }: how much loot went with
-  // it, and from which rooms.
+  // Loses a trip at the end of a line. Resolves to { lost }: how much loot went with it.
   async die(history) {
     const { quest, side } = this
-    const { loot, carried: lost } = quest
+    const { carried: lost } = quest
     const { trip } = quest.state
     quest.state.grave = lost ? { color: this.color, line: history.map(h => h.uci), rooms: trip } : null
     for (const key of trip) side.rooms[key].cleared = false
@@ -138,7 +137,7 @@ export class Dungeon {
     if (place !== START && !side.fallen.includes(place)) side.fallen.push(place)
     quest.endTrip()
     quest.save()
-    return { lost, loot }
+    return { lost }
   }
 
   // The opponent of this level, as a style.

@@ -111,15 +111,15 @@ function enterTown(trip = null) {
   show('town')
   drawNews($('news'), trip && news(trip.outcome, {
     color: trip.color, level: quest.level, place: placeOf(trip.soundHistory),
-  }), trip?.outcome.loot)
+  }), trip?.outcome.banked ?? trip?.outcome.lost)
   if (trip) $('news').querySelector('.analysis').href = analysisOf(trip)
   drawTown()
   if (trip?.outcome.rose) openLevel(quest)
 }
 
-async function openLevel({ level, hoard }) {
+async function openLevel({ level }) {
   await prepareScene(level.number)
-  await celebrate($('ceremony'), { level, goal: GOAL, loot: hoard.slice(-GOAL) })
+  await celebrate($('ceremony'), { level, goal: GOAL })
 }
 
 function drawTown() {
@@ -403,7 +403,7 @@ function renderTree() {
     : options.length ? captions.found(found, options.length)
     : outcome || book.has(here) ? '' : captions.outside
   $('stake').hidden = !!outcome
-  if (dungeon) drawStake($('stake'), quest.loot)
+  if (dungeon) drawStake($('stake'), quest.carried)
   else $('stake').textContent = captions.won(explorer.wins(color), color)
   $('map').hidden = !dungeon
   $('clearing').hidden = !dungeon || isRefuting

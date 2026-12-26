@@ -59,10 +59,10 @@ export class Quest {
     this.state.away = color
   }
 
-  // Ends a trip in town. Returns { banked, loot, isRecord, rose }: how much loot came
-  // home, and from which rooms, whether that is the most so far, and whether it opened the next level.
+  // Ends a trip in town. Returns { banked, isRecord, rose }: how much loot came
+  // home, whether that is the most so far, and whether it opened the next level.
   goHome() {
-    const { loot, carried: banked } = this
+    const { carried: banked } = this
     const isRecord = banked > this.best
     this.state.best = Math.max(banked, this.best)
     this.endTrip()
@@ -72,7 +72,7 @@ export class Quest {
       for (const color of COLORS) this.side(color).replies = {}
     }
     this.save()
-    return { banked, loot, isRecord, rose }
+    return { banked, isRecord, rose }
   }
 
   endTrip() { Object.assign(this.state, { away: null, trip: [], journey: null }) }
