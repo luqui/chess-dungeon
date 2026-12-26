@@ -60,7 +60,10 @@ test('failing to refute your own mistake loses, and shows the refutation', async
   const game = start({ evals: { g2g4: -250, a7a6: 50 }, best: { [at('g2g4')]: 250 }, refutation: 'd7d5' })
   await game.play('g2g4')
   assert.equal(await game.play('a7a6'), 'over')
-  assert.deepEqual([game.outcome.result, game.outcome.better], ['lost', 'd5'])
+  assert.equal(game.outcome.result, 'lost')
+  assert.deepEqual(game.outcome.lesson, { played: { uci: 'a7a6', san: 'a6' }, better: { uci: 'd7d5', san: 'd5' } })
+  assert.equal(game.key, at('g2g4'), 'the board shows the position the lesson is about')
+  assert.equal(game.record.toPgn(), '1. g4 a6 (1... d5)')
 })
 
 test('a refutation held long enough counts even if the position never settles', async () => {
@@ -118,6 +121,7 @@ test('improving any loose move continues the game from there, with a new high po
   assert.equal(await game.play('d2d4'), 'repaired')
   assert.deepEqual([game.key, game.review, game.myTurn], [at('a2a3', 'a7a6', 'd2d4'), null, false])
   assert.equal(await game.reply(), 'good')
+  assert.equal(game.record.toPgn(), '1. a3 a6 2. d4 (2. b3 b6 3. c3) 2... e5')
 })
 
 test('failing to improve a slide loses, and names the loosest move', async () => {
@@ -125,5 +129,8 @@ test('failing to improve a slide loses, and names the loosest move', async () =>
   failed.analyst.compare = async (key, ucis) => ucis.map(uci => ({ uci, cp: -220 }))
   failed.analyst.lines = async () => [{ uci: 'd2d4', cp: 0 }]
   assert.equal(await failed.play('h2h3'), 'over')
-  assert.deepEqual([failed.outcome.result, failed.outcome.culprit.san, failed.outcome.better], ['lost', 'a3', 'd4'])
+  const { result, lesson } = failed.outcome
+  assert.deepEqual([result, lesson.played.san, lesson.better.san], ['lost', 'a3', 'd4'])
+  assert.equal(failed.key, START, 'the board shows the position the lesson is about')
+  assert.equal(failed.record.toPgn(), '1. a3 (1. d4) 1... a6 2. b3 b6 3. c3 (3. h3)')
 })

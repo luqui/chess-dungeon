@@ -1,4 +1,5 @@
 import { BORDER_TYPE, Chessboard, INPUT_EVENT_TYPE } from './vendor/cm-chessboard/src/Chessboard.js'
+import { ARROW_TYPE, Arrows } from './vendor/cm-chessboard/src/extensions/arrows/Arrows.js'
 import { MARKER_TYPE, Markers } from './vendor/cm-chessboard/src/extensions/markers/Markers.js'
 import { PromotionDialog } from './vendor/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
 import { Analyst } from './analyst.js'
@@ -8,6 +9,7 @@ import { Explorer } from './explorer.js'
 import { Game, RECOVERY_MOVES, goodOptions } from './game.js'
 import { RATINGS, loadMaia } from './maia.js'
 import { humanOpponent, perfectOpponent } from './opponent.js'
+import { analysisUrl } from './record.js'
 import { drawTree } from './treeview.js'
 
 const REPLY_DELAY_MS = 250
@@ -65,7 +67,7 @@ const board = new Chessboard($('board'), {
   position: START,
   assetsUrl: 'vendor/cm-chessboard/assets/',
   style: { borderType: BORDER_TYPE.none, pieces: { file: 'pieces/staunty.svg' }, animationDuration: 200 },
-  extensions: [{ class: Markers, props: { autoMarkers: MARKER_TYPE.frame } }, { class: PromotionDialog }],
+  extensions: [{ class: Markers, props: { autoMarkers: MARKER_TYPE.frame } }, { class: Arrows }, { class: PromotionDialog }],
 })
 
 let game
@@ -170,7 +172,7 @@ function save(current, line, result) {
 
 // The game up to the error that ended it, if one did.
 const playedLine = ({ history, recovery, outcome }) =>
-  recovery ? history.slice(0, recovery.at) : outcome.result === 'lost' && !outcome.culprit ? history.slice(0, -1) : history
+  recovery ? history.slice(0, recovery.at) : outcome.result === 'lost' && !outcome.lesson ? history.slice(0, -1) : history
 
 function say(text, tone = '') {
   $('feedback').textContent = text
@@ -186,7 +188,12 @@ function render() {
   const last = history.at(-1)
   if (last) markMove(last.uci, MARKER_TYPE.square)
   board.removeMarkers(MARKER_TYPE.framePrimary)
-  if (review) renderStepper(review)
+  if (review && !outcome) renderStepper(review)
+  board.removeArrows()
+  if (outcome?.lesson) {
+    drawArrow(ARROW_TYPE.danger, outcome.lesson.played)
+    drawArrow(ARROW_TYPE.success, outcome.lesson.better)
+  }
   $('stepper').hidden = !review || !!outcome
 
   $('opening').textContent = [START, ...history.map(h => h.key)].map(k => book.name(k)).filter(Boolean).at(-1) ?? 'Openings'
@@ -201,6 +208,7 @@ function render() {
   renderTree()
 }
 
+const drawArrow = (type, { uci }) => board.addArrow(type, uci.slice(0, 2), uci.slice(2, 4))
 const markMove = (uci, type) => [uci.slice(0, 2), uci.slice(2, 4)].forEach(square => board.addMarker(type, square))
 
 function renderStepper({ moves, cursor }) {
@@ -229,19 +237,20 @@ function renderTree() {
 }
 
 function renderOutcome() {
-  const { result, cp, better, culprit } = game.outcome
+  const { result, cp, lesson } = game.outcome
   const { recovery } = game
   $('eval').textContent = pawns(cp)
   $('reason').textContent =
     result === 'won' ? 'You win. Your advantage is stable.'
     : result === 'drawn' ? 'A draw, without a mistake.'
-    : recovery ? `You lose. ${recovery.san} was a mistake${better ? `, and ${better} was the way to show it` : ''}.`
-    : culprit ? `You lose. ${culprit.san} was your loosest move, and ${better} was better.`
+    : recovery ? `You lose. ${recovery.san} was a mistake${lesson ? `, and ${lesson.better.san} was the way to show it` : ''}.`
+    : lesson ? `You lose. ${lesson.played.san} was your loosest move, and ${lesson.better.san} was better.`
     : 'You lose.'
   $('summary').textContent = [
     plural(Math.ceil((recovery ? recovery.at : game.history.length) / 2), 'move'),
     `${recoveries} recovered`,
   ].join(' · ')
+  $('analysis').href = analysisUrl(game.record.toPgn(), game.color, game.history.length)
 }
 
 const legalMoves = (from, to) =>

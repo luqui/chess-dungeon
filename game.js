@@ -1,4 +1,5 @@
 import { START, applyUci, boardAt, centipawns, other, turnOf, winPercent } from './book.js'
+import { GameRecord } from './record.js'
 
 // Holding the refutation this long proves the point even if the board stays messy.
 export const RECOVERY_MOVES = 6
@@ -28,14 +29,16 @@ export const goodOptions = (book, key, advantage) => {
 // - Several moves are a slide. The trainee steps back through them (`review`) and
 //   must improve one, to continue from there.
 //
-// `outcome` is null, or { result: 'won' | 'lost' | 'drawn', cp }, cp from the
-// trainee's current side. The caller alternates play() with reply().
+// `outcome` is null, or { result: 'won' | 'lost' | 'drawn', cp, lesson }, cp from
+// the trainee's current side. A loss may have a lesson, { played, better }, about
+// the position then on the board. `record` keeps every line played. The caller alternates play() with reply().
 export class Game {
   #history = []
   #high = { percent: 0, cp: null, at: 0 }
 
   constructor({ analyst, opponent, color, advantage, random = Math.random, onMove = () => {} }) {
     Object.assign(this, { analyst, opponent, color, advantage, random, onMove })
+    this.record = new GameRecord()
     this.recovery = null
     this.review = null
     this.outcome = null
@@ -128,8 +131,8 @@ export class Game {
     const fails = ({ cp, best }) => cp < recovery.hold && best >= recovery.hold
     let verdict = await this.analyst.judge(key, uci)
     if (fails(verdict)) verdict = await this.analyst.confirm(key, uci)
+    if (fails(verdict)) return this.#teach(verdict.cp, uci, verdict.bestUci)
     this.#advance(uci)
-    if (fails(verdict)) return this.#end('lost', verdict.cp, { better: applyUci(key, verdict.bestUci).san })
     recovery.held++
     return this.#isTerminal() ? this.#resume() : 'good'
   }
@@ -145,7 +148,7 @@ export class Game {
   }
 
   #resume() {
-    this.#history.length = this.recovery.at
+    this.#rewind(this.recovery.at)
     this.recovery = null
     return 'recovered'
   }
@@ -156,12 +159,13 @@ export class Game {
     const moves = await this.analyst.compare(key, [reviewed.uci, uci])
     const [before, after] = [reviewed.uci, uci].map(u => moves.find(m => m.uci === u).cp)
     if (winPercent(after) - winPercent(before) < IMPROVEMENT) {
-      const culprit = review.moves.reduce((a, b) => (b.loss > a.loss ? b : a))
-      const from = this.#history[culprit.at].from
-      const better = applyUci(from, (await this.analyst.lines(from))[0].uci).san
-      return this.#end('lost', review.cp, { culprit, better })
+      this.record.suggest(reviewed.at, applyUci(key, uci).san)
+      review.cursor = review.moves.reduce((worst, m, i, all) => (m.loss > all[worst].loss ? i : worst), 0)
+      const { uci: played } = this.reviewed
+      const better = (await this.analyst.lines(this.key)).find(m => m.uci !== played)
+      return this.#teach(review.cp, played, better.uci)
     }
-    this.#history.length = reviewed.at
+    this.#rewind(reviewed.at)
     this.review = null
     this.#advance(uci, { best: after, reached: winPercent(after) })
     this.#setHigh(after, this.#history.length - 1)
@@ -176,15 +180,29 @@ export class Game {
   // `best` is the eval before a trainee's move, and `reached` the expected score after it.
   #advance(uci, judged = {}) {
     this.#history.push({ from: this.key, uci, ...applyUci(this.key, uci), ...judged })
+    this.record.play(this.#history.at(-1).san)
     this.onMove()
+  }
+
+  #rewind(at) {
+    this.#history.length = at
+    this.record.rewind(at)
+  }
+
+  // Loses by a move from the position on the board, where another was better.
+  #teach(cp, played, better) {
+    const [bad, good] = [played, better].map(uci => ({ uci, san: applyUci(this.key, uci).san }))
+    if (this.recovery) this.record.play(bad.san)
+    this.record.suggest(this.history.length, good.san)
+    return this.#end('lost', cp, { played: bad, better: good })
   }
 
   #isTerminal() {
     return boardAt(this.key).isGameOver() || this.#history.filter(h => h.key === this.key).length >= 3
   }
 
-  #end(result, cp, details = {}) {
-    this.outcome = { result, cp, ...details }
+  #end(result, cp, lesson = null) {
+    this.outcome = { result, cp, lesson }
     return 'over'
   }
 }
