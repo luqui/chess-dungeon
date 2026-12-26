@@ -11,14 +11,22 @@ const MAX_GOAL = 0.95
 // How likely a cleared door is to be opened again, next to one that is not.
 const REVISIT = 0.25
 const RECORDED_PLIES = 40
-// How much of the plan the trainee's best answer takes, next to the others.
-const BEST_SHARE = 0.75
 
 // The clearance of a plan, or of any wing in it.
 export const clearanceOf = ({ state, answers, rooms }) =>
   !rooms.length ? (state === 'cleared' ? 1 : 0)
   : answers ? Math.max(...rooms.map(clearanceOf))
   : rooms.reduce((sum, room) => sum + room.share * clearanceOf(room), 0)
+
+const isCleared = ({ state, rooms }) => !rooms.length && state === 'cleared'
+
+// The final rooms of a plan that are cleared, and were not part of a cleared room in
+// an earlier one.
+export function newlyCleared(before, after) {
+  if (before && isCleared(before)) return []
+  if (!after.rooms.length) return isCleared(after) ? [after] : []
+  return after.rooms.flatMap(room => newlyCleared(before?.rooms.find(r => r.uci === room.uci), room))
+}
 
 const keysOf = history => [START, ...history.map(h => h.key)]
 
@@ -50,10 +58,11 @@ export class Dungeon {
 
   async clearance() { return clearanceOf(await this.plan()) }
 
-  // The lines of this level as nested rooms, { key, state, fallen, share, answers, rooms }.
+  // The lines of this level as nested rooms, { uci, key, state, fallen, share, answers,
+  // rooms }, each entered by the move `uci`.
   // - A room with `rooms` beyond it is a wing. They are the trainee's `answers` there,
   //   or the opponent's open doors.
-  // - `share` is a room's part of its wing. For a door, it is the chance of it opening.
+  // - `share` is the chance of a door opening, once the trainee is there. Answers have 1.
   // - `state` is 'cleared', 'entered' or 'dark'.
   // - `fallen` tells whether a life was lost there.
   async plan() {
@@ -113,19 +122,14 @@ export class Dungeon {
     const room = rooms[key]
     const answers = turnOf(key) === this.color
     const wing = {
-      key, share, answers, rooms: [], fallen: fallen.includes(key),
+      uci: line.at(-1) ?? null, key, share, answers, rooms: [], fallen: fallen.includes(key),
       state: room?.won ? 'cleared' : room ? 'entered' : 'dark',
     }
     const entrance = key === START && !answers
     if (!(room || entrance) || room?.end || line.length >= RECORDED_PLIES) return wing
     const beyond = (uci, chance, part) => this.#wing([...line, uci], applyUci(key, uci).key, chance, part)
     if (answers) {
-      wing.rooms = await Promise.all(room.moves.map(uci => beyond(uci, reach)))
-      if (!wing.rooms.length) return wing
-      const clearances = wing.rooms.map(clearanceOf)
-      const best = clearances.indexOf(Math.max(...clearances))
-      const others = wing.rooms.length - 1
-      wing.rooms.forEach((r, i) => { r.share = !others ? 1 : i === best ? BEST_SHARE : (1 - BEST_SHARE) / others })
+      wing.rooms = await Promise.all(room.moves.map(uci => beyond(uci, reach, 1)))
       return wing
     }
     const doors = await this.#doors(line, key, reach)
