@@ -1,9 +1,21 @@
 import { winPercent } from './book.js'
+import { captions } from './voice.js'
 import { evalFor } from './wording.js'
 
 const MARGIN = { top: 16, bottom: 8, side: 16 }
 // The least range of expected score (percent) that is shown.
 const RANGE = 24
+
+// Draws how many of the `moves` that prove a refutation have been held.
+export function drawHeld(element, { held, moves }) {
+  const text = captions.held(held, moves)
+  const [label, count] = text.split(': ')
+  element.setAttribute('aria-label', text)
+  element.innerHTML = [
+    `<span>${label}</span><b>${count}</b>`,
+    ...Array.from({ length: moves }, (_, i) => `<i${i < held ? ' class="held"' : ''}></i>`),
+  ].join('')
+}
 
 // Draws how a refutation goes: the eval after the mistake and every move since, with White's
 // side up, and the limit that the refuting `side` must hold for `moves` moves.

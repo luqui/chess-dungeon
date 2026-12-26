@@ -9,7 +9,7 @@ import { celebrate, prepareScene } from './ceremony.js'
 import { Dungeon } from './dungeon.js'
 import { drawDungeon, drawStake } from './dungeonview.js'
 import { GOAL, Quest } from './quest.js'
-import { drawDuel } from './duelview.js'
+import { drawDuel, drawHeld } from './duelview.js'
 import { Engine } from './engine.js'
 import { Expedition } from './expedition.js'
 import { fogImage } from './fog.js'
@@ -399,7 +399,7 @@ function renderTree() {
   const isRefuting = !!recovery && !outcome
   document.body.classList.toggle('duel', isRefuting)
   $('caption').textContent =
-    isRefuting ? captions.held(recovery.held, RECOVERY_MOVES)
+    isRefuting ? ''
     : options.length ? captions.found(found, options.length)
     : outcome || book.has(here) ? '' : captions.outside
   $('stake').hidden = !!outcome
@@ -407,9 +407,10 @@ function renderTree() {
   else $('stake').textContent = captions.won(explorer.wins(color), color)
   $('map').hidden = !dungeon
   $('clearing').hidden = !dungeon || isRefuting
+  $('held').hidden = !isRefuting
   $('duel').toggleAttribute('hidden', !isRefuting)
   $('tree').toggleAttribute('hidden', !!dungeon || isRefuting)
-  if (isRefuting) return drawDuel($('duel'), { side: game.side, evals: recovery.evals, hold: recovery.hold, moves: RECOVERY_MOVES })
+  if (isRefuting) return renderDuel(game)
   if (dungeon) {
     if (plan) mapView.show(plan, line.map(h => h.uci), { ...knowledgeOf(color), focus: $('clearing'), grave: dungeon.grave, carried: quest.loot, purse: $('stake') })
     return
@@ -418,6 +419,11 @@ function renderTree() {
     edges: explorer.edges(color), ends: explorer.ends(color), path, unfound: options.length - found,
     levels: explorer.levels(color),
   })
+}
+
+function renderDuel({ side, recovery: { held, evals, hold } }) {
+  drawHeld($('held'), { held, moves: RECOVERY_MOVES })
+  drawDuel($('duel'), { side, evals, hold, moves: RECOVERY_MOVES })
 }
 
 const analysisOf = ({ record, color, history }) => analysisUrl(record.toPgn(), color, history.length)
@@ -575,6 +581,7 @@ $('to-town').addEventListener('click', () => {
 for (const dialog of document.querySelectorAll('dialog')) {
   dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close() })
 }
+new ResizeObserver(() => { if (game?.recovery && !game.outcome) renderDuel(game) }).observe($('duel'))
 window.addEventListener('resize', () => (game ? renderTree() : drawTown()))
 settings.addEventListener('change', () => {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(Object.fromEntries(new FormData(settings))))

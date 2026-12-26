@@ -135,6 +135,11 @@ figcaption { display: flex; justify-content: space-between; gap: 1rem; padding: 
 #clearing { flex: 1; }
 #tree, #duel { display: block; width: 100%; flex: 1; min-height: 0; }
 #duel { max-height: 18rem; margin-bottom: auto; }
+#held { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.3rem; align-items: baseline; margin-bottom: 0.4rem; }
+#held span { grid-column: 1 / 4; }
+#held b { grid-column: 4 / 7; justify-self: end; font: 400 1.7rem/1 var(--serif); font-variant-numeric: tabular-nums; }
+#held i { height: 0.6rem; border-radius: 0.3rem; background: var(--border); }
+#held i.held { background: var(--good); }
 #map { position: absolute; inset: 0; overflow: hidden; }
 body.duel #map { opacity: 0; }
 #map, .chart { transition: opacity 0.4s; }
