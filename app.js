@@ -63,7 +63,7 @@ const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}')
 settings.elements.color.value = savedSettings.color ?? 'random'
 settings.elements.rating.value = savedSettings.rating ?? '1700'
 settings.elements.replay.value = savedSettings.replay ?? '0.25'
-settings.elements.advantage.value = savedSettings.advantage ?? '200'
+settings.elements.advantage.value = savedSettings.advantage ?? '150'
 settings.elements.sound.value = savedSettings.sound ?? 'on'
 
 const speaker = new Speaker()
