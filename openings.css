@@ -164,6 +164,7 @@ body.dungeon #explored { cursor: pointer; }
 #duel path.limit { stroke: var(--bad); stroke-dasharray: 4 4; }
 #duel .step { stroke: var(--dim); stroke-width: 1.5; }
 #duel .step.held { stroke: var(--good); stroke-width: 3; }
+#duel .loss { stroke: var(--bad); stroke-width: 2; }
 #duel .evals { stroke: var(--accent); stroke-width: 2; }
 #duel .mine { fill: var(--accent); }
 #duel .theirs { fill: var(--text); }

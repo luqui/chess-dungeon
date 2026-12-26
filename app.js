@@ -438,9 +438,9 @@ function renderTree() {
   })
 }
 
-function renderDuel({ side, recovery: { held, evals, hold } }) {
+function renderDuel({ side, recovery: { best, held, evals, hold } }) {
   drawHeld($('held'), { held, moves: RECOVERY_MOVES })
-  drawDuel($('duel'), { side, evals, hold, moves: RECOVERY_MOVES })
+  drawDuel($('duel'), { side, before: -best, evals, hold, moves: RECOVERY_MOVES })
 }
 
 const analysisOf = ({ record, color, history }) => analysisUrl(record.toPgn(), color, history.length)
