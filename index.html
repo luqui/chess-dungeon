@@ -19,16 +19,18 @@
   <header>
     <div id="dungeon">
       <span id="level"></span>
-      <span id="health" role="img"></span>
+      <span id="stake"></span>
       <div id="clearance" role="img"></div>
     </div>
     <h1 id="opening">Openings</h1>
+    <button id="flip" aria-label="Turn the board around">&#8645;</button>
     <button id="menu-button" aria-label="Settings" aria-haspopup="dialog">&#9776;</button>
     <p id="moves"></p>
   </header>
   <div id="board"></div>
   <div id="talk">
     <p id="feedback" role="status">Loading&hellip;</p>
+    <output id="standing" hidden></output>
     <span id="fight" hidden>Unstable</span>
     <button id="portal" class="primary" hidden>Portal</button>
     <button id="back" hidden>Back</button>

@@ -1,22 +1,11 @@
 import { START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
+import { MATE_CP } from './engine.js'
 import { givesAway } from './judgement.js'
 import { Line } from './line.js'
 import { Refutation } from './refutation.js'
 
-export const FULL_HEALTH = 100
-// Expected score (percent) that a move may give away for free.
-const SLIP = 3
-// The health that each percent of expected score is worth.
-const HARM = 1.5
-
-// The health that a move costs, which brings the trainee from `best` to `cp`.
-export function harmOf(best, cp) {
-  const loss = winPercent(best) - winPercent(cp)
-  return loss < SLIP ? 0 : Math.round(HARM * loss)
-}
-
 // One trip into a dungeon, from the town at the opening position until the trainee is
-// back there, or out of health.
+// back there, or dead.
 //
 // - Ground is stable when no ordinary move gives away `advantage`, nor does a pass.
 //   The trainee is then `free` to go back. Elsewhere they must play on.
@@ -24,8 +13,8 @@ export function harmOf(best, cp) {
 //   is safe from then on.
 // - On the way back the opponent may choose other replies. One that leads to unstable
 //   ground that is not cleared is an ambush.
-// - Moves cost health by what they give away. A mistake gives away `advantage`, and
-//   the trainee refutes it (`recovery`) to heal half of the harm.
+// - A move that gives away `advantage` is a mistake. The trainee must refute it
+//   (`recovery`) to take it back, or die.
 // - A stable advantage opens a portal to town.
 //
 // `outcome` is null, or what the dungeon made of the trip, with a `result` of 'home'
@@ -36,9 +25,11 @@ export class Expedition {
     analyst, dungeon, opponent, color, advantage, random = Math.random, onMove = () => {}, onEnter = () => {},
   }) {
     Object.assign(this, { analyst, dungeon, opponent, color, advantage, random, onEnter })
-    const { line, health } = dungeon.journey ?? { line: [], health: FULL_HEALTH }
-    this.line = new Line({ moves: line, onMove })
-    Object.assign(this, { health, harm: 0, footing: null, recovery: null, refuted: null, lesson: null, outcome: null })
+    const { line, mistake } = dungeon.journey ?? { line: [] }
+    this.line = new Line({ moves: line })
+    Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null })
+    if (mistake) this.#err(mistake)
+    this.line.onMove = onMove
   }
 
   get history() { return this.line.history }
@@ -59,25 +50,21 @@ export class Expedition {
   }
 
   // Plays the trainee's move. Resolves to
-  // - 'good', though it may have cost health, or 'over'
+  // - 'good' or 'over'
   // - 'mistake', which starts a recovery
-  // - 'refuted' or 'failed', which end one, though the board stays until goBack().
+  // - 'refuted', which ends one, though the board stays until goBack().
   async play(uci) {
     if (this.recovery) return this.#afterRefuting(await this.recovery.play(uci))
-    const { analyst, advantage, line } = this
+    const { analyst, line } = this
     let verdict = await analyst.judge(this.key, uci)
-    if (harmOf(verdict.best, verdict.cp)) verdict = await analyst.confirm(this.key, uci)
-    const { best, cp, bestUci } = verdict
+    if (this.#isMistake(verdict)) verdict = await analyst.confirm(this.key, uci)
+    const { best, cp } = verdict
     this.refuted = null
-    this.harm = harmOf(best, cp)
-    this.health = Math.max(0, this.health - this.harm)
-    if (givesAway(winPercent(best), cp, advantage)) {
-      this.#save()
-      line.play(uci)
-      this.recovery = new Refutation({ analyst, advantage, line, best, cp })
-      return 'mistake'
+    if (this.#isMistake(verdict)) {
+      this.#save({ uci, best, cp })
+      this.#err({ uci, best, cp })
+      return boardAt(this.key).isGameOver() ? this.#die() : 'mistake'
     }
-    if (!this.health) return this.#die(bestUci && line.lesson(uci, bestUci))
     this.footing = null
     line.play(uci)
     if (line.isOver) await this.arrive()
@@ -118,26 +105,27 @@ export class Expedition {
   }
 
   // Leaves a finished refutation for the position where the mistake was made.
-  goBack() {
+  async goBack() {
     const { at, uci, san } = this.recovery
     this.line.rewind(at)
-    Object.assign(this, { refuted: { uci, san }, recovery: null, lesson: null })
+    Object.assign(this, { refuted: { uci, san }, recovery: null })
+    await this.arrive()
   }
 
   // Takes stock of the ground where the trainee stands.
   async arrive() {
-    if (!this.line.length || (this.theirTurn && !this.line.isOver)) return
+    if (this.recovery || !this.line.length || (this.theirTurn && !this.line.isOver)) return
     this.footing = await this.#survey(this.key, this.line.isOver)
     if (this.footing.stable) this.dungeon.clear(this.history)
     this.#save()
   }
 
   async #survey(key, isOver) {
-    if (isOver) return { stable: true, portal: boardAt(key).isCheckmate() }
+    if (isOver) return { stable: true, portal: boardAt(key).isCheckmate(), cp: boardAt(key).isCheckmate() ? MATE_CP : 0 }
     const { analyst, advantage } = this
     const best = await analyst.best(key)
     const stable = await analyst.survives(key, cp => !givesAway(winPercent(best), cp, advantage))
-    return { stable, portal: stable && best >= advantage && await analyst.isStable(key, advantage) }
+    return { stable, cp: best, portal: stable && best >= advantage && await analyst.isStable(key, advantage) }
   }
 
   async #isDangerous(key) {
@@ -155,28 +143,31 @@ export class Expedition {
   }
 
   async #afterRefuting(result) {
-    if (result === 'good') return result
-    this.recovery.result = result
-    if (result === 'refuted') this.health = Math.min(FULL_HEALTH, this.health + Math.round(this.harm / 2))
-    else if (!this.health) return this.#die(this.recovery.lesson)
-    this.lesson = this.recovery.lesson
-    this.#save(this.recovery.at)
+    if (result === 'failed') return this.#die(this.recovery.lesson)
+    if (result === 'refuted') this.#save()
     return result
   }
 
   async #goHome(via) {
-    this.health = FULL_HEALTH
-    this.outcome = { result: 'home', via, ...await this.dungeon.goHome() }
+    this.outcome = { result: 'home', via, cp: this.footing?.cp, ...await this.dungeon.goHome() }
     return 'over'
   }
 
   async #die(lesson = null) {
-    Object.assign(this, { health: 0, lesson })
+    this.lesson = lesson
     this.outcome = { result: 'died', ...await this.dungeon.die(this.soundHistory) }
     return 'over'
   }
 
-  #save(length = this.line.length) {
-    this.dungeon.saveJourney({ line: this.history.slice(0, length).map(h => h.uci), health: Math.max(1, this.health) })
+  #isMistake({ best, cp }) { return givesAway(winPercent(best), cp, this.advantage) }
+
+  // Plays a mistake, and has the trainee refute it.
+  #err({ uci, best, cp }) {
+    const { analyst, advantage, line } = this
+    line.play(uci)
+    this.recovery = new Refutation({ analyst, advantage, line, best, cp })
   }
+
+  // Keeps the place, and any mistake there that is still to be refuted.
+  #save(mistake) { this.dungeon.saveJourney({ line: this.soundHistory.map(h => h.uci), mistake }) }
 }

@@ -17,11 +17,13 @@ main {
 }
 @media (max-width: 480px) { main { max-width: none; } }
 header {
-  display: grid; grid-template-columns: 1fr auto; column-gap: 0.5rem; align-items: center;
+  display: grid; grid-template-columns: 1fr auto auto; align-items: center;
 }
 #moves { grid-row: 3; min-width: 0; }
-#menu-button {
-  grid-area: 2 / 2 / span 2; width: 2.75rem; height: 2.75rem; margin-right: -0.7rem;
+#flip { grid-area: 2 / 2 / span 2; }
+#menu-button { grid-area: 2 / 3 / span 2; margin-right: -0.7rem; }
+#flip, #menu-button {
+  width: 2.75rem; height: 2.75rem;
   border: 0; background: none; color: var(--dim); font-size: 1.3rem;
 }
 main > :not(#board) { margin-left: 0.9rem; margin-right: 0.9rem; }
@@ -73,6 +75,7 @@ main > :not(#board, #map) { position: relative; }
   min-height: 2.75rem; padding: 0 0.9rem; border-radius: 999px; border: 1px solid var(--accent); background: none; color: var(--accent);
 }
 #talk #portal { background: #7fb8d8; border-color: #7fb8d8; color: #0d1a22; font-weight: 600; box-shadow: 0 0 12px #7fb8d8a0; }
+#standing { font: 400 1.6rem/1.2 Palatino, Georgia, serif; color: var(--accent); }
 #fight { padding: 0.55rem 0.2rem; color: var(--bad); font-size: 0.85rem; font-weight: 600; }
 body.dungeon #explored { cursor: pointer; }
 body.preview #board .pieces { opacity: 0.6; }
@@ -110,14 +113,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 #dungeon { position: relative; grid-column: 1 / -1; display: flex; align-items: center; gap: 0.7rem; height: 2.1rem; padding-bottom: 0.3rem; margin-top: 0.1rem; font-size: 0.8rem; color: var(--dim); }
 #level { flex: 1; white-space: nowrap; }
 #level b { font: 400 1rem Palatino, Georgia, serif; font-variant: small-caps; letter-spacing: 0.04em; color: hsl(var(--hue) 65% 68%); margin-right: 0.3rem; }
-#health {
-  position: relative; width: 6rem; height: 1.15rem; border-radius: 999px; overflow: hidden; text-align: center;
-  font-size: 0.75rem; line-height: 1.15rem; color: #fff; text-shadow: 0 1px 2px #000;
-  background: linear-gradient(#c2453a 0 0) no-repeat 0 / calc(var(--health) * 100%) 100%, #0009;
-  transition: background-size 0.6s;
-}
-#health.low { animation: pulse 1.2s ease-in-out infinite; }
-@keyframes pulse { 50% { box-shadow: 0 0 8px 1px #ff5a45; } }
+#stake { color: var(--text); }
 #clearance {
   position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 2px;
   background: linear-gradient(hsl(var(--hue) 65% 60%) 0 0) no-repeat 0 / calc(var(--cleared) * 100%) 100%, var(--border);
@@ -125,7 +121,6 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 #clearance::after {
   content: ''; position: absolute; left: calc(var(--goal) * 100%); top: -2px; bottom: -2px; width: 2px; background: var(--text);
 }
-@media (prefers-reduced-motion: reduce) { #health.low { animation: none; } }
 dialog #start-fresh { min-height: 2rem; border: 0; color: var(--dim); font-size: 0.85rem; }
 #rules { font-size: 0.8rem; line-height: 1.35; }
 

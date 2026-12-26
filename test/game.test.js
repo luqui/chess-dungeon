@@ -55,6 +55,7 @@ test('refuting your own mistake, for more than one move, returns you to where yo
   assert.equal(await game.reply(), 'good', 'one move could be luck')
   assert.equal(await game.play('e7e5'), 'good')
   assert.equal(await game.reply(), 'refuted')
+  assert.equal(game.recovery.evals.length, 5, 'the eval is known at every step')
   assert.deepEqual([game.key, game.side, game.paused, game.myTurn],
     [at('g2g4', 'd7d5', 'a2a3', 'e7e5', 'b2b3'), 'b', true, false], 'the refutation stays on the board')
   game.goBack()
@@ -69,7 +70,7 @@ test('failing to refute your own mistake loses, and shows the refutation', async
   await game.play('g2g4')
   assert.equal(await game.play('a7a6'), 'over')
   assert.equal(game.outcome.result, 'lost')
-  assert.deepEqual(game.outcome.lesson, { played: { uci: 'a7a6', san: 'a6' }, better: { uci: 'd7d5', san: 'd5' } })
+  assert.deepEqual(game.outcome.lesson, { played: { uci: 'a7a6', san: 'a6', cp: 50 }, better: { uci: 'd7d5', san: 'd5', cp: 250 } })
   assert.equal(game.key, at('g2g4'), 'the board shows the position the lesson is about')
   assert.equal(game.record.toPgn(), '1. g4 a6 (1... d5)')
 })

@@ -3,12 +3,12 @@ import { ARROW_TYPE, Arrows } from './vendor/cm-chessboard/src/extensions/arrows
 import { MARKER_TYPE, Markers } from './vendor/cm-chessboard/src/extensions/markers/Markers.js'
 import { PromotionDialog } from './vendor/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
 import { Analyst } from './analyst.js'
-import { Book, START, applyUci, boardAt, turnOf } from './book.js'
+import { Book, START, applyUci, boardAt, other, turnOf } from './book.js'
 import { Atlas } from './atlas.js'
 import { Dungeon, GOAL, clearanceOf } from './dungeon.js'
-import { describeTrip, drawDungeon, percent, rooms } from './dungeonview.js'
-import { Engine, MATE_CP } from './engine.js'
-import { Expedition, FULL_HEALTH } from './expedition.js'
+import { describeTrip, drawDungeon, rooms } from './dungeonview.js'
+import { Engine } from './engine.js'
+import { Expedition } from './expedition.js'
 import { Explorer } from './explorer.js'
 import { Game } from './game.js'
 import { goodOptions } from './judgement.js'
@@ -21,6 +21,7 @@ import { analysisUrl } from './record.js'
 import { RECOVERY_MOVES } from './refutation.js'
 import { layoutTree } from './treelayout.js'
 import { drawTree } from './treeview.js'
+import { colorName, pawns, percent, plural } from './wording.js'
 
 const REPLY_DELAY_MS = 250
 const STOCKFISH = 'Stockfish'
@@ -28,12 +29,6 @@ const SETTINGS_KEY = 'openings-settings'
 
 const $ = id => document.getElementById(id)
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-const plural = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`
-const colorName = color => (color === 'w' ? 'White' : 'Black')
-const pawns = cp =>
-  Math.abs(cp) >= MATE_CP ? (cp > 0 ? 'Mate' : '−Mate')
-  : `${Math.round(cp / 10) < 0 ? '−' : '+'}${(Math.abs(cp) / 100).toFixed(1)}`
-
 function startEngine() {
   const worker = new Worker('vendor/stockfish/stockfish-19-lite-single.js')
   const engine = new Engine(line => worker.postMessage(line))
@@ -98,6 +93,8 @@ let level
 let recoveries
 let saved
 let busy = false
+// Whether the trainee has turned the board around.
+let isFlipped = false
 
 const pick = list => list[Math.floor(Math.random() * list.length)]
 
@@ -121,6 +118,7 @@ function newGame() {
   dungeon = entering
   level = dungeon ? dungeon.level.number : levelNamed(rating)
   recoveries = saved = 0
+  isFlipped = false
   const shared = {
     analyst, color: side, advantage: Number(advantage),
     opponent: opponent(dungeon ? dungeon.style : styleNamed(rating), toward),
@@ -131,7 +129,8 @@ function newGame() {
     onEnter: (history, start) => explorer.record(side, history, { start, level }),
   }) : new Game(shared)
   game = started
-  say(away.length ? `You are still out there, as ${colorName(side)}.` : `You play ${colorName(side)}.`)
+  if (game.recovery) sayMistake(game)
+  else say(away.length ? `You are still out there, as ${colorName(side)}.` : `You play ${colorName(side)}.`)
   render()
   run(() => dungeon && game.arrive())
   survey()
@@ -177,6 +176,7 @@ async function run(action) {
   }
   if (!live()) return
   setBusy(false)
+  if (dungeon) sayPortal(current)
   render()
   survey()
 }
@@ -195,10 +195,7 @@ const attempt = uci => run(async () => {
   const at = current.review && current.reviewed.at
   const result = await current.play(uci)
   if (game !== current) return
-  if (result === 'good') {
-    if (current.harm) say(`${san} costs you ${current.harm} health.`, 'bad')
-    else say(praise(current, san, seen), 'good')
-  }
+  if (result === 'good') say(praise(current, san, seen), 'good')
   if (result === 'same') say(`${san} is what you played. Find something better.`, 'bad')
   if (result === 'repaired') {
     recoveries++
@@ -209,30 +206,33 @@ const attempt = uci => run(async () => {
 })
 
 function praise({ recovery, history }, san, seen) {
-  if (recovery) return `${san} works. Keep the pressure on.`
+  if (recovery) return `${san} works, from ${pawns(recovery.evals.at(-2))} to ${pawns(recovery.evals.at(-1))}.`
   if (!book.has(history.at(-1).from)) return `${san} is good.`
   return seen ? `${san} is good. Chosen ${plural(seen, 'time')} before.` : `${san} is good, and new to you.`
 }
 
+function sayMistake({ side, recovery: { san, cp, best, hold } }) {
+  const task = hold > 0 ? 'reach a stable advantage' : 'show that the advantage is gone'
+  say(`${san} takes you from ${pawns(best)} to ${pawns(cp)}. Now play ${colorName(side)} and ${task}${dungeon ? ', or die' : ''}.`, 'bad')
+}
+
+// Tells of a portal, once the trainee has arrived at one.
+function sayPortal({ outcome, free, footing, refuted }) {
+  if (outcome || refuted || !free || !footing.portal) return
+  say(boardAt(game.key).isCheckmate() ? 'Checkmate! There is a portal to town.'
+    : `You have a stable advantage of ${pawns(footing.cp)}. There is a portal to town.`, 'good')
+}
+
 async function follow(current, result) {
   if (game !== current) return
-  if (result === 'mistake') {
-    const { san, cp, best, hold } = current.recovery
-    const task = hold > 0 ? 'reach a stable advantage' : 'show that the advantage is gone'
-    const [cost, reward] = dungeon ? [` and costs ${current.harm} health`, ' to heal half'] : ['', '']
-    say(`${san} takes you from ${pawns(best)} to ${pawns(cp)}${cost}. Now play ${colorName(current.side)} and ${task}${reward}.`, 'bad')
-  }
+  if (result === 'mistake') sayMistake(current)
   if (result === 'slide') {
     const { moves, cp, highCp } = current.review
     say(`You slid from ${pawns(highCp)} to ${pawns(cp)} over ${moves.length} moves. Step back and improve one.`, 'bad')
   }
   if (result === 'refuted') {
     recoveries++
-    say(`Refuted! That is why ${current.recovery.san} was a mistake.`, 'good')
-  }
-  if (result === 'failed') {
-    const { lesson } = current
-    say(lesson ? `${lesson.played.san} lets it slip. ${lesson.better.san} was the way to show it.` : 'You were mated instead.', 'bad')
+    say(`Refuted, at ${pawns(current.recovery.evals.at(-1))}! That is why ${current.recovery.san} was a mistake.`, 'good')
   }
   if (result === 'ambush') say(`Ambush! ${colorName(turnOf(current.history.at(-1).from))} plays ${current.history.at(-1).san} this time.`, 'bad')
   if (result === 'back') say(`Back at ${lineText(current.history)}`)
@@ -275,11 +275,12 @@ function render() {
   $('dungeon').hidden = !dungeon
   if (dungeon) {
     drawDungeon($('dungeon'), {
-      level: dungeon.level, goal: GOAL, health: game.health, fullHealth: FULL_HEALTH, cleared: cleared(),
+      level: dungeon.level, goal: GOAL, carried: dungeon.carried, cleared: cleared(),
     })
     document.body.style.setProperty('--hue', levelInfo(levelReached(history)).hue)
   }
-  if (board.getOrientation() !== game.side) board.setOrientation(game.side)
+  const facing = isFlipped ? other(game.color) : game.color
+  if (board.getOrientation() !== facing) board.setOrientation(facing)
   board.setPosition(key, !wasPreviewed)
   board.removeMarkers(MARKER_TYPE.square)
   const last = history.at(-1)
@@ -302,6 +303,8 @@ function render() {
   $('moves').classList.toggle('long', line.offsetWidth > $('moves').clientWidth)
 
   $('talk').hidden = !!outcome
+  $('standing').hidden = !recovery
+  $('standing').textContent = recovery ? pawns(recovery.evals.at(-1)) : ''
   $('fight').hidden = !isFight
   $('back').hidden = !dungeon || !game.free
   $('portal').hidden = !dungeon || !game.free || !game.footing.portal
@@ -347,11 +350,11 @@ function renderTree() {
   const options = choosing ? goodOptions(book, here, game.advantage) : []
   const found = options.filter(m => explorer.count(color, here, m.uci)).length
   $('caption').textContent = [
-    game.paused ? (recovery.result === 'failed' ? 'Not refuted' : `Refuted in ${plural(recovery.held, 'move')}`)
-      : recovery && !outcome ? `Refute it: ${recovery.held} of ${RECOVERY_MOVES} moves held`
+    game.paused ? `Refuted in ${plural(recovery.held, 'move')}`
+      : recovery && !outcome ? `Refute it: ${recovery.held} of ${RECOVERY_MOVES} moves held, stay above ${pawns(recovery.hold)}`
       : options.length ? `${found} of ${plural(options.length, 'good move')} found`
       : outcome || book.has(here) ? '' : 'Out of theory',
-    dungeon ? describeRooms() : `${plural(explorer.wins(color), 'line')} won as ${colorName(color)}`,
+    recovery && !outcome ? '' : dungeon ? `${rooms(dungeon.score)} cleared` : `${plural(explorer.wins(color), 'line')} won as ${colorName(color)}`,
   ].filter(Boolean).join(' · ')
   $('map').hidden = $('clearing').hidden = !dungeon
   $('tree').toggleAttribute('hidden', !!dungeon)
@@ -368,11 +371,6 @@ function renderTree() {
     edges: explorer.edges(color), ends: explorer.ends(color), path, unfound: options.length - found,
     levels: explorer.levels(color),
   })
-}
-
-function describeRooms() {
-  const { score, carried } = dungeon
-  return carried ? `${rooms(score)}, ${carried} to bring home` : `${rooms(score)} cleared`
 }
 
 function renderOutcome() {
@@ -408,7 +406,7 @@ function renderSettings() {
   $('rules').hidden = practice
 }
 $('rules').textContent = 'Clear as many rooms as you can, and get back to town alive to keep them. On stable ground you may go ' +
-  'back or play on. On unstable ground you must play on. Weak moves cost health, and only the town restores it. A stable ' +
+  'back or play on. On unstable ground you must play on. If you make a mistake, refute it or die. A stable ' +
   `advantage opens a portal to town. At ${percent(GOAL)} clearance you go up a level.`
 
 // The step that the trainee is pointing at on the map.
@@ -485,11 +483,16 @@ for (const [id, direction] of [['step-back', -1], ['step-forward', 1]]) {
   })
 }
 $('go-back').addEventListener('click', () => {
-  game.goBack()
+  if (busy) return
+  run(() => game.goBack())
   say(`Now find something better than ${game.refuted.san}.`)
   render()
 })
 $('back').addEventListener('click', goBack)
+$('flip').addEventListener('click', () => {
+  isFlipped = !isFlipped
+  render()
+})
 $('portal').addEventListener('click', () => run(async () => follow(game, await game.takePortal())))
 $('again').addEventListener('click', newGame)
 $('new-game').addEventListener('click', newGame)
