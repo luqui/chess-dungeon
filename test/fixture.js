@@ -23,5 +23,5 @@ export function seeded(state) {
 
 export function memoryStorage(initial = {}) {
   const items = new Map(Object.entries(initial))
-  return { getItem: k => items.get(k) ?? null, setItem: (k, v) => items.set(k, v) }
+  return { getItem: k => items.get(k) ?? null, setItem: (k, v) => items.set(k, v), removeItem: k => items.delete(k) }
 }

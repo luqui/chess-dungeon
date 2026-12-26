@@ -364,6 +364,11 @@ $('go-back').addEventListener('click', () => {
 })
 $('again').addEventListener('click', newGame)
 $('new-game').addEventListener('click', newGame)
+$('start-fresh').addEventListener('click', () => {
+  if (!confirm('Erase your map, levels and lives for both colours? This cannot be undone.')) return
+  for (const progress of [explorer, ...Object.values(dungeons)]) progress.forget()
+  location.reload()
+})
 $('menu-button').addEventListener('click', () => {
   $('leaving').hidden = !dungeon || !inPeril()
   $('menu').showModal()

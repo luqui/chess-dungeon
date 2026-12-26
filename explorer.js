@@ -14,6 +14,9 @@ export class Explorer {
     this.trees = saved ? JSON.parse(saved) : fromLegacy(JSON.parse(storage.getItem(LEGACY_KEY) ?? '{}'), book)
   }
 
+  // Erases what is stored. A new Explorer then starts empty.
+  forget() { for (const key of [STORAGE_KEY, LEGACY_KEY]) this.storage.removeItem(key) }
+
   edges(color) { return this.trees[color].edges }
   ends(color) { return this.trees[color].ends }
   levels(color) { return (this.trees[color].levels ??= {}) }

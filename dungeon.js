@@ -37,6 +37,9 @@ export class Dungeon {
   get goal() { return this.state.goal }
   get lives() { return LIVES - this.state.fallen.length }
 
+  // Erases what is stored. A new Dungeon then starts at the first level.
+  forget() { this.storage.removeItem(this.storageKey) }
+
   clearance() { return this.#cleared([], START, 1) }
 
   // Records a won game. Resolves to { event: 'won' | 'rose', cleared, regained }.

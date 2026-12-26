@@ -134,3 +134,12 @@ test('past the last door the opponent plays on like a person', async () => {
   const expected = await replies(dungeon.level.rating, line)
   assert.deepEqual(Object.fromEntries((await dungeon.style(history(line))).map(m => [m.uci, m.weight])), expected)
 })
+
+test('forgetting returns to an untouched first level', async () => {
+  const storage = memoryStorage()
+  const dungeon = dungeonOf(storage)
+  for (const { line } of await lines(dungeon.level)) if (dungeon.level.number === 1) await dungeon.won(history(line))
+  await dungeon.lost(history(['e2e4']))
+  dungeon.forget()
+  assert.deepEqual(dungeonOf(storage).state, dungeonOf().state)
+})

@@ -82,3 +82,11 @@ test('the map remembers the weakest opponent to play each reply, and levels only
   const { nodes: later } = layoutTree(explorer.edges('w'), START, explorer.levels('w'))
   assert.equal(later.get(at('e2e4', 'c7c5', 'g1f3', 'd7d6', 'd2d4', 'c5d4')).level, 4)
 })
+
+test('forgetting leaves nothing behind, not even progress from the first version', () => {
+  const storage = memoryStorage({ 'openings-progress': JSON.stringify({ [START]: { e2e4: 3 } }) })
+  const explorer = new Explorer(storage, empty)
+  explorer.record('b', history('e2e4', 'e7e5'), { result: 'won', level: 2 })
+  explorer.forget()
+  assert.deepEqual(new Explorer(storage, empty).trees, new Explorer(memoryStorage(), empty).trees)
+})
