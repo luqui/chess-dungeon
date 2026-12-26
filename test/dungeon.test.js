@@ -143,3 +143,59 @@ test('forgetting returns to an untouched first level', async () => {
   dungeon.forget()
   assert.deepEqual(dungeonOf(storage).state, dungeonOf().state)
 })
+
+const finalRooms = (node, chance = 1) =>
+  node.rooms.length ? node.rooms.flatMap(r => finalRooms(r, chance * r.share)) : [{ ...node, chance }]
+
+test('the plan has a room for every line of the level, as likely as the line', async () => {
+  const storage = memoryStorage()
+  storage.setItem('openings-dungeon-w', JSON.stringify({ level: 3, goal: 2 }))
+  const dungeon = dungeonOf(storage)
+  const all = await lines(dungeon.level)
+  for (const { line } of all) await dungeon.won(history([...line, 'g7g6']))
+  const rooms = finalRooms(await dungeon.plan())
+  assert.deepEqual(rooms.map(r => [r.key, r.chance.toFixed(3)]).sort(), all.map(l => [after(l.line), l.chance.toFixed(3)]).sort())
+  assert.ok(rooms.every(r => r.state === 'cleared'))
+})
+
+test('the plan tells cleared, entered and dark rooms apart, and marks where lives were lost', async () => {
+  const dungeon = dungeonOf()
+  assert.deepEqual((await dungeon.plan()).state, 'dark')
+  const [first, ...others] = await lines(dungeon.level)
+  const second = others.find(({ line }) => !history(line).some(h => h.key === after(first.line)))
+  await dungeon.won(history([...first.line, 'g7g6']))
+  await dungeon.lost(history([...second.line, 'g7g6']))
+  const rooms = finalRooms(await dungeon.plan())
+  const roomOf = line => rooms.find(r => r.key === after(line))
+  assert.deepEqual([roomOf(first.line).state, roomOf(first.line).fallen], ['cleared', false])
+  assert.deepEqual([roomOf(second.line).state, roomOf(second.line).fallen], ['entered', true])
+  assert.ok(rooms.some(r => r.state === 'dark'))
+})
+
+test('side answers are on the map, but the best answer has the largest wing', async () => {
+  const dungeon = dungeonOf()
+  await dungeon.lost(history(['d2d4', 'a7a6']))
+  await dungeon.won(history(['e2e4', 'a7a6']))
+  await dungeon.lost(history(['c2c4', 'a7a6']))
+  const { rooms } = await dungeon.plan()
+  const share = uci => rooms.find(r => r.key === after([uci])).share
+  assert.ok(share('e2e4') > 0.5 && share('d2d4') === share('c2c4') && share('d2d4') > 0)
+})
+
+test('as Black, the first doors show before any are opened', async () => {
+  const dungeon = new Dungeon(memoryStorage(), 'b', async () => ({ e2e4: 0.6, d2d4: 0.35, g2g4: 0.05 }))
+  assert.deepEqual((await dungeon.plan()).rooms.map(r => [r.key, r.state]), [[after(['e2e4']), 'dark'], [after(['d2d4']), 'dark']])
+  assert.equal(await dungeon.clearance(), 0)
+})
+
+test('a level is surveyed once, even if the page is closed', async () => {
+  const storage = memoryStorage()
+  let asked = 0
+  const counting = (...args) => { asked++; return replies(...args) }
+  const dungeon = dungeonOf(storage, counting)
+  for (const { line } of await lines(dungeon.level)) await dungeon.won(history([...line, 'g7g6']))
+  const plan = await dungeon.plan()
+  const before = asked
+  assert.deepEqual(await dungeonOf(storage, counting).plan(), plan)
+  assert.equal(asked, before)
+})

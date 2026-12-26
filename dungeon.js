@@ -11,6 +11,14 @@ const MAX_GOAL = 0.95
 // How likely a cleared door is to be opened again, next to one that is not.
 const REVISIT = 0.25
 const RECORDED_PLIES = 40
+// How much of the plan the trainee's best answer takes, next to the others.
+const BEST_SHARE = 0.75
+
+// The clearance of a plan, or of any wing in it.
+export const clearanceOf = ({ state, answers, rooms }) =>
+  !rooms.length ? (state === 'cleared' ? 1 : 0)
+  : answers ? Math.max(...rooms.map(clearanceOf))
+  : rooms.reduce((sum, room) => sum + room.share * clearanceOf(room), 0)
 
 const keysOf = history => [START, ...history.map(h => h.key)]
 
@@ -40,7 +48,19 @@ export class Dungeon {
   // Erases what is stored. A new Dungeon then starts at the first level.
   forget() { this.storage.removeItem(this.storageKey) }
 
-  clearance() { return this.#cleared([], START, 1) }
+  async clearance() { return clearanceOf(await this.plan()) }
+
+  // The lines of this level as nested rooms, { key, state, fallen, share, answers, rooms }.
+  // - A room with `rooms` beyond it is a wing. They are the trainee's `answers` there,
+  //   or the opponent's open doors.
+  // - `share` is a room's part of its wing. For a door, it is the chance of it opening.
+  // - `state` is 'cleared', 'entered' or 'dark'.
+  // - `fallen` tells whether a life was lost there.
+  async plan() {
+    const plan = await this.#wing([], START, 1)
+    this.#save()
+    return plan
+  }
 
   // Records a won game. Resolves to { event: 'won' | 'rose', cleared, regained }.
   async won(history) {
@@ -82,29 +102,36 @@ export class Dungeon {
       return Object.entries(moves).map(([uci, weight]) => ({ uci, weight }))
     }
     return Promise.all(doors.map(async ([uci, p]) => {
-      const cleared = await this.#cleared([...line, uci], applyUci(key, uci).key, reach * p)
+      const cleared = clearanceOf(await this.#wing([...line, uci], applyUci(key, uci).key, reach * p))
       return { uci, weight: p * (1 - (1 - REVISIT) * cleared) }
     }))
   }
 
-  // The clearance of what lies beyond a position, reached with chance `reach`.
-  async #cleared(line, key, reach) {
-    const room = this.state.rooms[key]
-    if (!room) return 0
-    const settled = room.won ? 1 : 0
-    if (room.end || line.length >= RECORDED_PLIES) return settled
-    const beyond = (uci, chance) => this.#cleared([...line, uci], applyUci(key, uci).key, chance)
-    if (turnOf(key) === this.color) {
-      return Math.max(0, ...await Promise.all(room.moves.map(uci => beyond(uci, reach))))
+  // The plan from a position on, reached with chance `reach`.
+  async #wing(line, key, reach, share = 1) {
+    const { rooms, fallen } = this.state
+    const room = rooms[key]
+    const answers = turnOf(key) === this.color
+    const wing = {
+      key, share, answers, rooms: [], fallen: fallen.includes(key),
+      state: room?.won ? 'cleared' : room ? 'entered' : 'dark',
+    }
+    const entrance = key === START && !answers
+    if (!(room || entrance) || room?.end || line.length >= RECORDED_PLIES) return wing
+    const beyond = (uci, chance, part) => this.#wing([...line, uci], applyUci(key, uci).key, chance, part)
+    if (answers) {
+      wing.rooms = await Promise.all(room.moves.map(uci => beyond(uci, reach)))
+      if (!wing.rooms.length) return wing
+      const clearances = wing.rooms.map(clearanceOf)
+      const best = clearances.indexOf(Math.max(...clearances))
+      const others = wing.rooms.length - 1
+      wing.rooms.forEach((r, i) => { r.share = !others ? 1 : i === best ? BEST_SHARE : (1 - BEST_SHARE) / others })
+      return wing
     }
     const doors = await this.#doors(line, key, reach)
-    if (!doors.length) return settled
-    let [sum, total] = [0, 0]
-    for (const [uci, p] of doors) {
-      sum += p * await beyond(uci, reach * p)
-      total += p
-    }
-    return sum / total
+    const total = doors.reduce((sum, [, p]) => sum + p, 0)
+    wing.rooms = await Promise.all(doors.map(([uci, p]) => beyond(uci, reach * p, p / total)))
+    return wing
   }
 
   async #doors(line, key, reach) {

@@ -4,8 +4,8 @@ const NAMES = [
   'The Open File', 'The Back Rank', 'The Hanging Pawns', 'The Outpost', 'The Long Diagonal', 'The Windmill',
   'The Dragon', 'The Fortress', 'Zugzwang',
 ]
-// From torchlight at the entrance to the cold far below.
-const HUES = [44, 32, 18, 350, 325, 295, 265, 235, 205]
+// From torchlight at the entrance to the cold far below. Red is for danger only.
+const HUES = [50, 39, 27, 312, 290, 270, 248, 222, 192]
 
 // Levels go on forever. The opponent of each is stronger, up to the strongest there
 // is, and leads into lines down to a chance of `cutoff`.
