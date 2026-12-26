@@ -4,9 +4,6 @@ import { givesAway } from './judgement.js'
 import { Line } from './line.js'
 import { Refutation } from './refutation.js'
 
-// How often the opponent thinks again about a reply on the way back.
-export const RETHINKING = 1 / 3
-
 // One trip into a dungeon, from the town at the opening position until the trainee is
 // back there, or dead.
 //
@@ -14,8 +11,8 @@ export const RETHINKING = 1 / 3
 //   The trainee is then `free` to go back. Elsewhere they must play on.
 // - Reaching stable ground clears it and every room on the way there. A cleared room
 //   is safe from then on.
-// - On the way back the opponent sometimes thinks again about a reply. Another one that
-//   leads to unstable ground that is not cleared is an ambush.
+// - On the way back the opponent may choose other replies. One that leads to unstable
+//   ground that is not cleared is an ambush.
 // - A move that gives away `advantage` is a mistake, unless it is in the book. The
 //   trainee must refute it (`recovery`) to take it back, or die.
 // - A stable advantage opens a portal to town.
@@ -90,9 +87,8 @@ export class Expedition {
     if (turnOf(this.key) !== this.color) line.rewind(line.length - 1)
     else {
       const before = this.history.slice(0, -1)
-      const { uci: last } = this.history.at(-1)
-      const uci = this.random() < RETHINKING ? await this.opponent(before, this.random) : last
-      if (uci !== last && await this.#isDangerous(applyUci(before.at(-1)?.key ?? START, uci).key)) {
+      const uci = await this.opponent(before, this.random)
+      if (uci !== this.history.at(-1).uci && await this.#isDangerous(applyUci(before.at(-1)?.key ?? START, uci).key)) {
         line.rewind(before.length)
         const result = await this.#meet(uci, before.length)
         return result === 'over' ? result : 'ambush'

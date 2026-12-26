@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Dungeon } from '../dungeon.js'
 import { Quest } from '../quest.js'
-import { Expedition, RETHINKING } from '../expedition.js'
+import { Expedition } from '../expedition.js'
 import { START, applyUci, boardAt, turnOf } from '../book.js'
 import { at, memoryStorage, seeded } from './fixture.js'
 
@@ -21,8 +21,7 @@ function scripted({ moves = {}, theory = [], sharp = [], winning = [], better = 
     isStable: async () => true,
   }
 }
-// The opponent always thinks again on the way back, unless `random` says otherwise.
-function start({ replies = [], color = 'w', storage = memoryStorage(), random = () => 0, onMove, ...script } = {}) {
+function start({ replies = [], color = 'w', storage = memoryStorage(), random, onMove, ...script } = {}) {
   const dungeon = new Dungeon(new Quest(storage), color, async () => ({}))
   const opponent = Array.isArray(replies) ? async () => replies.shift() : replies
   const trip = new Expedition({ analyst: scripted(script), dungeon, opponent, color, advantage: 200, random, onMove })
@@ -69,18 +68,6 @@ test('on the way back a new reply can be an ambush, but not one to a cleared roo
   again.dungeon.clear([{ from: START, uci: 'e2e4', key: at('e2e4') }, { from: at('e2e4'), uci: 'c7c5', key: ambush }])
   await turn(again.trip, 'e2e4')
   assert.equal(await again.trip.back(), 'over')
-})
-
-test('on the way back the opponent mostly plays the same reply again', async () => {
-  const random = seeded(7919)
-  const trips = 600
-  let ambushes = 0
-  for (let i = 0; i < trips; i++) {
-    const { trip } = start({ replies: ['e7e5', 'c7c5'], sharp: [at('e2e4', 'c7c5')], random })
-    await turn(trip, 'e2e4')
-    if (await trip.back() === 'ambush') ambushes++
-  }
-  assert.ok(RETHINKING < 0.5 && Math.abs(ambushes / trips - RETHINKING) < 0.06, `${ambushes} of ${trips}`)
 })
 
 test('a stable advantage opens a portal, which is optional', async () => {
