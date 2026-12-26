@@ -4,15 +4,16 @@ import { MARKER_TYPE, Markers } from './vendor/cm-chessboard/src/extensions/mark
 import { PromotionDialog } from './vendor/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
 import { Analyst } from './analyst.js'
 import { Book, START, applyUci, boardAt, turnOf } from './book.js'
+import { Atlas } from './atlas.js'
 import { Dungeon, GOAL, LIVES, RELIGHT_MOVES, clearanceOf } from './dungeon.js'
 import { describeClearance, describeResult, drawDungeon, percent } from './dungeonview.js'
 import { Engine, MATE_CP } from './engine.js'
 import { Explorer } from './explorer.js'
 import { Game, RECOVERY_MOVES, goodOptions } from './game.js'
 import { levelInfo } from './levels.js'
+import { MapView } from './mapview.js'
 import { RATINGS, loadMaia } from './maia.js'
 import { humanStyle, opponent, perfectStyle } from './opponent.js'
-import { PlanView } from './planview.js'
 import { analysisUrl } from './record.js'
 import { layoutTree } from './treelayout.js'
 import { drawTree } from './treeview.js'
@@ -81,7 +82,7 @@ const board = new Chessboard($('board'), {
   extensions: [{ class: Markers, props: { autoMarkers: MARKER_TYPE.frame } }, { class: Arrows }, { class: PromotionDialog }],
 })
 
-const planView = new PlanView($('tree'))
+const mapView = new MapView($('map'), new Atlas(book), book)
 
 let game
 // The dungeon that the game counts in, if any, its plan, and what the result did there.
@@ -318,8 +319,11 @@ function renderTree() {
       : outcome || book.has(here) ? '' : 'Out of theory',
     dungeon ? describeClearance(cleared(), dungeon.goal) : `${plural(explorer.wins(color), 'line')} won as ${colorName(color)}`,
   ].filter(Boolean).join(' · ')
+  $('map').hidden = $('clearing').hidden = !dungeon
+  $('tree').toggleAttribute('hidden', !!dungeon)
   if (dungeon) {
-    if (plan) planView.draw(plan, path, levelsOnMap(color))
+    $('map').style.top = `${$('board').offsetTop + $('board').offsetHeight}px`
+    if (plan) mapView.show(plan, line.map(h => h.uci), { levelOf: levelsOnMap(color), focus: $('clearing'), over: !!outcome })
     return
   }
   drawTree($('tree'), {

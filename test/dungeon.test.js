@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Dungeon, GOAL, LIVES } from '../dungeon.js'
+import { Dungeon, GOAL, LIVES, newlyCleared } from '../dungeon.js'
 import { levelInfo } from '../levels.js'
 import { START, applyUci, boardAt } from '../book.js'
 import { memoryStorage, seeded } from './fixture.js'
@@ -172,14 +172,15 @@ test('the plan tells cleared, entered and dark rooms apart, and marks where live
   assert.ok(rooms.some(r => r.state === 'dark'))
 })
 
-test('side answers are on the map, but the best answer has the largest wing', async () => {
-  const dungeon = dungeonOf()
-  await dungeon.lost(history(['d2d4', 'a7a6']))
-  await dungeon.won(history(['e2e4', 'a7a6']))
-  await dungeon.lost(history(['c2c4', 'a7a6']))
-  const { rooms } = await dungeon.plan()
-  const share = uci => rooms.find(r => r.key === after([uci])).share
-  assert.ok(share('e2e4') > 0.5 && share('d2d4') === share('c2c4') && share('d2d4') > 0)
+test('only rooms won since are newly cleared, not the parts of a room that was', () => {
+  const room = (uci, state, ...rooms) => ({ uci, state, rooms })
+  const before = room(null, 'cleared', room('old', 'cleared'), room('lost', 'entered'), room('wing', 'cleared', room('x', 'dark')))
+  const after = room(null, 'cleared',
+    room('old', 'cleared', room('part', 'cleared'), room('unseen', 'dark')),
+    room('lost', 'cleared'),
+    room('wing', 'cleared', room('x', 'dark'), room('added', 'cleared')))
+  assert.deepEqual(newlyCleared(before, after).map(r => r.uci), ['lost', 'added'])
+  assert.deepEqual(newlyCleared(after, after), [])
 })
 
 test('as Black, the first doors show before any are opened', async () => {
