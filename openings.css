@@ -50,6 +50,9 @@ h1 {
 #tree .won { fill: var(--good); }
 #tree .lost { fill: var(--bad); }
 #tree .hollow { fill: var(--bg); stroke: var(--dim); }
+#tree pattern path { stroke: var(--dim); stroke-width: 0.8; opacity: 0.3; }
+#tree .ground { fill: var(--bg); stroke: var(--border); stroke-width: 1; }
+#tree .rooms path, #tree .ground { transform-origin: 0 0; transform-box: view-box; }
 #tree .lit { filter: drop-shadow(0 0 1.5px hsl(35 90% 60% / 0.5)); }
 #tree .rooms path { stroke: none; transition: opacity 0.6s; }
 #tree .rooms .cleared { fill: hsl(var(--hue) 58% 56%); }

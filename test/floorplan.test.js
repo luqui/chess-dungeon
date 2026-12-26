@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { squarify } from '../squarify.js'
-import { layoutPlan, whereabouts } from '../floorplan.js'
+import { ROOM_AREA, finalRooms, footprint, layoutPlan, movesBetween, newlyCleared, whereabouts } from '../floorplan.js'
 import { seeded } from './fixture.js'
 
 const area = b => b.width * b.height
@@ -59,4 +59,45 @@ test('you are in the deepest wing that your line has entered', () => {
   assert.equal(at('start', 'e4', 'c5'), 'c5')
   assert.equal(at('start', 'e4', 'e5', 'Bc4', 'Nc6'), 'e5', 'an answer that is not on the map')
   assert.equal(at('start', 'b3', 'e5'), 'start', 'a wing must be entered through its own door')
+})
+
+test('the dungeon grows room by room, and is drawn smaller only once it fills the panel', () => {
+  const panel = { x: 0, y: 0, width: 350, height: 120 }
+  const capacity = area(panel) / ROOM_AREA
+  assert.ok(capacity > 30 && capacity < 100, `${capacity} rooms fill a phone`)
+  for (let rooms = 1; rooms < 200; rooms++) {
+    const ground = footprint(rooms, panel)
+    near(area(ground), Math.min(rooms * ROOM_AREA, area(panel)), `${rooms} rooms`)
+    near(overlap(ground, panel), area(ground), `${rooms} rooms within the panel`)
+    near(ground.x + ground.width / 2, 175, 'centred')
+  }
+})
+
+test('a room moves from where it was, and a new one from the room it was part of', () => {
+  const room = (key, share, ...rooms) => ({ key, share, rooms })
+  const [small, large] = [{ x: 10, y: 10, width: 40, height: 30 }, { x: 0, y: 0, width: 300, height: 100 }]
+  const before = layoutPlan(room('start', 1, room('e5', 0.6), room('c5', 0.4)), small)
+  const after = layoutPlan(room('start', 1, room('e5', 0.6, room('Nc6', 0.7), room('Nf6', 0.3)), room('c5', 0.4)), large)
+  const boxOf = (layout, key) => finalRooms(layout).find(r => r.node.key === key)?.box
+  const moves = new Map(movesBetween(before, after).map(({ room: { node, box }, from, to }) => {
+    const [sx, sy] = [from.width / to.width, from.height / to.height]
+    return [node.key, { x: from.x + (box.x - to.x) * sx, y: from.y + (box.y - to.y) * sy, width: box.width * sx, height: box.height * sy }]
+  }))
+  assert.deepEqual([...moves.keys()].sort(), ['Nc6', 'Nf6', 'c5'])
+  for (const side of ['x', 'y', 'width', 'height']) near(moves.get('c5')[side], boxOf(before, 'c5')[side], side)
+  const [a, b] = [moves.get('Nc6'), moves.get('Nf6')]
+  for (const part of [a, b]) near(overlap(part, boxOf(before, 'e5')), area(part), 'inside the room it was part of')
+  near(overlap(a, b), 0, 'the parts are apart')
+})
+
+test('only rooms won since are newly cleared, not the parts of a room that was', () => {
+  const room = (key, state, ...rooms) => ({ key, state, share: 1, rooms })
+  const layout = plan => layoutPlan(plan, { x: 0, y: 0, width: 100, height: 100 })
+  const before = layout(room('start', 'cleared', room('old', 'cleared'), room('lost', 'entered'), room('wing', 'cleared', room('x', 'dark'))))
+  const after = layout(room('start', 'cleared',
+    room('old', 'cleared', room('part', 'cleared'), room('unseen', 'dark')),
+    room('lost', 'cleared'),
+    room('wing', 'cleared', room('x', 'dark'), room('added', 'cleared'))))
+  assert.deepEqual(newlyCleared(before, after).map(r => r.node.key), ['lost', 'added'])
+  assert.deepEqual(newlyCleared(after, after), [])
 })

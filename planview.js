@@ -1,9 +1,12 @@
-import { finalRooms, layoutPlan, whereabouts } from './floorplan.js'
+import { finalRooms, footprint, layoutPlan, movesBetween, newlyCleared, whereabouts } from './floorplan.js'
 import { levelInfo } from './levels.js'
 
 const OUTLINE = 1
 // The smallest side of a room that is worth marking.
 const MARK_SIZE = 7
+
+const MARGIN = 3
+const MOVE_MS = 1200
 
 const round = v => Math.round(v * 10) / 10
 
@@ -15,9 +18,9 @@ function noiseOf(name) {
 }
 
 // A rough-hewn room: a box with its corners cut unevenly.
-function outlineOf({ x, y, width, height }, name) {
+function outlineOf({ x, y, width, height }, name, roughness = 0.1) {
   const noise = noiseOf(name)
-  const cut = () => Math.min(width, height) * (0.1 + 0.16 * noise())
+  const cut = () => Math.min(width, height) * roughness * (1 + 1.6 * noise())
   const [right, bottom] = [x + width, y + height]
   const points = [
     [x + cut(), y], [right - cut(), y], [right, y + cut()], [right, bottom - cut()],
@@ -26,13 +29,19 @@ function outlineOf({ x, y, width, height }, name) {
   return `M${points.map(p => p.map(round).join(' ')).join('L')}Z`
 }
 
+// Hatching for the solid rock around the dungeon, as on hand-drawn maps.
+const ROCK = `<defs><pattern id="rock" width="14" height="14" patternUnits="userSpaceOnUse">
+  <path d="M1 5l4-4M3 6l3-3M8 2l4 3M8 5l3 2M2 9l3 4M5 9l2 3M9 12l4-4M11 13l2-2"/></pattern></defs>
+  <rect class="rock" width="100%" height="100%" fill="url(#rock)"/>`
+
 // Every wing where a life was lost, in the box it takes up.
 const fallenIn = wing => [...(wing.node.fallen ? [wing] : []), ...wing.rooms.flatMap(fallenIn)]
+
+const countRooms = ({ rooms }) => (rooms.length ? rooms.reduce((sum, r) => sum + countRooms(r), 0) : 1)
 
 // Shows a dungeon's plan in an SVG element, and where a path of positions has led.
 export class PlanView {
   #drawn = {}
-  #cleared = new Set()
 
   constructor(svg) { this.svg = svg }
 
@@ -56,13 +65,16 @@ export class PlanView {
   }
 
   #build(plan, width, height, levelOf) {
-    const layout = layoutPlan(plan, { x: 2, y: 2, width: width - 4, height: height - 4 })
+    const panel = { x: MARGIN, y: MARGIN, width: width - 2 * MARGIN, height: height - 2 * MARGIN }
+    const ground = footprint(countRooms(plan), panel)
+    const layout = layoutPlan(plan, ground)
     const isCleared = room => room.node.state === 'cleared'
     const [lit, unlit] = [finalRooms(layout).filter(isCleared), finalRooms(layout).filter(r => !isCleared(r))]
-    const cleared = new Set(lit.map(r => r.node.key))
-    const sameDungeon = this.#drawn.plan?.answers === plan.answers
-    const shape = ({ node: { key, state }, box }) => {
-      const kindled = sameDungeon && cleared.has(key) && !this.#cleared.has(key) ? ' kindled' : ''
+    const before = this.#drawn.plan?.answers === plan.answers ? this.#drawn.layout : null
+    const fresh = new Set(before ? newlyCleared(before, layout) : [])
+    const shape = room => {
+      const { node: { key, state }, box } = room
+      const kindled = fresh.has(room) ? ' kindled' : ''
       return `<path class="${state}${kindled}" style="--hue: ${levelInfo(levelOf(key)).hue}" d="${outlineOf(box, key)}"/>`
     }
     const mark = ({ box: { x, y, width: w, height: h } }) => {
@@ -71,9 +83,22 @@ export class PlanView {
         : `<text class="fallen" x="${round(x + w / 2)}" y="${round(y + h / 2)}" font-size="${round(size)}">&#9818;&#xFE0E;</text>`
     }
     this.svg.setAttribute('viewBox', `0 0 ${width} ${height}`)
-    this.svg.innerHTML =
+    const floor = { x: ground.x - MARGIN, y: ground.y - MARGIN, width: ground.width + 2 * MARGIN, height: ground.height + 2 * MARGIN }
+    this.svg.innerHTML = `${ROCK}<path class="ground" d="${outlineOf(floor, 'ground', 0.05)}"/>` +
       `<g class="rooms">${unlit.map(shape).join('')}<g class="lit">${lit.map(shape).join('')}</g></g>${fallenIn(layout).map(mark).join('')}<rect class="here" rx="3"/>`
     this.#drawn = { plan, width, height, layout, rooms: [...unlit, ...lit], elements: [...this.svg.querySelectorAll('.rooms path')] }
-    this.#cleared = cleared
+    if (before && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.#move(before)
+  }
+
+  #move(before) {
+    const { layout, rooms, elements } = this.#drawn
+    const slide = (element, from, to) => {
+      const [sx, sy] = [from.width / to.width, from.height / to.height]
+      const start = `translate(${from.x - to.x * sx}px, ${from.y - to.y * sy}px) scale(${sx}, ${sy})`
+      element.animate([{ transform: start }, { transform: 'none' }], { duration: MOVE_MS, easing: 'ease-in-out' })
+    }
+    slide(this.svg.querySelector('.ground'), before.box, layout.box)
+    const elementOf = new Map(rooms.map((room, i) => [room, elements[i]]))
+    for (const { room, from, to } of movesBetween(before, layout)) slide(elementOf.get(room), from, to)
   }
 }

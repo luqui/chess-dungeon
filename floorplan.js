@@ -1,5 +1,17 @@
 import { squarify } from './squarify.js'
 
+// The ground that a room takes up on average, until the dungeon fills its panel.
+export const ROOM_AREA = 750
+const PROPORTIONS = 1.6
+
+// The part of a panel that a dungeon with some number of rooms has spread to.
+export function footprint(rooms, { x, y, width, height }) {
+  const area = Math.min(rooms * ROOM_AREA, width * height)
+  const tall = Math.min(height, Math.max(area / width, Math.sqrt(area / PROPORTIONS)))
+  const wide = area / tall
+  return { x: x + (width - wide) / 2, y: y + (height - tall) / 2, width: wide, height: tall }
+}
+
 // Outer walls are thicker, so that the first moves divide the plan most clearly.
 const wallAt = depth => Math.max(0.35, 2.6 * 0.6 ** depth)
 
@@ -26,3 +38,19 @@ export function whereabouts(wing, [, ...path]) {
 }
 
 export const finalRooms = wing => (wing.rooms.length ? wing.rooms.flatMap(finalRooms) : [wing])
+
+// How the final rooms of one layout grew out of an earlier one, as { room, from, to,
+// origin }: `to` is the smallest wing around the room that both have, `from` is its
+// old box, and `origin` is the old wing itself.
+export function movesBetween(before, after, inherited = null) {
+  const shared = before ? { from: before.box, to: after.box, origin: before } : inherited
+  if (!after.rooms.length) return [{ room: after, ...shared }]
+  return after.rooms.flatMap(room =>
+    movesBetween(before?.rooms.find(r => r.node.key === room.node.key), room, shared))
+}
+
+const isCleared = ({ node, rooms }) => !rooms.length && node.state === 'cleared'
+
+// The final rooms that are cleared and were not part of a cleared room before.
+export const newlyCleared = (before, after) =>
+  movesBetween(before, after).filter(({ room, origin }) => isCleared(room) && !isCleared(origin)).map(({ room }) => room)
