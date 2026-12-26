@@ -1,6 +1,6 @@
 import { START, applyUci, boardAt } from './book.js'
 import { inside, outside } from './camera.js'
-import { squarify } from './squarify.js'
+import { partition, randomFrom } from './partition.js'
 
 const SHAPE = 3
 // The part of a wing for all the moves that the book leaves out.
@@ -8,12 +8,14 @@ const UNCHARTED = 0.08
 const WALL = 0.02
 // The least likely that a move outside the book counts as, so that it can be seen.
 const UNLIKELY = 0.01
+// Browsers may differ in the last digits of a guess, but not in the map.
+const PRECISION = 0.001
 // Wings tend to be this much wider than high, since they are seen on wide panels.
 const LANDSCAPE = 1.9
 
 // Divides a wing of some shape, in fractions of its size, with walls between the parts.
-function divide(weights, shape) {
-  return squarify(weights, { x: 0, y: 0, width: shape / LANDSCAPE, height: 1 }).map(({ x, y, width, height }) => {
+function divide(weights, shape, random) {
+  return partition(weights, { x: 0, y: 0, width: shape / LANDSCAPE, height: 1 }, random).map(({ x, y, width, height }) => {
     const wall = WALL * Math.min(width * LANDSCAPE, height)
     const place = {
       x: (x * LANDSCAPE + wall) / shape, y: y + wall,
@@ -45,14 +47,14 @@ export class Atlas {
   open(wing) {
     if (wing.wings) return wing.wings
     wing.key ??= applyUci(wing.parent.key, wing.uci).key
-    const fill = (parts, weights) => (wing.wings = divide(weights, wing.shape)
+    const fill = (parts, weights) => (wing.wings = divide(weights, wing.shape, randomFrom(`${wing.uncharted ? 'uncharted ' : ''}${wing.key}`))
       .map((where, i) => ({ ...parts[i], ...where, parent: wing, wings: null })))
     const theory = this.book.theory(wing.key)
     if (wing.uncharted) {
       if (this.guess && !wing.likely) return this.#ask(wing)
       const known = new Set(theory.map(m => m.uci))
       const others = boardAt(wing.key).moves({ verbose: true }).map(m => m.lan).filter(uci => !known.has(uci)).sort()
-      return fill(others.map(uci => ({ uci })), others.map(uci => Math.max(UNLIKELY, wing.likely?.[uci] ?? 0)))
+      return fill(others.map(uci => ({ uci })), others.map(uci => Math.max(UNLIKELY, Math.round((wing.likely?.[uci] ?? 0) / PRECISION) * PRECISION)))
     }
     const games = theory.reduce((sum, m) => sum + m.games, 0)
     const rest = { uci: null, uncharted: true, key: wing.key }

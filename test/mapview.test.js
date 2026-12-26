@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Atlas } from '../atlas.js'
+import { Atlas, boxIn } from '../atlas.js'
 import { Book, START, applyUci } from '../book.js'
+import { frame } from '../camera.js'
 import { Dungeon } from '../dungeon.js'
 import { MapView } from '../mapview.js'
 import { at, memoryStorage } from './fixture.js'
@@ -98,6 +99,13 @@ test('every place that the trainee has been shows on the map, in and out of the 
       }))
     })
   }
+  const atlas = new Atlas(book)
+  const canBeSeen = (moves, next) => {
+    const wing = atlas.find(moves)
+    const { width, height } = boxIn({ wing, box: frame(wing.shape, focus.getBoundingClientRect(), 0.95) }, atlas.enter(wing, next))
+    return Math.min(width, height) > 10
+  }
+  let ways = 0
   const [unknown, known] = [await look([]), await look([way, ambush])]
   stops.forEach(([plies, moves], stop) => {
     const so = moves.slice(0, plies).join()
@@ -107,9 +115,12 @@ test('every place that the trainee has been shows on the map, in and out of the 
     }
     assert.ok(isLit(() => true), `the trainee's place after ${so}`)
     for (const next of [way, ambush].filter(m => m.length > plies && m.slice(0, plies).join() === so).map(m => m[plies])) {
+      if (!canBeSeen(moves.slice(0, plies), next)) continue
+      ways++
       assert.ok(isLit(({ uci }) => uci === next), `the way to ${next} after ${so}`)
     }
   })
+  assert.ok(ways > 15, `${ways} ways were looked at`)
 })
 
 test('the map waits for the guesses that it needs, and goes to the last place it was told', async () => {

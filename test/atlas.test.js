@@ -70,6 +70,19 @@ test('outside the book, likelier moves have more room, and none is too small to 
   assert.deepEqual(lineTo(lost.find(line)), line, 'without guesses there is still a map')
 })
 
+test('the atlas is the same wherever the guesses are made, up to their last digits', async () => {
+  const line = ['h2h4', 'e7e5', 'e2e4', 'g8f6']
+  const placesWith = async error => {
+    const atlas = new Atlas(book, async moves => {
+      const legal = boardAt(moves.reduce((key, uci) => applyUci(key, uci).key, START)).moves({ verbose: true })
+      return Object.fromEntries(legal.map((m, i) => [m.lan, (1 + i % 7) / 100 + error * (-1) ** i]))
+    })
+    await atlas.chart(line)
+    return around(atlas.find(line)).map(wing => atlas.open(wing)?.map(({ uci, place }) => ({ uci, place })) ?? null)
+  }
+  assert.deepEqual(await placesWith(1e-7), await placesWith(-1e-7))
+})
+
 test('neighbouring wings are apart, and the more popular one is larger', () => {
   const atlas = new Atlas(book)
   for (const line of [[], ['e2e4'], ['e2e4', 'c7c5'], ['d2d4', 'g8f6']]) {
