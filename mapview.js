@@ -66,13 +66,21 @@ export class MapView {
   // - `share` is how much of that place the whole dungeon takes up.
   show(...shown) {
     this.#shown = shown
-    this.#lookAt(...shown)
+    this.#lookWhenCharted()
+  }
+
+  #lookWhenCharted() {
+    const shown = this.#shown
+    const [, line, { grave }] = shown
+    const missing = [line, grave ?? []].find(moves => !this.atlas.find(moves))
+    if (!missing) return this.#lookAt(...shown)
+    this.atlas.chart(missing).then(() => shown === this.#shown && this.#lookWhenCharted())
   }
 
   #refit() {
     const { width, height } = this.element.getBoundingClientRect()
     const hasChanged = this.panel?.width !== width || this.panel?.height !== height
-    if (this.#shown && hasChanged && width && height) this.#lookAt(...this.#shown)
+    if (this.#shown && hasChanged && width && height) this.#lookWhenCharted()
   }
 
   #lookAt(plan, line, { levelOf, isExplored, isCleared, focus, namesIn = focus, share = SHARES.whole, grave = null }) {
@@ -194,6 +202,12 @@ export class MapView {
     this.#tasks.shift()
     this.plates.add(task.view, task.picture, this.#clock)
     if (!survey.isFinished) this.#isStale = true
+    if (survey.isWaiting) {
+      this.atlas.settle().then(() => {
+        this.#isStale = true
+        this.#request()
+      })
+    }
     if (this.#tasks.length) return
     Object.assign(this, { known: survey.known, rooms: survey.rooms })
     if (!this.#isStale) this.#changed.since ??= this.#clock

@@ -20,12 +20,12 @@ const popular = async (rating, moves) => {
 }
 
 // `explored` are the lines that the trainee has played, and `cleared` the rooms of the level.
-async function openMap({ cleared = line, explored = [line] } = {}) {
+async function openMap({ cleared = line, explored = [line], guess } = {}) {
   const dungeon = new Dungeon(memoryStorage(), 'w', popular)
   dungeon.clear(cleared.map((uci, i) => ({ uci, key: at(...cleared.slice(0, i + 1)) })))
   const plan = await dungeon.plan()
   const { element, ...screen } = fakeScreen(panel)
-  const view = new MapView(element, new Atlas(book), book)
+  const view = new MapView(element, new Atlas(book, guess), book)
   const trodden = new Set(explored.flatMap(moves => moves.map((_, i) => moves.slice(0, i + 1).join())))
   const lineOf = wing => (wing?.parent ? [...lineOf(wing.parent), ...(wing.uci ? [wing.uci] : [])] : [])
   const known = wing => trodden.has(lineOf(wing).join())
@@ -110,4 +110,25 @@ test('every place that the trainee has been shows on the map, in and out of the 
       assert.ok(isLit(({ uci }) => uci === next), `the way to ${next} after ${so}`)
     }
   })
+})
+
+test('the map waits for the guesses that it needs, and goes to the last place it was told', async () => {
+  const way = ['h2h4', 'e7e5', 'e2e4']
+  const answers = []
+  const { show, view, run } = await openMap({ explored: [way], guess: () => new Promise(resolve => answers.push(resolve)) })
+  const answer = async () => {
+    answers.splice(0).forEach(resolve => resolve({}))
+    await new Promise(setImmediate)
+  }
+  show(0)
+  while (run(16));
+  show(1, way)
+  show(3, way)
+  while (run(16));
+  assert.equal(view.here.parent, null, 'it stays while it does not know the place')
+  while (answers.length) await answer()
+  assert.ok(run(16), 'it moves on')
+  while (run(16)) await answer()
+  assert.equal(view.here.uci, 'e2e4')
+  assert.deepEqual(answers, [], 'it knows all that it shows')
 })

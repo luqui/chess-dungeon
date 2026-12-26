@@ -32,6 +32,8 @@ import { evalFor, moveText } from './wording.js'
 const REPLY_DELAY_MS = 250
 const STOCKFISH = 'Stockfish'
 const SETTINGS_KEY = 'openings-settings'
+// Whose moves the map goes by outside the book: about those of the players in it.
+const MAP_RATING = 1600
 
 const $ = id => document.getElementById(id)
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -69,7 +71,7 @@ const board = new Chessboard($('board'), {
 })
 
 document.documentElement.style.setProperty('--fog', fogImage())
-const atlas = new Atlas(book)
+const atlas = new Atlas(book, moves => predict(MAP_RATING, moves))
 const mapView = new MapView($('map'), atlas, book)
 const gates = [...document.querySelectorAll('.gate')].map(element => ({
   element, color: element.dataset.color, map: new MapView(element.querySelector('.chart'), atlas, book),

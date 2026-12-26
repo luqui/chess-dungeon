@@ -46,6 +46,30 @@ test('every line has a place inside its opening, which never moves', () => {
   }
 })
 
+test('outside the book, likelier moves have more room, and none is too small to see', async () => {
+  const guess = async line => {
+    const random = seeded(line.length + 1)
+    const moves = boardAt(line.reduce((key, uci) => applyUci(key, uci).key, START)).moves({ verbose: true })
+    const weights = moves.map(() => random() ** 8)
+    const total = weights.reduce((a, b) => a + b)
+    return Object.fromEntries(moves.map((m, i) => [m.lan, weights[i] / total]))
+  }
+  const atlas = new Atlas(book, guess)
+  const line = ['h2h4', 'e7e5', 'e2e4', 'g8f6']
+  assert.equal(atlas.find(line), null, 'the guesses are not there yet')
+  await atlas.chart(line)
+  for (const wing of around(atlas.find(line)).filter(w => w.uncharted)) {
+    const likely = await guess(lineTo(wing))
+    const sizes = atlas.open(wing).toSorted((a, b) => likely[b.uci] - likely[a.uci]).map(w => area(w.place))
+    sizes.slice(1).forEach((size, i) => assert.ok(size <= sizes[i] * 1.2, 'the likelier one is larger, but for its walls'))
+    assert.ok(sizes[0] > 5 * sizes.at(-1), 'they differ')
+    assert.ok(sizes.at(-1) > 0.003, 'the smallest can be seen')
+  }
+  const lost = new Atlas(book, async () => { throw new Error('no guesses today') })
+  await lost.chart(line)
+  assert.deepEqual(lineTo(lost.find(line)), line, 'without guesses there is still a map')
+})
+
 test('neighbouring wings are apart, and the more popular one is larger', () => {
   const atlas = new Atlas(book)
   for (const line of [[], ['e2e4'], ['e2e4', 'c7c5'], ['d2d4', 'g8f6']]) {

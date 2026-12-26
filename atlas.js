@@ -6,6 +6,8 @@ const SHAPE = 3
 // The part of a wing for all the moves that the book leaves out.
 const UNCHARTED = 0.08
 const WALL = 0.02
+// The least likely that a move outside the book counts as, so that it can be seen.
+const UNLIKELY = 0.01
 // Wings tend to be this much wider than high, since they are seen on wide panels.
 const LANDSCAPE = 1.9
 
@@ -27,15 +29,19 @@ function divide(weights, shape) {
 // - `shape` is its width relative to its height.
 // - Moves played more often have more room.
 //
-// The atlas depends on the book alone, so nothing in it ever moves.
+// Outside the book, that is up to `guess`. It resolves the moves so far to { uci:
+// probability }. Parts of the atlas are missing until it does. If it fails, or there is
+// none, those moves have equal room. Nothing in the atlas ever moves.
 export class Atlas {
-  constructor(book) {
-    this.book = book
+  #asked = new Map()
+
+  constructor(book, guess = null) {
+    Object.assign(this, { book, guess })
     this.root = { uci: null, key: START, parent: null, place: null, shape: SHAPE, wings: null }
   }
 
   // Works out the wings directly inside one. `uncharted` is a wing without a move,
-  // around those of the moves that the book leaves out.
+  // around those of the moves that the book leaves out. Gives null while those are missing.
   open(wing) {
     if (wing.wings) return wing.wings
     wing.key ??= applyUci(wing.parent.key, wing.uci).key
@@ -43,9 +49,10 @@ export class Atlas {
       .map((where, i) => ({ ...parts[i], ...where, parent: wing, wings: null })))
     const theory = this.book.theory(wing.key)
     if (wing.uncharted) {
+      if (this.guess && !wing.likely) return this.#ask(wing)
       const known = new Set(theory.map(m => m.uci))
       const others = boardAt(wing.key).moves({ verbose: true }).map(m => m.lan).filter(uci => !known.has(uci)).sort()
-      return fill(others.map(uci => ({ uci })), others.map(() => 1))
+      return fill(others.map(uci => ({ uci })), others.map(uci => Math.max(UNLIKELY, wing.likely?.[uci] ?? 0)))
     }
     const games = theory.reduce((sum, m) => sum + m.games, 0)
     const rest = { uci: null, uncharted: true, key: wing.key }
@@ -53,15 +60,32 @@ export class Atlas {
       [...theory.map(m => m.games), games ? games * UNCHARTED / (1 - UNCHARTED) : 1])
   }
 
-  // The wing for a move from another wing.
+  #ask(wing) {
+    if (!this.#asked.has(wing)) {
+      this.#asked.set(wing, this.guess(lineTo(wing)).catch(() => ({})).then(likely => {
+        wing.likely = likely
+        this.#asked.delete(wing)
+      }))
+    }
+    return null
+  }
+
+  // Resolves once all that was found missing so far is there.
+  settle() { return Promise.all(this.#asked.values()) }
+
+  // Resolves once a line can be found.
+  async chart(line) { while (!this.find(line)) await this.settle() }
+
+  // The wing for a move from another wing, or null while it is missing.
   enter(wing, uci) {
     const wings = this.open(wing)
-    const next = wings.find(w => w.uci === uci) ?? this.open(wings.at(-1)).find(w => w.uci === uci)
+    const next = wings.find(w => w.uci === uci) ?? this.open(wings.at(-1))?.find(w => w.uci === uci)
+    if (!next) return null
     next.key ??= applyUci(next.parent.key, uci).key
     return next
   }
 
-  find(line) { return line.reduce((wing, uci) => this.enter(wing, uci), this.root) }
+  find(line) { return line.reduce((wing, uci) => wing && this.enter(wing, uci), this.root) }
 }
 
 // The moves that lead to a wing.

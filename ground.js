@@ -86,6 +86,7 @@ function drawFallen(context, box) {
 // - `rooms` maps the positions of the level's rooms in view to { wing, hue }.
 // - `isFinished` tells whether there was time to look into everything. If not, a later
 //   survey gets further.
+// - `isWaiting` tells whether parts of the atlas were missing.
 //
 // It is told about the dungeon as MapView.show is.
 export class Survey {
@@ -93,6 +94,7 @@ export class Survey {
   known = new Set()
   rooms = new Map()
   isFinished = true
+  isWaiting = false
   #marks = []
   #spent = 0
 
@@ -144,6 +146,7 @@ export class Survey {
     const start = performance.now()
     const wings = this.atlas.open(wing)
     this.#spent += performance.now() - start
+    this.isWaiting ||= !wings
     return wings
   }
 

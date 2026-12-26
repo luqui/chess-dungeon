@@ -22,7 +22,7 @@ export function stepTowards(atlas, { wing: here, box }, point, isKnown) {
   const target = nearest(rooms, point)
   if (target.gap > REACH) return null
   if (!target.wing.uncharted) return { uci: target.wing.uci, wing: target.wing }
-  const known = atlas.open(target.wing).filter(isKnown).map(wing => ({ wing, box: inside(target.box, wing.place) }))
+  const known = (atlas.open(target.wing) ?? []).filter(isKnown).map(wing => ({ wing, box: inside(target.box, wing.place) }))
   const found = nearest(known, point)
   return found.gap <= REACH ? { uci: found.wing.uci, wing: found.wing } : { fog: true }
 }
