@@ -4,6 +4,8 @@ import { MARKER_TYPE, Markers } from './vendor/cm-chessboard/src/extensions/mark
 import { PromotionDialog } from './vendor/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
 import { Analyst } from './analyst.js'
 import { Book, START, applyUci, boardAt, turnOf } from './book.js'
+import { Dungeon, FLOORS, RELIGHT_MOVES, WINS_TO_DESCEND } from './dungeon.js'
+import { describe, drawDungeon } from './dungeonview.js'
 import { Engine, MATE_CP } from './engine.js'
 import { Explorer } from './explorer.js'
 import { Game, RECOVERY_MOVES, goodOptions } from './game.js'
@@ -54,6 +56,7 @@ function styleNamed(name) {
 const settings = $('settings')
 settings.elements.rating.append(...[...RATINGS, STOCKFISH].map(name => new Option(name)))
 const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}')
+settings.elements.mode.value = savedSettings.mode ?? 'dungeon'
 settings.elements.color.value = savedSettings.color ?? 'random'
 settings.elements.rating.value = savedSettings.rating ?? '1700'
 settings.elements.replay.value = savedSettings.replay ?? '0.25'
@@ -62,6 +65,7 @@ settings.elements.advantage.value = savedSettings.advantage ?? '200'
 const book = new Book(await (await fetch('book.json')).json())
 const analyst = new Analyst(book, startEngine())
 const explorer = new Explorer(localStorage, book)
+const dungeon = new Dungeon(localStorage)
 
 const board = new Chessboard($('board'), {
   position: START,
@@ -71,6 +75,9 @@ const board = new Chessboard($('board'), {
 })
 
 let game
+// Whether the game counts in the dungeon, and what its result did there.
+let descending
+let fate
 let recoveries
 let saved
 let busy = false
@@ -84,21 +91,44 @@ function pickSide(colors, replaying) {
   return choices[Math.floor(Math.random() * choices.length)]
 }
 
+const inPeril = () => !!game && !game.outcome && !game.paused && !!game.error
+
 function newGame() {
-  const { color, rating, advantage, replay } = Object.fromEntries(new FormData(settings))
-  recoveries = saved = 0
-  const colors = color === 'random' ? ['w', 'b'] : [color]
-  const { side, toward } = pickSide(colors, Math.random() < Number(replay))
+  if (descending && inPeril()) conclude('lost')
+  const { mode, color, rating, advantage, replay } = Object.fromEntries(new FormData(settings))
+  descending = mode === 'dungeon'
+  fate = null
+  recoveries = 0
+  const guard = descending ? dungeon.guard : null
+  const { side, toward } = guard ? { side: guard.color }
+    : pickSide(color === 'random' ? ['w', 'b'] : [color], Math.random() < Number(replay))
+  saved = guard?.line.length ?? 0
   const started = game = new Game({
     analyst,
-    opponent: opponent(styleNamed(rating), toward),
+    opponent: opponent(styleNamed(descending ? String(dungeon.floor.rating) : rating), toward),
     color: side,
     advantage: Number(advantage),
+    relight: descending ? RELIGHT_MOVES : 0,
+    line: guard?.line,
+    refuted: guard?.move,
     onMove: () => { if (game === started) render() },
   })
-  say(`You play ${colorName(game.color)}.`)
+  say(guard ? `The guard waits where ${guard.move.san} lost. Play ${colorName(side)} and win from here to get past.`
+    : `You play ${colorName(side)}.`)
   render()
   run(async () => {})
+}
+
+// Records the end of the game, or of its line if it is given up.
+function conclude(result) {
+  save(game, game.soundHistory, result)
+  $('again').textContent = 'Again'
+  if (!descending) return
+  const event = result === 'won' ? dungeon.won(game.color, game.history)
+    : result === 'lost' ? dungeon.lost(game.color, game.soundHistory, game.error) : 'drawn'
+  fate = describe(event, dungeon)
+  if (event === 'descended') $('again').textContent = 'Descend'
+  else if (dungeon.guard) $('again').textContent = 'Face guard'
 }
 
 // Runs one trainee action, then the opponent's replies until it is the trainee's
@@ -170,7 +200,7 @@ async function follow(current, result) {
     recoveries++
     say(`Refuted! That is why ${current.recovery.san} was a mistake.`, 'good')
   }
-  if (result === 'over') save(current, playedLine(current), current.outcome.result)
+  if (result === 'over') conclude(current.outcome.result)
   if (game === current) render()
 }
 
@@ -180,10 +210,6 @@ function save(current, line, result) {
   saved = line.length
 }
 
-// The game up to the error that ended it, if one did.
-const playedLine = ({ history, recovery, outcome }) =>
-  recovery ? history.slice(0, recovery.at) : outcome.result === 'lost' && !outcome.lesson ? history.slice(0, -1) : history
-
 function say(text, tone = '') {
   $('feedback').textContent = text
   $('feedback').className = tone
@@ -192,6 +218,10 @@ function say(text, tone = '') {
 function render() {
   const { history, key, outcome, recovery, review } = game
   document.body.classList.toggle('red', !!(recovery || review) && !game.paused)
+  document.body.classList.toggle('dungeon', descending)
+  document.body.classList.toggle('dark', descending && game.dark > 0)
+  $('dungeon').hidden = !descending
+  if (descending) drawDungeon($('dungeon'), dungeon, game.dark)
   if (board.getOrientation() !== game.side) board.setOrientation(game.side)
   board.setPosition(key, true)
   board.removeMarkers(MARKER_TYPE.square)
@@ -239,7 +269,10 @@ function renderTree() {
   const choosing = !outcome && turnOf(here) === color && book.has(here)
   const options = choosing ? goodOptions(book, here, game.advantage) : []
   const found = options.filter(m => explorer.count(color, here, m.uci)).length
-  drawTree($('tree'), { edges: explorer.edges(color), ends: explorer.ends(color), path, unfound: options.length - found })
+  drawTree($('tree'), {
+    edges: explorer.edges(color), ends: explorer.ends(color), path, unfound: options.length - found,
+    guard: descending && dungeon.guard?.color === color ? dungeon.guard.key : null,
+  })
   $('caption').textContent = [
     game.paused ? `Refuted in ${plural(recovery.held, 'move')}`
       : recovery && !outcome ? `Refute it: ${recovery.held} of ${RECOVERY_MOVES} moves held`
@@ -251,20 +284,30 @@ function renderTree() {
 
 function renderOutcome() {
   const { result, cp, lesson } = game.outcome
-  const { recovery } = game
+  const { recovery, review } = game
   $('eval').textContent = pawns(cp)
   $('reason').textContent =
     result === 'won' ? 'You win. Your advantage is stable.'
     : result === 'drawn' ? 'A draw, without a mistake.'
     : recovery ? `You lose. ${recovery.san} was a mistake${lesson ? `, and ${lesson.better.san} was the way to show it` : ''}.`
+    : review?.inTheDark && lesson ? `You lose, with no torch. ${lesson.better.san} was better than ${lesson.played.san}.`
     : lesson ? `You lose. ${lesson.played.san} was your loosest move, and ${lesson.better.san} was better.`
     : 'You lose.'
-  $('summary').textContent = [
+  $('summary').textContent = fate ?? [
     plural(Math.ceil((recovery ? recovery.at : game.history.length) / 2), 'move'),
     `${recoveries} recovered`,
   ].join(' · ')
   $('analysis').href = analysisUrl(game.record.toPgn(), game.color, game.history.length)
 }
+
+function renderSettings() {
+  const practice = settings.elements.mode.value === 'practice'
+  $('opponent').hidden = !practice
+  $('rules').hidden = practice
+}
+$('rules').textContent = `${FLOORS.length} floors, each with a stronger opponent. ${WINS_TO_DESCEND} wins open the stairs down. ` +
+  'A loss drops you a floor, and you must beat the position that beat you to get back. ' +
+  `Your torch lets you recover from one error, then takes ${RELIGHT_MOVES} good moves to relight.`
 
 const legalMoves = (from, to) =>
   boardAt(game.key).moves({ verbose: true }).filter(m => m.from === from && (!to || m.to === to))
@@ -300,11 +343,16 @@ $('go-back').addEventListener('click', () => {
 })
 $('again').addEventListener('click', newGame)
 $('new-game').addEventListener('click', newGame)
-$('menu-button').addEventListener('click', () => $('menu').showModal())
+$('menu-button').addEventListener('click', () => {
+  $('leaving').hidden = !descending || !inPeril()
+  $('menu').showModal()
+})
 $('menu').addEventListener('click', event => { if (event.target === $('menu')) $('menu').close() })
 window.addEventListener('resize', renderTree)
 settings.addEventListener('change', () => {
+  renderSettings()
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(Object.fromEntries(new FormData(settings))))
   newGame()
 })
+renderSettings()
 newGame()

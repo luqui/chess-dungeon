@@ -7,12 +7,14 @@ const STUB_GAP = 14
 const HALF_DEPTH = 8
 
 const mark = (cls, { x, y }, r) => `<circle class="${cls}" cx="${x}" cy="${y}" r="${r}"/>`
+const shield = (cls, { x, y }) => `<path class="${cls}" d="M${x} ${y - 7}l6 2v4c0 4-2 6-6 8c-4-2-6-4-6-8v-4z"/>`
 const curve = (a, b) => `M${a.x} ${a.y}C${(a.x + b.x) / 2} ${a.y} ${(a.x + b.x) / 2} ${b.y} ${b.x} ${b.y}`
 const weightClass = n => (n >= 8 ? 'n3' : n >= 3 ? 'n2' : 'n1')
 
 // Draws the explored tree. `path` is the list of positions of the current game,
-// and `unfound` is the number of good moves still to discover at its end.
-export function drawTree(svg, { edges, ends, path, unfound }) {
+// `unfound` is the number of good moves still to discover at its end, and `guard`
+// is a position to mark, if any.
+export function drawTree(svg, { edges, ends, path, unfound, guard }) {
   const { width, height } = svg.getBoundingClientRect()
   const { nodes, links, depth, rows } = layoutTree(edges, START)
   const reach = d => d / (d + HALF_DEPTH)
@@ -52,6 +54,7 @@ export function drawTree(svg, { edges, ends, path, unfound }) {
     `<path class="unfound" d="${stubs.map(s => curve(here, s)).join('')}"/>`,
     ...stubs.map(s => mark('hollow', s, 2)),
     `<path class="current" d="${steps.slice(1).map((s, i) => curve(steps[i], s)).join('')}"/>`,
+    nodes.has(guard) ? shield('guard', at(guard)) : '',
     mark('here', here, 3.5),
   ].join('')
 }

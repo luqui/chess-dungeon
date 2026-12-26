@@ -17,6 +17,11 @@
 <body>
 <main>
   <header>
+    <div id="dungeon">
+      <span id="floor"></span>
+      <span id="stairs" role="img"></span>
+      <span id="torch" role="img"></span>
+    </div>
     <h1 id="opening">Openings</h1>
     <button id="menu-button" aria-label="Settings" aria-haspopup="dialog">&#9776;</button>
     <p id="moves"></p>
@@ -43,6 +48,13 @@
 </main>
 <dialog id="menu" aria-label="Settings">
   <form id="settings" method="dialog">
+    <label>Mode
+      <select name="mode">
+        <option value="dungeon">Dungeon</option>
+        <option value="practice">Practice, nothing at stake</option>
+      </select>
+    </label>
+    <p id="rules"></p>
     <label>Play as
       <select name="color">
         <option value="random">Either side</option>
@@ -50,7 +62,7 @@
         <option value="b">Black</option>
       </select>
     </label>
-    <label>Opponent
+    <label id="opponent">Opponent
       <select name="rating"></select>
     </label>
     <label>Big advantage
@@ -71,6 +83,7 @@
         <option value="1">Every game</option>
       </select>
     </label>
+    <p id="leaving" hidden>Starting a new game now counts as a loss.</p>
     <button id="new-game">New game</button>
     <button class="primary">Done</button>
   </form>
