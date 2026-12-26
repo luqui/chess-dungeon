@@ -6,6 +6,7 @@ import { Analyst } from './analyst.js'
 import { Book, START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
 import { Atlas, around } from './atlas.js'
 import { celebrate, prepareScene } from './ceremony.js'
+import { listenTo } from './cues.js'
 import { Dungeon } from './dungeon.js'
 import { drawDungeon, drawStake } from './dungeonview.js'
 import { GOAL, Quest } from './quest.js'
@@ -26,6 +27,7 @@ import { watchPointer } from './pointer.js'
 import { analysisUrl } from './record.js'
 import { RECOVERY_MOVES } from './refutation.js'
 import { connect } from './remote.js'
+import { Speaker } from './speaker.js'
 import { drawGate, drawNews, drawQuest } from './townview.js'
 import { layoutTree } from './treelayout.js'
 import { drawTree } from './treeview.js'
@@ -60,6 +62,10 @@ settings.elements.color.value = savedSettings.color ?? 'random'
 settings.elements.rating.value = savedSettings.rating ?? '1700'
 settings.elements.replay.value = savedSettings.replay ?? '0.25'
 settings.elements.advantage.value = savedSettings.advantage ?? '200'
+settings.elements.sound.value = savedSettings.sound ?? 'on'
+
+const speaker = new Speaker()
+speaker.isOn = settings.elements.sound.value === 'on'
 
 const [bookData] = await Promise.all([fetch('book.json').then(response => response.json()), loadArt()])
 const book = new Book(bookData)
@@ -84,6 +90,8 @@ const gates = [...document.querySelectorAll('.gate')].map(element => ({
 
 // A Game in practice, an Expedition into a dungeon, or null in town.
 let game = null
+// Tells what there is to hear in the game since it was last asked.
+let hear = () => []
 // The dungeon of the expedition, by the gate it went in, if it is one, and its plan.
 let dungeon
 let plan
@@ -105,6 +113,7 @@ function show(place) {
 
 // Comes to town, with the outcome of a trip if there was one.
 function enterTown(trip = null) {
+  announce()
   game = dungeon = plan = null
   setBusy(false)
   document.body.className = 'town'
@@ -140,6 +149,7 @@ async function renderGate({ element, color, map }) {
 
 function start(created) {
   game = created
+  hear = listenTo(game)
   isFlipped = false
   remark = {}
   show('play')
@@ -301,8 +311,13 @@ const lineText = history => history.map((h, i) => (i % 2 ? '' : `${i / 2 + 1}. `
 // A place by its name and the last move there.
 const placeOf = history => ({ name: nameOf(history.map(h => h.key)).split(':')[0], move: moveText(history) })
 
+function announce() {
+  hear().forEach(cue => speaker.play(cue))
+}
+
 function render() {
   if (!game) return
+  announce()
   const { history, key, outcome, recovery, review, lesson } = game
   const isFight = !!dungeon && !outcome && !recovery && !!game.footing && !game.free
   const wasPreviewed = !!previewed
@@ -583,9 +598,10 @@ for (const dialog of document.querySelectorAll('dialog')) {
 }
 new ResizeObserver(() => { if (game?.recovery && !game.outcome) renderDuel(game) }).observe($('duel'))
 window.addEventListener('resize', () => (game ? renderTree() : drawTown()))
-settings.addEventListener('change', () => {
+settings.addEventListener('change', ({ target }) => {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(Object.fromEntries(new FormData(settings))))
-  restart()
+  if (target.name === 'sound') speaker.isOn = target.value === 'on'
+  else restart()
 })
 
 const { away } = quest
