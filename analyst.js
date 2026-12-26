@@ -46,8 +46,10 @@ export class Analyst {
 
   async judge(key, uci) {
     const cp = -(await this.#value(applyUci(key, uci).key)).cp
-    return { cp, best: Math.max(cp, await this.best(key)) }
+    return { cp, best: Math.max(cp, await this.best(key)), isTheory: this.#isTheory(key, uci) }
   }
+
+  #isTheory(key, uci) { return this.book.theory(key).some(m => m.uci === uci) }
 
   // A closer look at some moves, best first.
   async compare(key, ucis) {
@@ -61,7 +63,7 @@ export class Analyst {
   // A closer look at one move against the best one.
   async confirm(key, uci) {
     const moves = await this.compare(key, [(await this.#value(key)).uci, uci])
-    return { cp: moves.find(m => m.uci === uci).cp, best: moves[0].cp, bestUci: moves[0].uci }
+    return { cp: moves.find(m => m.uci === uci).cp, best: moves[0].cp, bestUci: moves[0].uci, isTheory: this.#isTheory(key, uci) }
   }
 
   // Whether the side to move could play any ordinary move, or even pass, and still have

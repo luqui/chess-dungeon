@@ -41,7 +41,9 @@ test('a move is worth what the position after it is worth, so mistakes show befo
   const lines = [['e2e4', 'f7f6'], ['e2e4', 'e7e5', 'd1h5', 'g7g6'], ['f2f3', 'e7e5', 'g2g4', 'd8h4'], ['a2a4', 'h7h5', 'a4a5']]
   for (const line of lines) {
     const [before, after] = [at(...line.slice(0, -1)), at(...line)]
-    assert.equal((await analyst.judge(before, line.at(-1))).cp, -(await analyst.best(after)), line.join(' '))
+    const { cp, isTheory } = await analyst.judge(before, line.at(-1))
+    assert.equal(cp, -(await analyst.best(after)), line.join(' '))
+    assert.equal(isTheory, book.theory(before).some(m => m.uci === line.at(-1)))
   }
 }))
 

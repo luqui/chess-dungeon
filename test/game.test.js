@@ -8,11 +8,11 @@ import { at } from './fixture.js'
 
 // An analyst with a script: evals by move played, a fixed best move, and
 // chosen answers about stability. Unscripted moves and positions are level.
-function scripted({ evals = {}, best = {}, stable = () => false, engine = [], refutation }) {
+function scripted({ evals = {}, theory = [], best = {}, stable = () => false, engine = [], refutation }) {
   const bestAt = key => best[key] ?? 0
   const judge = async (key, uci) => {
     const cp = evals[uci] ?? bestAt(key)
-    return { cp, best: Math.max(cp, bestAt(key)), bestUci: refutation }
+    return { cp, best: Math.max(cp, bestAt(key)), bestUci: refutation, isTheory: theory.includes(uci) }
   }
   return {
     judge, confirm: judge,
@@ -153,4 +153,15 @@ test('being mated blames the last move of the trainee, not the mate', async () =
   await game.play('g2g4')
   assert.equal(await game.reply(), 'over')
   assert.deepEqual([game.error.san, game.soundHistory.map(h => h.san)], ['g4', ['f3', 'e5']])
+})
+
+test('a book move is never a mistake, nor part of a slide, however bad', async () => {
+  const after = at('g2g4', 'e7e5')
+  const later = { [after]: -250, [at('g2g4', 'e7e5', 'a2a3', 'a7a6')]: -300 }
+  const game = start({ evals: { g2g4: -250, a2a3: -300, f2f3: -900 }, theory: ['g2g4'], best: later, replies: ['e7e5', 'a7a6'] })
+  assert.equal(await game.play('g2g4'), 'good')
+  assert.equal(await game.reply(), 'good')
+  assert.equal(await game.play('a2a3'), 'good', 'what the book gave away does not add to it')
+  assert.equal(await game.reply(), 'good')
+  assert.equal(await game.play('f2f3'), 'mistake')
 })

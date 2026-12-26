@@ -13,7 +13,7 @@ import { Refutation } from './refutation.js'
 //   is safe from then on.
 // - On the way back the opponent may choose other replies. One that leads to unstable
 //   ground that is not cleared is an ambush.
-// - A move that gives away `advantage` is a mistake. The trainee must refute it
+// - A move that gives away `advantage` is a mistake, unless it is in the book. The trainee must refute it
 //   (`recovery`) to take it back, or die.
 // - A stable advantage opens a portal to town.
 //
@@ -159,7 +159,7 @@ export class Expedition {
     return 'over'
   }
 
-  #isMistake({ best, cp }) { return givesAway(winPercent(best), cp, this.advantage) }
+  #isMistake({ best, cp, isTheory }) { return !isTheory && givesAway(winPercent(best), cp, this.advantage) }
 
   // Plays a mistake, and has the trainee refute it.
   #err({ uci, best, cp }) {

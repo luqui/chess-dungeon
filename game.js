@@ -8,7 +8,8 @@ const IMPROVEMENT = 1
 
 // One training game against `opponent`, a function from the history to a move. The
 // trainee plays `color`, and errs by giving away `advantage`
-// centipawns' worth since the high point of the game.
+// centipawns' worth since the high point of the game. Book moves are never errors, and
+// each sets the high point anew.
 // - One move that loses it all is a mistake. The trainee takes the other side and
 //   must refute it (`recovery`) to take it back.
 // - Several moves are a slide. The trainee steps back through them (`review`) and
@@ -76,10 +77,11 @@ export class Game {
     const { key } = this
     let verdict = await this.analyst.judge(key, uci)
     if (this.#isError(verdict)) verdict = await this.analyst.confirm(key, uci)
-    const { cp, best } = verdict
+    const { cp, best, isTheory } = verdict
     const isError = this.#isError(verdict)
     if (winPercent(best) > this.#high.percent) this.#setHigh(best, this.line.history.length)
-    this.#advance(uci, { best, reached: winPercent(cp) })
+    this.#advance(uci, { best, reached: winPercent(cp), isTheory })
+    if (isTheory) this.#setHigh(cp, this.line.length + 1)
     if (isError) return this.line.isOver ? this.#end('lost', cp) : this.#punish(cp)
     return this.#settle(cp, 'good')
   }
@@ -94,7 +96,7 @@ export class Game {
     const cp = await this.analyst.best(key)
     const mine = this.line.history.at(-1)
     if (mine) mine.reached = Math.min(mine.reached, winPercent(cp))
-    if (mine && givesAway(this.#high.percent, cp, this.advantage)) return this.#punish(cp)
+    if (mine && !mine.isTheory && givesAway(this.#high.percent, cp, this.advantage)) return this.#punish(cp)
     const stable = cp >= this.advantage && await this.analyst.isStable(key, this.advantage)
     this.#advance(uci)
     if (board.isCheckmate()) return this.#end('lost', cp)
@@ -102,8 +104,8 @@ export class Game {
     return stable ? this.#end('won', cp) : 'good'
   }
 
-  #isError({ cp, best }) {
-    return givesAway(Math.max(this.#high.percent, winPercent(best)), cp, this.advantage)
+  #isError({ cp, best, isTheory }) {
+    return !isTheory && givesAway(Math.max(this.#high.percent, winPercent(best)), cp, this.advantage)
   }
 
   #setHigh(cp, at) { this.#high = { percent: winPercent(cp), cp, at } }

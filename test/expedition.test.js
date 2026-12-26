@@ -7,10 +7,10 @@ import { at, memoryStorage, seeded } from './fixture.js'
 
 // Everything is level and calm, but for the evals of `moves` and the `sharp` positions.
 // In `winning` positions the trainee stands at +3.
-function scripted({ moves = {}, sharp = [], winning = [], better = 'a2a3' } = {}) {
+function scripted({ moves = {}, theory = [], sharp = [], winning = [], better = 'a2a3' } = {}) {
   async function judge(key, uci) {
     const best = await this.best(key)
-    return { cp: moves[uci] ?? best, best, bestUci: better }
+    return { cp: moves[uci] ?? best, best, bestUci: better, isTheory: theory.includes(uci) }
   }
   return {
     judge, confirm: judge,
@@ -92,6 +92,12 @@ test('a small slip costs nothing', async () => {
   const { trip } = start({ replies: ['e7e5'], moves: { e2e4: -100 } })
   assert.equal(await turn(trip, 'e2e4'), 'good')
   assert.ok(trip.free)
+})
+
+test('a book move is never a mistake, however bad', async () => {
+  const { trip } = start({ replies: ['e7e5'], moves: { g2g4: -250 }, theory: ['g2g4'] })
+  assert.equal(await turn(trip, 'g2g4'), 'good')
+  assert.equal(trip.recovery, null)
 })
 
 test('a mistake must be refuted, which leads back to where it was made', async () => {

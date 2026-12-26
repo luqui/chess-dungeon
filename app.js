@@ -3,7 +3,7 @@ import { ARROW_TYPE, Arrows } from './vendor/cm-chessboard/src/extensions/arrows
 import { MARKER_TYPE, Markers } from './vendor/cm-chessboard/src/extensions/markers/Markers.js'
 import { PromotionDialog } from './vendor/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
 import { Analyst } from './analyst.js'
-import { Book, START, applyUci, boardAt, other, turnOf } from './book.js'
+import { Book, START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
 import { Atlas } from './atlas.js'
 import { Dungeon, GOAL, clearanceOf } from './dungeon.js'
 import { describeTrip, drawDungeon } from './dungeonview.js'
@@ -11,7 +11,7 @@ import { Engine } from './engine.js'
 import { Expedition } from './expedition.js'
 import { Explorer } from './explorer.js'
 import { Game } from './game.js'
-import { goodOptions } from './judgement.js'
+import { givesAway, goodOptions } from './judgement.js'
 import { levelInfo } from './levels.js'
 import { MapView } from './mapview.js'
 import { RATINGS, loadMaia } from './maia.js'
@@ -207,7 +207,12 @@ const attempt = uci => run(async () => {
 
 function praise({ recovery, history, side }, san, seen) {
   if (recovery) return `${san} works, from ${evalFor(side, recovery.evals.at(-2))} to ${evalFor(side, recovery.evals.at(-1))}.`
-  if (!book.has(history.at(-1).from)) return `${san} is good.`
+  const { from, uci } = history.at(-1)
+  const known = book.theory(from).find(m => m.uci === uci)
+  if (known && givesAway(winPercent(book.best(from)), known.cp, game.advantage)) {
+    return `${san} is in the book, but it takes you from ${evalFor(side, book.best(from))} to ${evalFor(side, known.cp)}.`
+  }
+  if (!book.has(from)) return `${san} is good.`
   return seen ? `${san} is good. Chosen ${plural(seen, 'time')} before.` : `${san} is good, and new to you.`
 }
 
