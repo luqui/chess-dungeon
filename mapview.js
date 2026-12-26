@@ -1,9 +1,10 @@
-import { boxIn, widen } from './atlas.js'
+import { around, boxIn, widen } from './atlas.js'
 import { frame, inside as within, sideways } from './camera.js'
 import { newlyCleared } from './dungeon.js'
 import { Survey, drawGlow } from './ground.js'
 import { headFor, sights, stay } from './journey.js'
 import { placeLabels } from './labels.js'
+import { drawHeap, drawLoot, lootOf } from './loot.js'
 import { Plates } from './plates.js'
 import { stepTowards } from './step.js'
 
@@ -13,6 +14,12 @@ const FADE_MS = 350
 const LONGEST_FRAME_MS = 50
 const KINDLE_MS = 2200
 const BLEND_MS = 250
+// How long loot flies, and how long after one piece the next one follows.
+const FLIGHT_MS = 800
+const FOLLOW_MS = 110
+const MOST_FLIGHTS = 12
+const HEAP = 32
+const LOOT = 34
 // The most shapes to draw in a frame.
 const BATCH = 300
 // How much a picture is enlarged or shrunk before another one takes over.
@@ -46,6 +53,8 @@ export class MapView {
   #tasks = []
   // Whether the last picture may be out of date.
   #isStale = false
+  // Loot in the air, as { kind, wing, isDropped, since }. It starts once the map is at rest.
+  #flights = []
   // What it was last told to show.
   #shown = null
 
@@ -60,7 +69,9 @@ export class MapView {
   // Shows a dungeon's plan, and the place that a line of moves has led to.
   // - `levelOf` maps a room's position to its level. It is only asked again for a new plan.
   // - `isExplored` and `isCleared` tell that about a wing.
-  // - `grave` is the line to a place to be marked, or null.
+  // - `grave` is where loot was dropped, as { line, loot }, or null.
+  // - `carried` are the rooms whose loot the trainee has. What is new flies to the element
+  //   `purse`, and flies from there when it is dropped.
   // - `focus` is the element whose place on the page is clear, and `namesIn` the one
   //   where names may lie.
   // - `share` is how much of that place the whole dungeon takes up.
@@ -72,7 +83,7 @@ export class MapView {
   #lookWhenCharted() {
     const shown = this.#shown
     const [, line, { grave }] = shown
-    const missing = [line, grave ?? []].find(moves => !this.atlas.find(moves))
+    const missing = [line, grave?.line ?? []].find(moves => !this.atlas.find(moves))
     if (!missing) return this.#lookAt(...shown)
     this.atlas.chart(missing).then(() => shown === this.#shown && this.#lookWhenCharted())
   }
@@ -83,7 +94,7 @@ export class MapView {
     if (this.#shown && hasChanged && width && height) this.#lookWhenCharted()
   }
 
-  #lookAt(plan, line, { levelOf, isExplored, isCleared, focus, namesIn = focus, share = SHARES.whole, grave = null }) {
+  #lookAt(plan, line, { levelOf, isExplored, isCleared, focus, namesIn = focus, share = SHARES.whole, grave = null, carried = [], purse = null }) {
     const { width, height, left, top } = this.element.getBoundingClientRect()
     const resized = this.panel?.width !== width || this.panel?.height !== height
     if (resized) this.#resize(width, height)
@@ -92,8 +103,8 @@ export class MapView {
       return { x: x - left, y: y - top, width, height }
     }
     Object.assign(this, { focus: placeOf(focus), names: placeOf(namesIn) })
+    const sameDungeon = this.plan?.answers === plan.answers
     if (this.plan !== plan) {
-      const sameDungeon = this.plan?.answers === plan.answers
       const keysOf = rooms => new Set(rooms.map(room => room.key))
       const lit = keysOf(sameDungeon ? newlyCleared(this.plan, plan) : [])
       const dark = keysOf(sameDungeon ? newlyCleared(plan, this.plan) : [])
@@ -102,7 +113,11 @@ export class MapView {
       if (!sameDungeon) this.#view = null
       Object.assign(this, { plan, levelOf })
     }
-    Object.assign(this, { isExplored, isCleared, here: this.atlas.find(line), grave: grave && this.atlas.find(grave) })
+    Object.assign(this, { isExplored, isCleared, here: this.atlas.find(line) })
+    const place = grave && this.atlas.find(grave.line)
+    this.#carry(carried, place, sameDungeon)
+    Object.assign(this, { grave: place, dropped: new Set(grave?.loot) })
+    if (purse?.getBoundingClientRect().width) this.purse = placeOf(purse)
     this.#highlight = null
     this.#isStale = true
     this.#travel(resized, share)
@@ -114,6 +129,19 @@ export class MapView {
     if (!this.#journey || this.#clock < this.#journey.until) return null
     const { left, top } = this.element.getBoundingClientRect()
     return stepTowards(this.atlas, this.#journey.target, { x: clientX - left, y: clientY - top }, this.isExplored)
+  }
+
+  // Lets loot fly that was found or dropped since the last time.
+  #carry(carried, grave, sameDungeon) {
+    const before = new Set(this.carried)
+    const now = new Set(carried)
+    const fly = (keys, isDropped, wingOf) => keys.slice(0, MOST_FLIGHTS).map(key => ({ kind: lootOf(key), wing: wingOf(key), isDropped, since: null }))
+    const found = carried.filter(key => !before.has(key))
+    const lost = grave && grave !== this.grave ? [...before].filter(key => !now.has(key)) : []
+    const path = around(this.here)
+    if (!sameDungeon) this.#flights = []
+    else this.#flights.push(...fly(found, false, key => path.find(wing => wing.key === key) ?? this.grave ?? this.here), ...fly(lost, true, () => grave))
+    this.carried = carried
   }
 
   // Marks the room that a step leads to.
@@ -136,8 +164,8 @@ export class MapView {
   #travel(resized, share) {
     const wing = this.here
     const box = frame(wing.shape, this.focus, wing.parent ? SHARES.wing : share)
-    const around = widen({ wing, box }, this.panel)
-    if (!around.wing.parent) box.x += sideways(around.box, this.panel)
+    const whole = widen({ wing, box }, this.panel)
+    if (!whole.wing.parent) box.x += sideways(whole.box, this.panel)
     const target = { wing, box }
     if (sameView(this.#journey?.target, target) && this.#view && !resized) return
     const isCut = !this.#view || resized || matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -185,9 +213,10 @@ export class MapView {
     if (this.#highlight) this.#drawFrame(this.#highlight, '#ffcf70')
     this.#drawLabels()
     if (this.grave) this.#drawGrave()
+    this.#drawFlights(isAtRest)
     const isMoving = !this.#hasArrived || this.#labelled < 1
     const isDrawing = this.#tasks.length || this.#isStale || !this.plates.isSettled(this.#clock)
-    if (isMoving || isDrawing || progress < 1) this.#request()
+    if (isMoving || isDrawing || progress < 1 || this.#flights.length) this.#request()
   }
 
   // Draws a part of the next picture. When there is nothing to show yet, it draws all it can at once.
@@ -250,16 +279,30 @@ export class MapView {
     const { seen, panel } = this
     const box = boxIn(this.#view, this.grave)
     const keep = (value, low, high) => Math.min(high, Math.max(low, value))
-    const x = keep(box.x + box.width / 2, 14, panel.width - 14)
+    const x = keep(box.x + box.width / 2, HEAP, panel.width - HEAP)
     const y = keep(box.y + box.height / 2, Math.min(this.focus.y + 14, panel.height - 14), panel.height - 26)
     seen.save()
-    Object.assign(seen, { fillStyle: '#ffd98a', strokeStyle: '#2a1c05', lineWidth: 3, lineJoin: 'round', textAlign: 'center', textBaseline: 'middle' })
-    seen.font = '22px sans-serif'
     seen.shadowColor = '#ffb84d'
-    seen.shadowBlur = 12 * (window.devicePixelRatio || 1)
-    seen.strokeText('\u265A\uFE0E', x, y)
-    seen.fillText('\u265A\uFE0E', x, y)
+    seen.shadowBlur = 14 * (window.devicePixelRatio || 1)
+    drawHeap(seen, x, y, HEAP)
     seen.restore()
+  }
+
+  #drawFlights(isAtRest) {
+    if (!this.purse) this.#flights = []
+    const goal = this.purse && { x: this.purse.x + this.purse.width / 2, y: this.purse.y + this.purse.height / 2 }
+    if (isAtRest) this.#flights.filter(flight => flight.since === null).forEach((flight, i) => { flight.since = this.#clock + i * FOLLOW_MS })
+    for (const { kind, wing, isDropped, since } of this.#flights) {
+      if (since === null || this.#clock < since) continue
+      const { x, y, width, height } = boxIn(this.#view, wing)
+      const t = clamp((this.#clock - since) / FLIGHT_MS)
+      const way = (isDropped ? 1 - t : t) ** 2
+      const place = { x: x + width / 2, y: y + height / 2 }
+      const arc = 40 * Math.sin(Math.PI * way)
+      const alpha = Math.min(1, 6 * t, 6 * (1 - t))
+      drawLoot(this.seen, kind, place.x + (goal.x - place.x) * way, place.y + (goal.y - place.y) * way - arc, LOOT * (1 - 0.4 * way), alpha)
+    }
+    this.#flights = this.#flights.filter(({ since }) => since === null || this.#clock < since + FLIGHT_MS)
   }
 
   #drawLabels() {

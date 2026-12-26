@@ -4,14 +4,6 @@ const TRIES = 5
 const sum = items => items.reduce((total, { weight }) => total + weight, 0)
 const stretch = (width, height) => Math.max(width / height, height / width)
 
-// Numbers from 0 to 1 that look random, but only depend on a text.
-export function randomFrom(text) {
-  let state = 1
-  for (const letter of text) state = (state * 31 + letter.charCodeAt(0)) % 2147483647
-  state ||= 1
-  return () => (state = (state * 48271) % 2147483647) / 2147483647
-}
-
 // How far from square a box is, or what the largest item leaves of it.
 function strain(items, width, height) {
   const share = items[0].weight / sum(items)

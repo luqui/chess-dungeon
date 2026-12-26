@@ -7,7 +7,8 @@ import { frame } from '../camera.js'
 import { Dungeon } from '../dungeon.js'
 import { MapView } from '../mapview.js'
 import { at, memoryStorage } from './fixture.js'
-import { fakeScreen } from './screen.js'
+import { loadArt } from '../loot.js'
+import { fakeScreen, makeCanvas } from './screen.js'
 
 const book = new Book(JSON.parse(readFileSync(new URL('../book.json', import.meta.url))))
 const panel = { width: 390, height: 200 }
@@ -30,7 +31,8 @@ async function openMap({ cleared = line, explored = [line], guess } = {}) {
   const trodden = new Set(explored.flatMap(moves => moves.map((_, i) => moves.slice(0, i + 1).join())))
   const lineOf = wing => (wing?.parent ? [...lineOf(wing.parent), ...(wing.uci ? [wing.uci] : [])] : [])
   const known = wing => trodden.has(lineOf(wing).join())
-  const show = (plies, moves = line) => view.show(plan, moves.slice(0, plies), { levelOf: () => 1, isExplored: known, isCleared: known, focus })
+  const show = (plies, moves = line, more = {}) =>
+    view.show(plan, moves.slice(0, plies), { levelOf: () => 1, isExplored: known, isCleared: known, focus, ...more })
   return { show, view, ...screen }
 }
 
@@ -154,4 +156,35 @@ test('the map shows places however deep they are', async () => {
     assert.ok(light > 1, `there is something to see at ${plies} plies: ${light}`)
     assert.ok(view.stepAt(195, 120), 'which can be pointed at')
   }
+})
+
+test('loot lies in rooms that are not cleared, and flies to and from the purse', async () => {
+  await loadArt(async () => {
+    const canvas = makeCanvas({ width: 20, height: 40 })
+    canvas.getContext()
+    return Object.assign(canvas, { isLoot: true })
+  })
+  const { show, run, loot } = await openMap({ cleared: ['e2e4', 'e7e5'] })
+  const purse = { getBoundingClientRect: () => ({ x: 330, y: 180, width: 40, height: 16 }) }
+  const finish = () => {
+    const places = []
+    while (run(16)) places.push(...loot())
+    return places
+  }
+  const nearPurse = ([x, y]) => Math.hypot(x - 350, y - 188) < 30
+  const isCleared = () => false
+  show(0, line, { purse, isCleared })
+  assert.ok(finish().length > 0, 'the other rooms of the level have some')
+  show(2, line, { purse })
+  finish()
+  const carried = [at('e2e4', 'e7e5'), at('e2e4', 'e7e5', 'g1f3', 'b8c6')]
+  show(2, line, { purse, carried })
+  const found = finish()
+  assert.ok(!nearPurse(found[0]) && nearPurse(found.at(-1)), 'what is found flies to the purse')
+  show(2, line, { purse, carried })
+  assert.ok(!finish().some(nearPurse), 'only once')
+  show(2, line, { purse, grave: { line: line.slice(0, 2), loot: carried } })
+  const dropped = finish().filter(([x, y]) => x > 0)
+  assert.ok(dropped.some(nearPurse) && !nearPurse(dropped.at(-1)), 'what is dropped flies from it')
+  await loadArt(async () => null)
 })

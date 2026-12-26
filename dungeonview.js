@@ -1,3 +1,4 @@
+import { lootIcon, sorted } from './loot.js'
 import { captions } from './voice.js'
 import { percent } from './wording.js'
 
@@ -17,11 +18,14 @@ export function drawDungeon(element, { level, goal, cleared }) {
   element.querySelector('#cleared').textContent = `${percent(cleared)} cleared`
 }
 
-// Shows the rooms that the trainee would lose, and marks when there are more of them.
-export function drawStake(element, count) {
+const MOST_ICONS = 5
+
+// Shows the loot of some rooms, that the trainee carries, and marks when there is more of it.
+export function drawStake(element, rooms) {
+  const count = rooms.length
   const before = Number(element.dataset.count ?? 0)
   element.dataset.count = count
-  element.textContent = captions.stake(count)
+  element.replaceChildren(...sorted(rooms).slice(0, MOST_ICONS).map(lootIcon), captions.stake(count))
   if (count <= before) return
   element.classList.remove('more')
   void element.offsetWidth

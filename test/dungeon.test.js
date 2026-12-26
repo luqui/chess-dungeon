@@ -93,7 +93,10 @@ test('a lost trip takes its rooms with it, but not those brought home before', a
   const second = others.find(({ line }) => !roomsOn(line).some(key => roomsOn(first.line).includes(key)))
   dungeon.clear(history(first.line))
   assert.deepEqual([dungeon.carried, dungeon.score], [roomsOn(first.line).length, roomsOn(first.line).length])
-  assert.equal((await dungeon.goHome()).banked, roomsOn(first.line).length)
+  assert.deepEqual([dungeon.loot, dungeon.hoard], [roomsOn(first.line), []])
+  const { banked, loot } = await dungeon.goHome()
+  assert.deepEqual([banked, loot], [roomsOn(first.line).length, roomsOn(first.line)])
+  assert.deepEqual([dungeon.loot, dungeon.hoard], [[], roomsOn(first.line)])
   const before = await dungeon.clearance()
   dungeon.saveJourney({ line: second.line })
   dungeon.clear(history([...first.line.slice(0, 2), first.line[2]]))
@@ -114,7 +117,7 @@ test('rooms lost by dying are won back by clearing the place of death, unless th
   const rooms = roomsOn(first.line).length
 
   const back = await lose()
-  assert.deepEqual([back.score, back.grave.count], [0, rooms])
+  assert.deepEqual([back.score, back.grave.count, back.grave.loot], [0, rooms, roomsOn(first.line)])
   assert.deepEqual([...back.wayToGrave], history(first.line).map(h => h.key))
   assert.equal(back.clear(history(second.line)), 0, 'elsewhere there is nothing')
   assert.equal(back.clear(history(first.line)), rooms)

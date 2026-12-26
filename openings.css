@@ -108,7 +108,10 @@ body.over #words { min-height: 0; }
 #standing { font: 400 1.7rem/1.1 var(--serif); font-variant-numeric: tabular-nums; }
 body.thinking #talk button { opacity: 0.45; }
 figcaption { display: flex; justify-content: space-between; gap: 1rem; padding: 0.2rem 0 0.5rem; font-size: 0.8rem; color: var(--dim); }
-#stake { color: var(--text); }
+#stake { color: var(--text); display: flex; align-items: flex-end; white-space: nowrap; }
+.loot { height: 1.5rem; width: auto; }
+#stake .loot { margin: -0.4rem -0.3rem 0 0; filter: drop-shadow(0 1px 1px #000); }
+#stake .loot:last-of-type { margin-right: 0.35rem; }
 #stake.more { animation: gain 1.2s ease-out; }
 
 #stepper { display: flex; align-items: center; justify-content: space-between; margin-top: 0.3rem; }
@@ -187,12 +190,16 @@ body.dungeon #explored { cursor: pointer; }
 #news.rose h2 { font-size: 1.6rem; color: var(--accent); }
 #news p { grid-column: 1; font-size: 0.9rem; color: var(--dim); }
 #news .analysis { grid-area: 1 / 2; }
+.haul { grid-column: 1 / -1; display: flex; flex-wrap: wrap; padding: 0.35rem 0 0 0.1rem; }
+.haul:empty { display: none; }
+.haul .loot { height: 2rem; margin-right: -0.3rem; filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.6)); animation: land 0.35s ease-in calc(var(--turn) * 60ms + 0.3s) backwards; }
+#news.bad .haul { filter: grayscale(0.85) brightness(0.6); }
 .badges { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .badges:empty { display: none; }
 .badges b { margin-top: 0.3rem; padding: 0.15rem 0.6rem; border-radius: 1rem; background: var(--accent); color: #1b130a; font-size: 0.8rem; font-weight: 600; }
-#gates { flex: 1; display: grid; grid-auto-rows: minmax(12rem, 1fr); gap: 0.8rem; }
+#gates { flex: 1; display: grid; grid-auto-rows: minmax(10.5rem, auto); gap: 0.8rem; }
 .gate {
-  position: relative; overflow: hidden; display: grid; grid-template: auto auto 1fr auto auto auto auto / 1fr auto; gap: 0.15rem 1rem;
+  position: relative; overflow: hidden; display: grid; grid-template: auto auto 1fr auto auto auto auto auto / 1fr auto; gap: 0.15rem 1rem;
   padding: 0.8rem 0.9rem; border: 1px solid hsl(var(--hue) 20% 26%); border-radius: 0.8rem; text-align: left;
   background: hsl(var(--hue) 16% 8%); color: var(--text); transition: border-color 0.2s, transform 0.2s;
 }
@@ -214,6 +221,9 @@ body.dungeon #explored { cursor: pointer; }
 .gate .bar { grid-area: 5 / 1 / 6 / 3; margin: 0.25rem 0; }
 .gate .progress { grid-area: 6 / 1; font-size: 0.85rem; min-height: 1.2rem; }
 .gate .rooms { grid-area: 7 / 1; font-size: 0.85rem; color: hsl(var(--hue) 10% 66%); }
+.gate .hoard { grid-area: 8 / 1 / 9 / 3; display: flex; gap: 0.7rem; font-size: 0.85rem; }
+.hoard:empty { display: none; }
+.hoard span { display: flex; align-items: flex-end; gap: 0.15rem; }
 .gate .action { grid-area: 6 / 2 / 8 / 3; align-self: center; padding: 0.55rem 1rem; border-radius: 0.6rem; background: hsl(var(--hue) 65% 62%); color: #14110a; font-weight: 600; }
 @media (hover: hover) { .gate:hover { border-color: hsl(var(--hue) 65% 60%); transform: translateY(-2px); } }
 @media (min-width: 720px) {
@@ -221,6 +231,7 @@ body.dungeon #explored { cursor: pointer; }
   #town h1 { font-size: 2.2rem; }
   #gates { flex: none; grid-template-columns: 1fr 1fr; grid-auto-rows: 25rem; }
   .gate { padding: 1.1rem 1.2rem; }
+  .haul .loot { height: 2.8rem; }
   .gate .name { font-size: 1.7rem; }
   #town footer { justify-content: center; }
   #practise, #show-guide { flex: none; min-width: 9rem; }
@@ -273,6 +284,7 @@ body.dungeon.died #board::after { opacity: 1; }
 @keyframes drift-back { from { transform: translate(-512px, 0); } to { transform: translate(0, -512px); } }
 @keyframes glow { to { box-shadow: 0 0 18px var(--portal); } }
 @keyframes gain { 20% { color: var(--good); text-shadow: 0 0 10px var(--good); } }
+@keyframes land { from { opacity: 0; transform: translateY(-1.6rem); } }
 @keyframes arrive { from { opacity: 0; transform: translateY(-0.6rem); } }
 @keyframes shake { 15%, 55% { transform: translateX(-5px); } 35%, 75% { transform: translateX(5px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

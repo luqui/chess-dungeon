@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { partition, randomFrom } from '../partition.js'
+import { randomFrom } from '../chance.js'
+import { partition } from '../partition.js'
 import { noiseTile } from '../fog.js'
 import { seeded } from './fixture.js'
 

@@ -16,6 +16,7 @@ import { Game } from './game.js'
 import { givesAway, goodOptions } from './judgement.js'
 import { levelInfo } from './levels.js'
 import { Line } from './line.js'
+import { loadArt } from './loot.js'
 import { MapView } from './mapview.js'
 import { RATINGS } from './maia.js'
 import { humanStyle, opponent, perfectStyle } from './opponent.js'
@@ -58,7 +59,8 @@ settings.elements.rating.value = savedSettings.rating ?? '1700'
 settings.elements.replay.value = savedSettings.replay ?? '0.25'
 settings.elements.advantage.value = savedSettings.advantage ?? '200'
 
-const book = new Book(await (await fetch('book.json')).json())
+const [bookData] = await Promise.all([fetch('book.json').then(response => response.json()), loadArt()])
+const book = new Book(bookData)
 const analyst = new Analyst(book, startEngine())
 const explorer = new Explorer(localStorage, book)
 const dungeons = Object.fromEntries(['w', 'b'].map(color => [color, new Dungeon(localStorage, color, predict)]))
@@ -106,7 +108,7 @@ function enterTown(trip = null) {
   show('town')
   drawNews($('news'), trip && news(trip.outcome, {
     color: trip.color, level: dungeons[trip.color].level, place: placeOf(trip.soundHistory),
-  }))
+  }), trip?.outcome.loot)
   if (trip) $('news').querySelector('.analysis').href = analysisOf(trip)
   drawGates()
 }
@@ -122,7 +124,7 @@ async function renderGate({ element, color, map }) {
   const surveyed = await at.plan()
   if (game) return
   drawGate(element, { ...about, cleared: clearanceOf(surveyed) })
-  map.show(surveyed, [], { ...knowledgeOf(color), focus: element, namesIn: element.querySelector('.view'), share: 1, grave: grave?.line })
+  map.show(surveyed, [], { ...knowledgeOf(color), focus: element, namesIn: element.querySelector('.view'), share: 1, grave })
 }
 
 function start(created) {
@@ -389,7 +391,7 @@ function renderTree() {
     : options.length ? captions.found(found, options.length)
     : outcome || book.has(here) ? '' : captions.outside
   $('stake').hidden = !!outcome
-  if (dungeon) drawStake($('stake'), dungeon.carried)
+  if (dungeon) drawStake($('stake'), dungeon.loot)
   else $('stake').textContent = captions.won(explorer.wins(color), color)
   $('map').hidden = !dungeon
   $('clearing').hidden = !dungeon || isRefuting
@@ -397,7 +399,7 @@ function renderTree() {
   $('tree').toggleAttribute('hidden', !!dungeon || isRefuting)
   if (isRefuting) return drawDuel($('duel'), { side: game.side, evals: recovery.evals, hold: recovery.hold, moves: RECOVERY_MOVES })
   if (dungeon) {
-    if (plan) mapView.show(plan, line.map(h => h.uci), { ...knowledgeOf(color), focus: $('clearing'), grave: dungeon.grave?.line })
+    if (plan) mapView.show(plan, line.map(h => h.uci), { ...knowledgeOf(color), focus: $('clearing'), grave: dungeon.grave, carried: dungeon.loot, purse: $('stake') })
     return
   }
   drawTree($('tree'), {

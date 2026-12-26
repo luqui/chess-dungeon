@@ -1,6 +1,7 @@
 import { START, applyUci, boardAt } from './book.js'
 import { inside, outside } from './camera.js'
-import { partition, randomFrom } from './partition.js'
+import { randomFrom } from './chance.js'
+import { partition } from './partition.js'
 
 const SHAPE = 3
 // The part of a wing for all the moves that the book leaves out.

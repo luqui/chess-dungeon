@@ -12,6 +12,8 @@ function toneOf(color) {
   return { light: color.startsWith('hsl') ? c / 100 : (a + b + c) / 765, alpha }
 }
 
+// The places of the loot that was drawn, on any canvas.
+let loot = []
 // How many shapes were drawn, on any canvas.
 let drawn = 0
 
@@ -48,7 +50,8 @@ class Picture {
     this.#paint(x - width / 2, y - height / 2, x + width / 2, y + height / 2)
   }
   fillRect(x, y, width, height) { this.#paint(x, y, x + width, y + height) }
-  drawImage({ picture }, left, top, width, height) {
+  drawImage({ picture, isLoot }, left, top, width, height) {
+    if (isLoot) loot.push([left + width / 2, top + height / 2])
     const [w, h] = [width / picture.columns, height / picture.rows]
     // For each row or column here, how much each of those in the picture has of it.
     const partsOf = (start, size, count, here) => Array.from({ length: here }, (_, i) => {
@@ -100,14 +103,15 @@ class Picture {
   }
 }
 
-function makeCanvas({ width = 0, height = 0 } = {}) {
+export function makeCanvas({ width = 0, height = 0 } = {}) {
   const canvas = { width, height, getContext: () => (canvas.picture ??= new Picture(canvas)) }
   return canvas
 }
 
 // `element` is a map as MapView takes it, and `run(ms)` draws a frame. It returns the
 // picture, or null when none was asked for. `resize(size)` changes the size
-// of the element, whose `canvases` it also gives. `drawn()` counts the shapes drawn since it was last asked.
+// of the element, whose `canvases` it also gives. `drawn()` counts the shapes drawn since it was last asked,
+// and `loot()` gives the places of loot, which are pictures marked `isLoot`.
 export function fakeScreen(panel) {
   let now = 0
   let frame = null
@@ -135,6 +139,11 @@ export function fakeScreen(panel) {
       observers.forEach(notice => notice())
     },
     canvases: layers.map(([, canvas]) => canvas),
+    loot() {
+      const places = loot
+      loot = []
+      return places
+    },
     drawn() {
       const count = drawn
       drawn = 0
