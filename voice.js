@@ -1,4 +1,5 @@
 import { boardAt } from './book.js'
+import { LEVELS } from './levels.js'
 import { evalFor, limitFor, plural, colorName } from './wording.js'
 
 // Everything that the game says. A `title` names the state of play. A `detail` gives the
@@ -99,6 +100,12 @@ export function news({ result, via, cp, banked, isRecord, lost, rose }, { color,
     detail: way, badges: isRecord ? [RECORD] : [],
   }
 }
+
+// What is said when a level opens, as { depth, name, detail }.
+export const ceremony = ({ number, name, rating }) => ({
+  depth: `Level ${number}`, name,
+  detail: number > LEVELS ? 'Your opponent knows still rarer lines.' : `Your opponent is now rated ${rating}, and knows rarer lines.`,
+})
 
 export const gate = {
   name: color => `${colorName(color)}\u2019s dungeon`,

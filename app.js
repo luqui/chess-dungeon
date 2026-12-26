@@ -5,6 +5,7 @@ import { PromotionDialog } from './vendor/cm-chessboard/src/extensions/promotion
 import { Analyst } from './analyst.js'
 import { Book, START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
 import { Atlas, around } from './atlas.js'
+import { celebrate, prepareScene } from './ceremony.js'
 import { Dungeon, GOAL } from './dungeon.js'
 import { drawDungeon, drawStake } from './dungeonview.js'
 import { drawDuel } from './duelview.js'
@@ -111,6 +112,12 @@ function enterTown(trip = null) {
   }), trip?.outcome.loot)
   if (trip) $('news').querySelector('.analysis').href = analysisOf(trip)
   drawGates()
+  if (trip?.outcome.rose) openLevel(dungeons[trip.color])
+}
+
+async function openLevel({ level, hoard }) {
+  await prepareScene(level.number)
+  await celebrate($('ceremony'), { level, goal: GOAL, loot: hoard.slice(-GOAL) })
 }
 
 const drawGates = () => gates.forEach(gate =>

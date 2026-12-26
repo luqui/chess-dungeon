@@ -1,0 +1,66 @@
+/* A new level, in three acts. Everything is at rest as it is in the end, so that it makes
+   sense without the animations. */
+#ceremony {
+  --pawn: 2.4s; --climb: 2.8s; --crown: calc(var(--pawn) + var(--climb)); --open: calc(var(--crown) + 0.9s);
+  --step: min(9dvh, 5rem);
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border: 0; border-radius: 0;
+  overflow: hidden; background: #050404; color: #f4ecdc; text-align: center;
+}
+#ceremony > * { position: absolute; }
+
+/* The loot pours in, and is spent. */
+#ceremony .rain { inset: 0; opacity: 0; animation: spend 0.7s ease-in 2.1s backwards; }
+#ceremony .rain .loot {
+  position: absolute; height: clamp(3rem, 9dvh, 5.5rem); left: calc(var(--x) * 108% - 6%); bottom: calc(var(--y) * var(--y) * 30% - 2%);
+  transform: rotate(calc(var(--turn) * 130deg)); animation: pour 0.75s cubic-bezier(0.4, 0, 0.9, 0.6) calc(var(--when) * 1.3s) backwards;
+}
+#ceremony .toll { inset: 24% 0 auto; font: 400 1.3rem var(--serif); color: #f4c95d; opacity: 0; animation: spend 0.7s ease-in 2.2s backwards; }
+#ceremony .sum { display: block; font-size: clamp(4rem, 16dvh, 8rem); line-height: 1; font-variant-numeric: tabular-nums; }
+
+/* A pawn walks up a file, and is crowned. */
+#ceremony .file {
+  left: 50%; bottom: calc(50% - 4 * var(--step)); width: var(--step); margin-left: calc(var(--step) / -2);
+  display: flex; flex-direction: column-reverse; opacity: 0; animation: visit calc(var(--climb) + 1.2s) linear 2.2s backwards;
+}
+#ceremony .file i { height: var(--step); background: #4a4032; }
+#ceremony .file i:nth-child(even) { background: #a4957a; }
+#ceremony .file::after { content: ''; position: absolute; inset: -30% -250%; background: radial-gradient(closest-side, transparent 20%, #050404); }
+#ceremony .walker {
+  left: 50%; bottom: calc(50% + 3.1 * var(--step)); width: 0; opacity: 0;
+  animation: walk var(--climb) var(--pawn) backwards, visit calc(var(--climb) + 1.3s) linear 2.3s backwards;
+}
+#ceremony .walker .loot { position: absolute; bottom: 0; left: 0; height: calc(var(--step) * 1.15); transform: translateX(-50%); filter: drop-shadow(0 0 0.8rem #f4c95d); }
+#ceremony .walker .loot:first-child { opacity: 0; animation: leave 0.15s var(--crown) backwards; }
+#ceremony .walker .loot:last-child { height: calc(var(--step) * 1.7); animation: crown 0.9s cubic-bezier(0.2, 1.6, 0.4, 1) var(--crown) backwards; }
+#ceremony .flash {
+  inset: 0; opacity: 0; background: radial-gradient(circle at 50% 18%, #fff, #ffe9ae 18%, rgb(244 201 93 / 0.35) 45%, transparent 75%);
+  animation: flash 1.6s ease-out calc(var(--crown) - 0.1s) backwards;
+}
+
+/* The level opens. */
+#ceremony .scene {
+  inset: 0; background: center 20% / cover no-repeat;
+  animation: open 2.6s cubic-bezier(0.2, 0.6, 0.3, 1) var(--open) backwards;
+}
+#ceremony .scene::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 40%, rgb(5 4 4 / 0.88) 78%, #050404); }
+#ceremony .herald { inset: auto 0 0; padding: 0 1.2rem calc(env(safe-area-inset-bottom) + 7dvh); text-shadow: 0 2px 12px #000; }
+#ceremony .herald > * { animation: rise 0.9s ease-out calc(var(--open) + 0.9s) backwards; }
+#ceremony .herald .name { font-size: clamp(2.6rem, 9vw, 5.5rem); line-height: 1.05; color: hsl(var(--hue) 75% 78%); animation-delay: calc(var(--open) + 1.2s); }
+#ceremony .herald .depth { font: 400 1.4rem var(--serif); font-variant: small-caps; letter-spacing: 0.12em; }
+#ceremony .herald .detail { margin: 0.5rem 0 1.3rem; animation-delay: calc(var(--open) + 1.7s); }
+#ceremony .herald button { background: hsl(var(--hue) 65% 62%); border-color: transparent; color: #14110a; width: min(100%, 22rem); justify-self: center; animation-delay: calc(var(--open) + 2.2s); }
+
+@keyframes pour { from { transform: translateY(-120dvh) rotate(calc(var(--turn) * -500deg)); } }
+@keyframes spend { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-6dvh); } }
+@keyframes visit { 0%, 100% { opacity: 0; } 8%, 88% { opacity: 1; } }
+@keyframes walk {
+  0% { transform: translateY(calc(7 * var(--step))); } 11% { transform: translateY(calc(5 * var(--step))); }
+  22%, 26% { transform: translateY(calc(5 * var(--step))); } 37%, 41% { transform: translateY(calc(4 * var(--step))); }
+  52%, 56% { transform: translateY(calc(3 * var(--step))); } 67%, 71% { transform: translateY(calc(2 * var(--step))); }
+  82%, 88% { transform: translateY(var(--step)); } 100% { transform: none; }
+}
+@keyframes leave { from { opacity: 1; } }
+@keyframes crown { from { opacity: 0; transform: translateX(-50%) scale(0.4); } }
+@keyframes flash { 12% { opacity: 1; } }
+@keyframes open { from { opacity: 0; transform: scale(1.35); filter: brightness(2.5); } }
+@keyframes rise { from { opacity: 0; transform: translateY(1.5rem); } }
