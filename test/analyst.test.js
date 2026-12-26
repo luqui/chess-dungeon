@@ -9,7 +9,7 @@ import { loadMaia } from '../maia.js'
 import { Game } from '../game.js'
 import { Book, boardAt, winPercent } from '../book.js'
 import { spawnEngine } from '../build/engine.mjs'
-import { seeded } from './fixture.js'
+import { at, seeded } from './fixture.js'
 
 const enginePath = fileURLToPath(new URL('../vendor/stockfish/stockfish-19-lite-single.js', import.meta.url))
 const book = new Book(JSON.parse(readFileSync(new URL('../book.json', import.meta.url))))
@@ -33,6 +33,15 @@ test('an advantage is stable only when nothing is happening', () => withEngine(a
   }
   for (const [name, [key, stable]] of Object.entries(cases)) {
     assert.equal(await analyst.isStable(key, 200), stable, name)
+  }
+}))
+
+test('a move is worth what the position after it is worth, so mistakes show before the reply', () => withEngine(async engine => {
+  const analyst = new Analyst(book, engine, { nodes: 20000 })
+  const lines = [['e2e4', 'f7f6'], ['e2e4', 'e7e5', 'd1h5', 'g7g6'], ['f2f3', 'e7e5', 'g2g4', 'd8h4'], ['a2a4', 'h7h5', 'a4a5']]
+  for (const line of lines) {
+    const [before, after] = [at(...line.slice(0, -1)), at(...line)]
+    assert.equal((await analyst.judge(before, line.at(-1))).cp, -(await analyst.best(after)), line.join(' '))
   }
 }))
 

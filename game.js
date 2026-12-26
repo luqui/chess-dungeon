@@ -94,7 +94,7 @@ export class Game {
     const uci = await this.opponent(this.#history, this.random)
     const { key } = applyUci(this.key, uci)
     const board = boardAt(key)
-    const cp = board.isCheckmate() ? -Infinity : board.isGameOver() ? 0 : await this.analyst.best(key)
+    const cp = await this.analyst.best(key)
     const mine = this.#history.at(-1)
     if (mine) mine.reached = Math.min(mine.reached, winPercent(cp))
     if (mine && givesAway(this.#high.percent, cp, this.advantage)) return this.#punish(cp)
