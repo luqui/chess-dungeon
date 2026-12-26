@@ -13,9 +13,10 @@ import { Refutation } from './refutation.js'
 //   is safe from then on.
 // - On the way back the opponent may choose other replies. One that leads to unstable
 //   ground that is not cleared is an ambush.
-// - A move that gives away `advantage` is a mistake, unless it is in the book. The trainee must refute it
-//   (`recovery`) to take it back, or die.
+// - A move that gives away `advantage` is a mistake, unless it is in the book. The
+//   trainee must refute it (`recovery`) to take it back, or die.
 // - A stable advantage opens a portal to town.
+// - `reclaimed` tells how many rooms of a lost trip came back on arriving here.
 //
 // `outcome` is null, or what the dungeon made of the trip, with a `result` of 'home'
 // or 'died'. `lesson` compares a move that ended something with a better one.
@@ -27,7 +28,7 @@ export class Expedition {
     Object.assign(this, { analyst, dungeon, opponent, color, advantage, random, onEnter })
     const { line, mistake } = dungeon.journey ?? { line: [] }
     this.line = new Line({ moves: line })
-    Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null })
+    Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, reclaimed: 0 })
     if (mistake) this.#err(mistake)
     this.line.onMove = onMove
   }
@@ -114,9 +115,10 @@ export class Expedition {
 
   // Takes stock of the ground where the trainee stands.
   async arrive() {
+    this.reclaimed = 0
     if (this.recovery || !this.line.length || (this.theirTurn && !this.line.isOver)) return
     this.footing = await this.#survey(this.key, this.line.isOver)
-    if (this.footing.stable) this.dungeon.clear(this.history)
+    if (this.footing.stable) this.reclaimed = this.dungeon.clear(this.history)
     this.#save()
   }
 

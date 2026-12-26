@@ -131,6 +131,23 @@ test('failing to refute a mistake loses the trip and its rooms, but not those br
   assert.equal(start({ storage }).trip.key, START)
 })
 
+test('the rooms of a lost run come back once the trainee holds the place where they fell', async () => {
+  const storage = memoryStorage()
+  const { trip } = start({ storage, replies: ['e7e5', 'b8c6'], moves: { g2g4: -250, a7a6: -400 }, better: 'd7d5' })
+  await turn(trip, 'e2e4')
+  await turn(trip, 'g1f3')
+  await trip.play('g2g4')
+  trip.analyst.best = async () => 250
+  await trip.play('a7a6')
+  const { trip: next, dungeon } = start({ storage, replies: ['e7e5', 'b8c6', 'g8f6'] })
+  await turn(next, 'e2e4')
+  assert.deepEqual([next.reclaimed, dungeon.carried], [0, 1])
+  await turn(next, 'g1f3')
+  assert.deepEqual([next.reclaimed, dungeon.carried, dungeon.grave], [2, 2, null])
+  await turn(next, 'b1c3')
+  assert.equal(next.reclaimed, 0)
+})
+
 test('leaving the page is no way out of a mistake', async () => {
   const { trip, storage } = start({ replies: ['e7e5'], moves: { g2g4: -250 } })
   await turn(trip, 'e2e4')

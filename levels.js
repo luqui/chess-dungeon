@@ -7,6 +7,8 @@ const NAMES = [
 // From torchlight at the entrance to the cold far below. Red is for danger only.
 const HUES = [50, 39, 27, 312, 290, 270, 248, 222, 192]
 
+export const LEVELS = NAMES.length
+
 // Levels go on forever. The opponent of each is stronger, up to the strongest there
 // is, and leads into lines down to a chance of `cutoff`.
 export function levelInfo(number) {

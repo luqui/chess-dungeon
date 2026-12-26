@@ -1,7 +1,6 @@
 import { boxIn, lineTo, widen } from './atlas.js'
 import { frame, inside as within, sideways } from './camera.js'
 import { newlyCleared } from './dungeon.js'
-import { fogImage } from './fog.js'
 import { headFor, stay } from './journey.js'
 import { placeLabels } from './labels.js'
 import { levelInfo } from './levels.js'
@@ -50,36 +49,44 @@ export class MapView {
   #hasArrived = false
   #clock = 0
   #lastFrame = null
-  #kindled = { rooms: new Set(), since: -Infinity }
+  // The rooms that were won or lost last, by whether they are lit.
+  #changed = { lit: new Set(), dark: new Set(), since: -Infinity }
   #frame = null
 
   constructor(element, atlas, book) {
     Object.assign(this, { element, atlas, book })
     this.deep = element.querySelector('.deep').getContext('2d')
     this.seen = element.querySelector('.seen').getContext('2d')
-    element.style.setProperty('--fog', fogImage())
   }
 
   // Shows a dungeon's plan, and the place that a line of moves has led to.
   // - `levelOf` maps a room's position to its level. It is only asked again for a new plan.
   // - `isExplored` and `isCleared` tell that about a wing.
-  // - `focus` is the element whose place on the page is clear.
-  show(plan, line, { levelOf, isExplored, isCleared, focus }) {
+  // - `grave` is the line to a place to be marked, or null.
+  // - `focus` is the element whose place on the page is clear, and `namesIn` the one
+  //   where names may lie.
+  // - `share` is how much of that place the whole dungeon takes up.
+  show(plan, line, { levelOf, isExplored, isCleared, focus, namesIn = focus, share = SHARES.whole, grave = null }) {
     const { width, height, left, top } = this.element.getBoundingClientRect()
-    const clear = focus.getBoundingClientRect()
     const resized = this.panel?.width !== width || this.panel?.height !== height
     if (resized) this.#resize(width, height)
-    this.focus = { x: clear.left - left, y: clear.top - top, width: clear.width, height: clear.height }
+    const placeOf = part => {
+      const { x, y, width, height } = part.getBoundingClientRect()
+      return { x: x - left, y: y - top, width, height }
+    }
+    Object.assign(this, { focus: placeOf(focus), names: placeOf(namesIn) })
     if (this.plan !== plan) {
       const sameDungeon = this.plan?.answers === plan.answers
-      const rooms = new Set(sameDungeon ? newlyCleared(this.plan, plan) : [])
-      if (rooms.size) this.#kindled = { rooms, since: this.#clock }
+      const keysOf = rooms => new Set(rooms.map(room => room.key))
+      const lit = keysOf(sameDungeon ? newlyCleared(this.plan, plan) : [])
+      const dark = keysOf(sameDungeon ? newlyCleared(plan, this.plan) : [])
+      if (lit.size || dark.size) this.#changed = { lit, dark, since: this.#clock }
       if (!sameDungeon) this.#view = null
       Object.assign(this, { plan, levelOf })
     }
-    Object.assign(this, { isExplored, isCleared, here: this.atlas.find(line) })
+    Object.assign(this, { isExplored, isCleared, here: this.atlas.find(line), grave: grave && this.atlas.find(grave) })
     this.#highlight = null
-    this.#travel(resized)
+    this.#travel(resized, share)
     this.#request()
   }
 
@@ -106,9 +113,9 @@ export class MapView {
     }
   }
 
-  #travel(resized) {
+  #travel(resized, share) {
     const wing = this.here
-    const box = frame(wing.shape, this.focus, wing.parent ? SHARES.wing : SHARES.whole)
+    const box = frame(wing.shape, this.focus, wing.parent ? SHARES.wing : share)
     box.x += sideways(boxIn({ wing, box }, this.atlas.root), this.panel)
     const target = { wing, box }
     if (sameView(this.#journey?.target, target) && this.#view && !resized) return
@@ -135,7 +142,7 @@ export class MapView {
     if (!this.#hasArrived && !this.#labelled && this.#clock >= this.#journey.until) {
       this.#hasArrived = true
       this.#labels = placeLabels({
-        ...this, view: this.#view,
+        ...this, focus: this.names, view: this.#view,
         measure: (text, size) => { this.seen.font = `${size}px ${FONT}`; return this.seen.measureText(text).width },
       })
     }
@@ -150,8 +157,9 @@ export class MapView {
     if (this.#highlight) this.#drawFrame(this.#highlight, '#ffcf70')
     this.#drawLabels()
     for (const box of this.fallen) this.#drawFallen(box)
+    if (this.grave) this.#drawGrave()
     const isMoving = !this.#hasArrived || this.#labelled < 1
-    if (isMoving || this.unfinished || this.#clock - this.#kindled.since < KINDLE_MS) this.#request()
+    if (isMoving || this.unfinished || this.#clock - this.#changed.since < KINDLE_MS) this.#request()
   }
 
   // The part of the plan for a wing. The wing of uncharted moves shares its parent's.
@@ -265,15 +273,16 @@ export class MapView {
       return this.#stroke(this.deep, `hsl(${hue} 45% 62% / 0.75)`, 1, box)
     }
     const { seen } = this
-    const room = [...this.#kindled.rooms].find(r => r.key === key)
-    const heat = room ? clamp((this.#clock - this.#kindled.since) / KINDLE_MS) : 1
+    const progress = clamp((this.#clock - this.#changed.since) / KINDLE_MS)
+    const heat = this.#changed.lit.has(key) ? progress : 1
+    const ember = this.#changed.dark.has(key) ? 1 - progress : 0
     const lit = state === 'cleared'
-    const flash = heat < 1 ? Math.sin(Math.PI * heat) : 0
+    const flash = heat < 1 ? Math.sin(Math.PI * heat) : 0.8 * ember
     const light = (lit ? 54 : 22) * Math.min(1, heat * 2) + 40 * flash
     seen.save()
     seen.shadowColor = lit ? `hsl(35 95% 60% / ${0.7 * heat})` : 'rgb(0 0 0 / 0.9)'
     seen.shadowBlur = Math.min(10, 2 + smallest(box) / 5) * (window.devicePixelRatio || 1)
-    seen.fillStyle = `hsl(${hue} ${lit ? 58 : 20}% ${light}%)`
+    seen.fillStyle = `hsl(${hue} ${lit ? 58 : 20 + 38 * ember}% ${light}%)`
     this.#fill(seen, wing, box)
     seen.restore()
   }
@@ -301,6 +310,23 @@ export class MapView {
     this.seen.beginPath()
     this.seen.roundRect(x - 2, y - 2, width + 4, height + 4, 5)
     this.seen.stroke()
+  }
+
+  // Marks the place where rooms can be won back, or the way to it from the edge of the panel.
+  #drawGrave() {
+    const { seen, panel } = this
+    const box = boxIn(this.#view, this.grave)
+    const keep = (value, low, high) => Math.min(high, Math.max(low, value))
+    const x = keep(box.x + box.width / 2, 14, panel.width - 14)
+    const y = keep(box.y + box.height / 2, Math.min(this.focus.y + 14, panel.height - 14), panel.height - 26)
+    seen.save()
+    Object.assign(seen, { fillStyle: '#ffd98a', strokeStyle: '#2a1c05', lineWidth: 3, lineJoin: 'round', textAlign: 'center', textBaseline: 'middle' })
+    seen.font = '22px sans-serif'
+    seen.shadowColor = '#ffb84d'
+    seen.shadowBlur = 12 * (window.devicePixelRatio || 1)
+    seen.strokeText('\u265A\uFE0E', x, y)
+    seen.fillText('\u265A\uFE0E', x, y)
+    seen.restore()
   }
 
   #drawFallen(box) {

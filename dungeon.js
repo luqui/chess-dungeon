@@ -30,7 +30,9 @@ const keysOf = history => [START, ...history.map(h => h.key)]
 // The rooms that one colour can meet, and which of them the trainee has cleared.
 // `predict` maps a rating and the moves so far to { uci: probability }.
 //
-// Rooms cleared on a trip only stay cleared once the trainee is home.
+// Rooms cleared on a trip only stay cleared once the trainee is home. Those of a trainee
+// who dies lie in a grave there. Clearing that place brings them back into the trip, but
+// the next death takes its place.
 //
 // A door is an opponent's reply. It is open when the opponent of the level leads
 // there with a chance of at least the level's cutoff, given the trainee's moves.
@@ -46,17 +48,29 @@ export class Dungeon {
     // - `trip` lists the rooms cleared since the trainee left town, and `journey` is
     //   where they are, or null in town.
     // - `fallen` lists where trips were lost.
+    // - `grave` is the last of those, as { line, rooms }, if there were rooms to lose.
+    // - `best` is the most rooms brought home at once.
     // - `replies` caches predictions for this level.
-    const fresh = { version: 2, level: 1, rooms: {}, trip: [], journey: null, fallen: [], replies: {} }
+    const fresh = { version: 2, level: 1, rooms: {}, trip: [], journey: null, fallen: [], grave: null, best: 0, replies: {} }
     const saved = JSON.parse(storage.getItem(this.storageKey) ?? '{}')
     this.state = { ...fresh, ...(saved.version || !saved.level ? saved : modernize(saved)) }
   }
 
   get level() { return levelInfo(this.state.level) }
   get journey() { return this.state.journey }
+  get best() { return this.state.best }
+  // Where rooms can be won back, as { line, count }, or null.
+  get grave() {
+    const { grave } = this.state
+    return grave && { line: grave.line, count: this.#count(grave.rooms) }
+  }
+  get wayToGrave() {
+    let key = START
+    return new Set(this.state.grave?.line.map(uci => (key = applyUci(key, uci).key)))
+  }
   // How many rooms are cleared, and how many of those are not yet home.
-  get score() { return Object.keys(this.state.rooms).filter(key => this.#counts(key) && this.isCleared(key)).length }
-  get carried() { return this.state.trip.filter(key => this.#counts(key)).length }
+  get score() { return this.#count(Object.keys(this.state.rooms).filter(key => this.isCleared(key))) }
+  get carried() { return this.#count(this.state.trip) }
 
   isCleared(key) { return !!this.state.rooms[key]?.cleared }
 
@@ -90,18 +104,23 @@ export class Dungeon {
     this.#save()
   }
 
-  // Clears the rooms on the way to a place.
+  // Clears the rooms on the way to a place. Returns how many were lost before and came
+  // back by reaching a grave.
   clear(history) {
     this.enter(history)
     const { state } = this
     const passed = new Set(keysOf(history))
-    for (const key of passed) {
+    const place = [...this.wayToGrave].at(-1)
+    const regained = passed.has(place) ? state.grave.rooms : []
+    if (regained.length) state.grave = null
+    for (const key of new Set([...passed, ...regained])) {
       if (!state.rooms[key] || this.isCleared(key)) continue
       state.rooms[key].cleared = true
       state.trip.push(key)
     }
     state.fallen = state.fallen.filter(key => !passed.has(key))
     this.#save()
+    return this.#count(regained)
   }
 
   saveJourney(journey) {
@@ -109,21 +128,24 @@ export class Dungeon {
     this.#save()
   }
 
-  // Ends a trip in town. Resolves to { banked, cleared, rose }: how many rooms came
-  // home, the clearance, and whether that opened the next level.
+  // Ends a trip in town. Resolves to { banked, isRecord, cleared, rose }: how many rooms came
+  // home, whether that is the most so far, the clearance, and whether that opened the next level.
   async goHome() {
     const banked = this.carried
+    const isRecord = banked > this.best
+    this.state.best = Math.max(banked, this.best)
     this.#endTrip()
     const cleared = await this.clearance()
     const rose = cleared >= GOAL
     if (rose) Object.assign(this.state, { level: this.state.level + 1, replies: {} })
     this.#save()
-    return { banked, cleared, rose }
+    return { banked, isRecord, cleared, rose }
   }
 
   // Loses a trip at the end of a line. Resolves to { lost }, how many rooms went with it.
   async die(history) {
     const lost = this.carried
+    this.state.grave = lost ? { line: history.map(h => h.uci), rooms: this.state.trip } : null
     for (const key of this.state.trip) this.state.rooms[key].cleared = false
     const place = keysOf(history).at(-1)
     if (place !== START && !this.state.fallen.includes(place)) this.state.fallen.push(place)
@@ -133,7 +155,8 @@ export class Dungeon {
   }
 
   #endTrip() { Object.assign(this.state, { trip: [], journey: null }) }
-  #counts(key) { return key !== START && turnOf(key) === this.color }
+  // How many of these positions are rooms: those where the trainee is to move, outside of town.
+  #count(keys) { return keys.filter(key => key !== START && turnOf(key) === this.color).length }
 
   // The opponent of this level, as a style.
   style = async history => {
