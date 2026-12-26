@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { describeTrip } from '../dungeonview.js'
 import { MATE_CP } from '../engine.js'
-import { evalFor, limitFor } from '../wording.js'
+import { captions, ending, gate, news, noteOnMove, pointing, remarks, rules, standing } from '../voice.js'
+import { evalFor, limitFor, moveText } from '../wording.js'
+import { at } from './fixture.js'
 
 test("evals are told from White's side, whoever they are for", () => {
   assert.deepEqual([evalFor('w', 430), evalFor('b', 430)], ['+4.3', '−4.3'])
@@ -12,12 +13,67 @@ test("evals are told from White's side, whoever they are for", () => {
   assert.deepEqual([limitFor('w', 200), limitFor('b', 200)], ['above +2.0', 'below −2.0'])
 })
 
-test('a trip as Black tells its evals from the side of White', () => {
-  const about = { level: { number: 1, name: 'The Open File' }, goal: 0.7, score: 3, color: 'b' }
-  const home = describeTrip({ result: 'home', via: 'portal', cp: 250, banked: 1, cleared: 0.2, rose: false }, about)
-  assert.match(home.reason, /−2\.5/)
-  // White refutes a mistake of Black.
-  const lesson = { played: { san: 'a3', cp: -100 }, better: { san: 'Qxe5', cp: 400 } }
-  const { reason } = describeTrip({ result: 'died', lost: 1 }, { ...about, lesson })
-  assert.match(reason, /a3 leaves −1\.0, and Qxe5 was \+4\.0/)
+test('a move is told with its number', () => {
+  const line = [{ san: 'e4' }, { san: 'c5' }, { san: 'Nf3' }]
+  assert.deepEqual([0, 1, 2, 3].map(n => moveText(line.slice(0, n))), ['', '1. e4', '1…c5', '2. Nf3'])
+})
+
+const place = { name: 'Italian Game', move: '3. Bc4' }
+const level = { number: 2, name: 'The Back Rank', rating: 1200 }
+const history = [{ key: at('e2e4') }]
+const recovery = { san: 'Nxe5', best: 20, cp: -360, hold: 150, held: 0, evals: [360] }
+const as = (color, more) => ({ color, side: color, history, ...more })
+const refuting = more => as('w', { side: 'b', recovery: { ...recovery, ...more } })
+const calm = { stable: true, portal: false, cp: 0 }
+
+const standings = {
+  'Refute Nxe5': refuting(),
+  Refuted: refuting({ done: true, held: 3, evals: [360, 330] }),
+  'Try again': as('w', { refuted: { san: 'Nxe5' }, footing: calm, free: true }),
+  'At the gate': as('b', { history: [] }),
+  Stable: as('w', { footing: calm, free: true }),
+  Cleared: as('w', { footing: { ...calm, stable: false }, free: true }),
+  Unstable: as('w', { footing: { ...calm, stable: false }, free: false }),
+  Portal: as('b', { footing: { stable: true, portal: true, cp: 250 }, free: true }),
+  Slide: as('w', { review: { moves: [1, 2], highCp: 100, cp: -120 } }),
+}
+
+test('the title names where the trainee stands', () => {
+  for (const [title, game] of Object.entries(standings)) assert.equal(standing(game, true).title, title)
+  assert.equal(standing(as('w', { footing: null }), true), null)
+  assert.equal(standing(as('w', { history: [] }), false).title, 'Practice')
+})
+
+test('evals in what is said are for the right side', () => {
+  assert.match(standing(standings.Portal, true).detail, /−2\.5/)
+  assert.match(standing(refuting(), true).detail, /\+0\.2 to −3\.6\. Play Black and stay below −1\.5/)
+  assert.match(standing(standings.Refuted, true).detail, /−3\.3/)
+  assert.match(news({ result: 'home', via: 'portal', cp: 250, banked: 1 }, { color: 'b', level }).detail, /−2\.5/)
+})
+
+test('all that is said is short, plain and in one style', () => {
+  const said = [
+    ...Object.values(standings).map(game => standing(game, true)),
+    ...Object.values(standings).map(game => standing({ ...game, side: 'w', color: 'w' }, true)),
+    remarks.ambush({ color: 'b', san: 'c5' }), remarks.reclaimed(12), remarks.repaired('Nf3', 'h3'), remarks.same('h3'), remarks.held('Nxe5'),
+    pointing.back, pointing.fog, pointing.stuck, pointing.move('Nf3', true), pointing.move('Nf3', false),
+    ...['died', 'won', 'drawn', 'lost'].map(result => ending({ result, cp: 200, lost: 12 }, { side: 'w', key: at('e2e4') })),
+    ...[{ seen: 0, isTheory: true }, { seen: 3, isTheory: true }, { isTheory: false }, { isTheory: true, cost: [20, -130] }]
+      .map(about => ({ note: noteOnMove('w', { san: 'Nf3', ...about }) })),
+    news({ result: 'died', lost: 12 }, { place }), news({ result: 'died', lost: 0 }, { place }),
+    ...['portal', 'walk'].map(via => news({ result: 'home', via, cp: 200, banked: 3, isRecord: true, rose: true }, { color: 'w', level })),
+    ...rules(0.7).map(([title, detail]) => ({ title, detail })),
+  ]
+  for (const { title, detail, note } of said) {
+    if (title !== undefined) assert.match(title, /^[A-Z0-9][^.!?]{2,24}$/, title)
+    for (const text of [detail, note].filter(Boolean)) {
+      assert.match(text, /^[A-Z0-9].*\.$|^[a-hNBRQKO]\S*(: | ).*\.$/, text)
+      assert.doesNotMatch(text, /!|undefined|NaN|  /, text)
+      for (const sentence of text.split(/(?<!\d)\. /)) assert.ok(sentence.split(' ').length <= 20, sentence)
+    }
+  }
+  for (const label of [
+    captions.found(1, 8), captions.held(1, 6), captions.stake(1), captions.won(2, 'w'), captions.outside, gate.name('w'),
+    gate.level(level), gate.progress(0.4, 0.7), gate.rooms({ score: 23, best: 6, carried: 0 }), gate.rooms({ score: 23, best: 6, carried: 2 }), gate.rooms({ score: 0 }), gate.grave(2, place), gate.action(true),
+  ]) assert.doesNotMatch(label, /[.!]$|undefined|NaN/, label)
 })

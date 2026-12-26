@@ -2,6 +2,11 @@ import { MATE_CP } from './engine.js'
 
 export const plural = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`
 export const percent = fraction => `${Math.floor(100 * fraction + 1e-6)}%`
+// The last move of a line, with its number.
+export const moveText = history => {
+  const i = history.length - 1
+  return i < 0 ? '' : `${Math.floor(i / 2) + 1}${i % 2 ? '\u2026' : '. '}${history[i].san}`
+}
 export const colorName = color => (color === 'w' ? 'White' : 'Black')
 
 const signed = cp =>

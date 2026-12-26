@@ -10,7 +10,7 @@ import { fakeScreen } from './screen.js'
 
 const book = new Book(JSON.parse(readFileSync(new URL('../book.json', import.meta.url))))
 const panel = { width: 390, height: 200 }
-const focus = { getBoundingClientRect: () => ({ left: 10, top: 60, width: 370, height: 120 }) }
+const focus = { getBoundingClientRect: () => ({ x: 10, y: 60, width: 370, height: 120 }) }
 const line = ['e2e4', 'e7e5', 'g1f3', 'b8c6']
 
 const popular = async (rating, moves) => {
