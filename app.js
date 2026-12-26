@@ -14,11 +14,12 @@ import { Game } from './game.js'
 import { givesAway, goodOptions } from './judgement.js'
 import { levelInfo } from './levels.js'
 import { MapView } from './mapview.js'
-import { RATINGS, loadMaia } from './maia.js'
+import { RATINGS } from './maia.js'
 import { humanStyle, opponent, perfectStyle } from './opponent.js'
 import { watchPointer } from './pointer.js'
 import { analysisUrl } from './record.js'
 import { RECOVERY_MOVES } from './refutation.js'
+import { connect } from './remote.js'
 import { layoutTree } from './treelayout.js'
 import { drawTree } from './treeview.js'
 import { colorName, evalFor, limitFor, percent, plural } from './wording.js'
@@ -37,25 +38,7 @@ function startEngine() {
   return engine
 }
 
-const maias = new Map()
-function maiaRated(rating) {
-  if (!maias.has(rating)) {
-    const loading = fetch(`vendor/maia/maia-${rating}.pb.gz`).then(async response => {
-      if (!response.ok) throw new Error('the opponent could not load')
-      return loadMaia(await response.arrayBuffer())
-    })
-    loading.catch(() => maias.delete(rating))
-    maias.set(rating, loading)
-  }
-  return maias.get(rating)
-}
-
-async function predict(rating, moves) {
-  const maia = await maiaRated(String(rating))
-  // Entering a level takes many predictions, and the page should not freeze.
-  await wait(0)
-  return maia(moves)
-}
+const predict = connect(new Worker('maiaworker.js', { type: 'module' }))
 const styleNamed = name =>
   name === STOCKFISH ? perfectStyle(book, analyst) : humanStyle(book, moves => predict(name, moves))
 const levelNamed = name => (name === STOCKFISH ? RATINGS.length : RATINGS.indexOf(Number(name))) + 1
