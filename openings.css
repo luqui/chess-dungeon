@@ -48,13 +48,15 @@ button { cursor: pointer; }
   .icon:hover { color: var(--text); background: rgb(255 255 255 / 0.06); }
 }
 
-/* The clearance of a level, with a mark at its goal */
+/* The loot of a level: what is home, and what is on the way */
 .bar {
-  position: relative; display: block; height: 4px; border-radius: 2px;
-  background: linear-gradient(hsl(var(--hue) 65% 60%) 0 0) no-repeat 0 / calc(var(--cleared, 0) * 100%) 100%, var(--border);
-  transition: background-size 1.2s ease-out;
+  position: relative; display: block; height: 4px; border-radius: 2px; overflow: hidden; background: var(--border);
 }
-.bar::after { content: ''; position: absolute; left: calc(var(--goal, 1) * 100%); top: -2px; bottom: -2px; width: 2px; background: var(--text); }
+.bar::before, .bar::after {
+  content: ''; position: absolute; inset: 0; border-radius: 2px; background: hsl(var(--hue) 65% 60%);
+  transform-origin: left; transform: scaleX(var(--home, 0)); transition: transform 1.2s ease-out;
+}
+.bar::before { opacity: 0.4; transform: scaleX(var(--carried, 0)); }
 
 /* Play: a column with the board on top, or beside it when there is room */
 #play { height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); max-width: 62dvh; }
@@ -220,7 +222,7 @@ body.dungeon #explored { cursor: pointer; }
 .levels i.here { background: hsl(var(--hue) 65% 60%); box-shadow: 0 0 0 2px hsl(var(--hue) 16% 8%), 0 0 0 3.5px hsl(var(--hue) 65% 60%); }
 .gate .bar { grid-area: 5 / 1 / 6 / 3; margin: 0.25rem 0; }
 .gate .progress { grid-area: 6 / 1; font-size: 0.85rem; min-height: 1.2rem; }
-.gate .rooms { grid-area: 7 / 1; font-size: 0.85rem; color: hsl(var(--hue) 10% 66%); }
+.gate .best { grid-area: 7 / 1; font-size: 0.85rem; color: hsl(var(--hue) 10% 66%); }
 .gate .hoard { grid-area: 8 / 1 / 9 / 3; display: flex; gap: 0.7rem; font-size: 0.85rem; }
 .hoard:empty { display: none; }
 .hoard span { display: flex; align-items: flex-end; gap: 0.15rem; }

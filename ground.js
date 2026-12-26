@@ -92,8 +92,7 @@ function drawFallen(context, box) {
 //   survey gets further.
 // - `isWaiting` tells whether parts of the atlas were missing.
 //
-// It is told about the dungeon as MapView.show is. `dropped` holds the rooms whose loot is
-// elsewhere.
+// It is told about the dungeon as MapView.show is.
 export class Survey {
   shapes = []
   known = new Set()
@@ -103,8 +102,8 @@ export class Survey {
   #marks = []
   #spent = 0
 
-  constructor(view, { atlas, plan, panel, focus, levelOf, isExplored, isCleared, dropped }) {
-    Object.assign(this, { atlas, panel, focus, levelOf, isExplored, isCleared, dropped })
+  constructor(view, { atlas, plan, panel, focus, levelOf, isExplored, isCleared, hasLoot }) {
+    Object.assign(this, { atlas, panel, focus, levelOf, isExplored, isCleared, hasLoot })
     // Whether the trainee moves first.
     this.isFirst = plan.answers
     const top = widen(view, panel)
@@ -193,16 +192,16 @@ export class Survey {
     this.#add('seen', wing, box, { fill, alpha: alpha * (1 - clamp(excess / SURROUNDING)) })
   }
 
-  // Shows the loot of a room in its corner, if it is a room with loot.
+  // Shows the loot of a room in its corner, if it has some.
   #addLoot(wing, box, layer, alpha = 1) {
     const share = alpha * emergence(box, ROOMY)
     const isRoom = (lineTo(wing).length % 2 === 0) === this.isFirst
     if (!share || !wing.parent || !isRoom) return
-    const { key } = this.atlas.enter(wing.parent, wing.uci)
-    if (this.dropped.has(key)) return
+    const room = this.atlas.enter(wing.parent, wing.uci)
+    if (!this.hasLoot(room)) return
     const size = Math.min(LOOT, 0.45 * smallest(box))
     const [x, y] = [box.x + box.width - 0.7 * size, box.y + box.height - 0.7 * size]
-    this.#marks.push({ layer, draw: context => drawLoot(context, lootOf(key), x, y, size, share) })
+    this.#marks.push({ layer, draw: context => drawLoot(context, lootOf(room.key), x, y, size, share) })
   }
 
   #addUndiscovered(wing, box, alpha) {

@@ -118,7 +118,7 @@ export class Expedition {
     this.reclaimed = 0
     if (this.recovery || !this.line.length || (this.theirTurn && !this.line.isOver)) return
     this.footing = await this.#survey(this.key, this.line.isOver)
-    if (this.footing.stable) this.reclaimed = this.dungeon.clear(this.history)
+    if (this.footing.stable) this.reclaimed = this.dungeon.clear(this.history, this.footing.portal)
     this.#save()
   }
 

@@ -62,11 +62,11 @@ test('all that is said is short, plain and in one style', () => {
       .map(about => ({ note: noteOnMove('w', { san: 'Nf3', ...about }) })),
     news({ result: 'died', lost: 12 }, { place }), news({ result: 'died', lost: 0 }, { place }),
     ...['portal', 'walk'].map(via => news({ result: 'home', via, cp: 200, banked: 3, isRecord: true, rose: true }, { color: 'w', level })),
-    ...rules(0.7).map(([title, detail]) => ({ title, detail })),
+    ...rules(500).map(([title, detail]) => ({ title, detail })),
   ]
   const labels = [
     captions.found(1, 8), captions.held(1, 6), captions.stake(1), captions.won(2, 'w'), captions.outside, gate.name('w'),
-    gate.level(level), gate.progress(0.4, 0.7), gate.rooms({ score: 23, best: 6, carried: 0 }), gate.rooms({ score: 23, best: 6, carried: 2 }), gate.rooms({ score: 0 }), gate.grave(2, place), gate.action(true),
+    gate.level(level), gate.progress({ home: 123, goal: 500 }, 2), gate.haul({ best: 6, carried: 0 }), gate.haul({ best: 6, carried: 2 }), gate.haul({ best: 0, carried: 0 }), captions.progress({ home: 123, goal: 500 }), gate.grave(2, place), gate.action(true),
   ]
   for (const text of [...said.flatMap(words => Object.values(words).flat()), ...labels]) {
     assert.doesNotMatch(text, /rooms? (\w+ )?(brought|at stake|lost|to win back|you lost)|(lose|bring|win|new) (\w+ )?(rooms?|them)/, `rooms stay where they are: ${text}`)

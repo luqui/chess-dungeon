@@ -1,21 +1,21 @@
 import { lootIcon, sorted } from './loot.js'
 import { captions } from './voice.js'
-import { percent } from './wording.js'
 
-// Shows how much of a level is cleared, on an element that holds a `.bar`.
-export function drawClearance(element, { cleared, goal, hue }) {
+// Shows the loot of a level, on an element that holds a `.bar`.
+export function drawProgress(element, { progress, hue }) {
+  const { home, carried, goal } = progress
   const bar = element.querySelector('.bar')
-  bar.setAttribute('aria-label', `${percent(cleared)} of the level cleared, goal ${percent(goal)}`)
-  bar.style.setProperty('--cleared', cleared)
-  bar.style.setProperty('--goal', goal)
+  bar.setAttribute('aria-label', captions.progress(progress))
+  bar.style.setProperty('--home', Math.min(1, home / goal))
+  bar.style.setProperty('--carried', Math.min(1, (home + carried) / goal))
   element.style.setProperty('--hue', hue)
 }
 
-export function drawDungeon(element, { level, goal, cleared }) {
-  drawClearance(element, { cleared, goal, hue: level.hue })
+export function drawDungeon(element, { level, progress }) {
+  drawProgress(element, { progress, hue: level.hue })
   element.querySelector('#level').textContent = level.name
   element.querySelector('#depth').textContent = `Level ${level.number}`
-  element.querySelector('#cleared').textContent = `${percent(cleared)} cleared`
+  element.querySelector('#progress').textContent = captions.progress(progress)
 }
 
 const MOST_ICONS = 5

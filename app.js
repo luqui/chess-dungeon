@@ -4,8 +4,8 @@ import { MARKER_TYPE, Markers } from './vendor/cm-chessboard/src/extensions/mark
 import { PromotionDialog } from './vendor/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
 import { Analyst } from './analyst.js'
 import { Book, START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
-import { Atlas } from './atlas.js'
-import { Dungeon, GOAL, clearanceOf } from './dungeon.js'
+import { Atlas, around } from './atlas.js'
+import { Dungeon, GOAL } from './dungeon.js'
 import { drawDungeon, drawStake } from './dungeonview.js'
 import { drawDuel } from './duelview.js'
 import { Engine } from './engine.js'
@@ -119,11 +119,9 @@ const drawGates = () => gates.forEach(gate =>
 async function renderGate({ element, color, map }) {
   const at = dungeons[color]
   const { grave } = at
-  const about = { color, dungeon: at, goal: GOAL, place: grave && placeOf(new Line({ moves: grave.line }).history) }
-  drawGate(element, { ...about, cleared: null })
+  drawGate(element, { color, dungeon: at, place: grave && placeOf(new Line({ moves: grave.line }).history) })
   const surveyed = await at.plan()
   if (game) return
-  drawGate(element, { ...about, cleared: clearanceOf(surveyed) })
   map.show(surveyed, [], { ...knowledgeOf(color), focus: element, namesIn: element.querySelector('.view'), share: 1, grave })
 }
 
@@ -308,7 +306,7 @@ function render() {
   $('dungeon').hidden = !dungeon
   if (dungeon) {
     drawDungeon($('dungeon'), {
-      level: dungeon.level, goal: GOAL, cleared: plan ? clearanceOf(plan) : 0,
+      level: dungeon.level, progress: dungeon.progress,
     })
     document.body.style.setProperty('--hue', levelInfo(levelReached(history)).hue)
   }
@@ -361,6 +359,7 @@ function knowledgeOf(color) {
       return nodes.get(key)?.level || dungeons[color].level.number
     },
     isExplored: ({ parent, uci }) => explorer.count(color, parent.key, uci) > 0,
+    hasLoot: wing => dungeons[color].hasLoot(around(wing).map(({ key }) => key).reverse()),
     isCleared: ({ parent, uci }) => dungeons[color].isCleared(applyUci(parent.key, uci).key),
   }
 }
