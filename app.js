@@ -21,7 +21,7 @@ import { analysisUrl } from './record.js'
 import { RECOVERY_MOVES } from './refutation.js'
 import { layoutTree } from './treelayout.js'
 import { drawTree } from './treeview.js'
-import { colorName, pawns, percent, plural } from './wording.js'
+import { colorName, evalFor, limitFor, percent, plural } from './wording.js'
 
 const REPLY_DELAY_MS = 250
 const STOCKFISH = 'Stockfish'
@@ -205,22 +205,22 @@ const attempt = uci => run(async () => {
   await follow(current, result)
 })
 
-function praise({ recovery, history }, san, seen) {
-  if (recovery) return `${san} works, from ${pawns(recovery.evals.at(-2))} to ${pawns(recovery.evals.at(-1))}.`
+function praise({ recovery, history, side }, san, seen) {
+  if (recovery) return `${san} works, from ${evalFor(side, recovery.evals.at(-2))} to ${evalFor(side, recovery.evals.at(-1))}.`
   if (!book.has(history.at(-1).from)) return `${san} is good.`
   return seen ? `${san} is good. Chosen ${plural(seen, 'time')} before.` : `${san} is good, and new to you.`
 }
 
-function sayMistake({ side, recovery: { san, cp, best, hold } }) {
+function sayMistake({ color, side, recovery: { san, cp, best, hold } }) {
   const task = hold > 0 ? 'reach a stable advantage' : 'show that the advantage is gone'
-  say(`${san} takes you from ${pawns(best)} to ${pawns(cp)}. Now play ${colorName(side)} and ${task}${dungeon ? ', or die' : ''}.`, 'bad')
+  say(`${san} takes you from ${evalFor(color, best)} to ${evalFor(color, cp)}. Now play ${colorName(side)} and ${task}${dungeon ? ', or die' : ''}.`, 'bad')
 }
 
 // Tells of a portal, once the trainee has arrived at one.
-function sayPortal({ outcome, free, footing, refuted }) {
+function sayPortal({ color, outcome, free, footing, refuted }) {
   if (outcome || refuted || !free || !footing.portal) return
   say(boardAt(game.key).isCheckmate() ? 'Checkmate! There is a portal to town.'
-    : `You have a stable advantage of ${pawns(footing.cp)}. There is a portal to town.`, 'good')
+    : `You have a stable advantage of ${evalFor(color, footing.cp)}. There is a portal to town.`, 'good')
 }
 
 async function follow(current, result) {
@@ -228,11 +228,11 @@ async function follow(current, result) {
   if (result === 'mistake') sayMistake(current)
   if (result === 'slide') {
     const { moves, cp, highCp } = current.review
-    say(`You slid from ${pawns(highCp)} to ${pawns(cp)} over ${moves.length} moves. Step back and improve one.`, 'bad')
+    say(`You slid from ${evalFor(current.color, highCp)} to ${evalFor(current.color, cp)} over ${moves.length} moves. Step back and improve one.`, 'bad')
   }
   if (result === 'refuted') {
     recoveries++
-    say(`Refuted, at ${pawns(current.recovery.evals.at(-1))}! That is why ${current.recovery.san} was a mistake.`, 'good')
+    say(`Refuted, at ${evalFor(current.side, current.recovery.evals.at(-1))}! That is why ${current.recovery.san} was a mistake.`, 'good')
   }
   if (result === 'ambush') say(`Ambush! ${colorName(turnOf(current.history.at(-1).from))} plays ${current.history.at(-1).san} this time.`, 'bad')
   if (result === 'back') say(`Back at ${lineText(current.history)}`)
@@ -304,7 +304,7 @@ function render() {
 
   $('talk').hidden = !!outcome
   $('standing').hidden = !recovery
-  $('standing').textContent = recovery ? pawns(recovery.evals.at(-1)) : ''
+  $('standing').textContent = recovery ? evalFor(game.side, recovery.evals.at(-1)) : ''
   $('fight').hidden = !isFight
   $('back').hidden = !dungeon || !game.free
   $('portal').hidden = !dungeon || !game.free || !game.footing.portal
@@ -351,7 +351,7 @@ function renderTree() {
   const found = options.filter(m => explorer.count(color, here, m.uci)).length
   $('caption').textContent = [
     game.paused ? `Refuted in ${plural(recovery.held, 'move')}`
-      : recovery && !outcome ? `Refute it: ${recovery.held} of ${RECOVERY_MOVES} moves held, stay above ${pawns(recovery.hold)}`
+      : recovery && !outcome ? `Refute it: ${recovery.held} of ${RECOVERY_MOVES} moves held, stay ${limitFor(game.side, recovery.hold)}`
       : options.length ? `${found} of ${plural(options.length, 'good move')} found`
       : outcome || book.has(here) ? '' : 'Out of theory',
     dungeon ? '' : `${plural(explorer.wins(color), 'line')} won as ${colorName(color)}`,
@@ -378,7 +378,7 @@ function renderOutcome() {
   $('again').textContent = dungeon ? 'Set out' : 'Again'
   if (dungeon) {
     const { figure, reason, summary } = describeTrip(game.outcome, {
-      level: dungeon.level, goal: GOAL, score: dungeon.score, lesson: game.lesson,
+      level: dungeon.level, goal: GOAL, score: dungeon.score, color: game.color, lesson: game.lesson,
     })
     $('eval').textContent = figure
     $('reason').textContent = reason
@@ -388,7 +388,7 @@ function renderOutcome() {
 
   const { result, cp, lesson } = game.outcome
   const { recovery, review } = game
-  $('eval').textContent = pawns(cp)
+  $('eval').textContent = evalFor(game.side, cp)
   $('reason').textContent =
     result === 'won' ? `You win. ${boardAt(game.key).isCheckmate() ? 'That is checkmate' : 'Your advantage is stable'}.`
     : result === 'drawn' ? 'A draw, without a mistake.'
