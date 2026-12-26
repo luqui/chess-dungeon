@@ -200,7 +200,7 @@ function praise({ recovery, history, side }, san, seen) {
 }
 
 function sayMistake({ color, side, recovery: { san, cp, best, hold } }) {
-  const task = hold > 0 ? 'reach a stable advantage' : 'show that the advantage is gone'
+  const task = hold > 0 ? 'reach a stable advantage' : 'show that much of the advantage is gone'
   say(`${san} takes you from ${evalFor(color, best)} to ${evalFor(color, cp)}. Now play ${colorName(side)} and ${task}${dungeon ? ', or die' : ''}.`, 'bad')
 }
 

@@ -1,5 +1,4 @@
 import { applyUci, boardAt, centipawns, winPercent } from './book.js'
-import { worth } from './judgement.js'
 
 // Holding the refutation this long proves the point even if the board stays messy.
 export const RECOVERY_MOVES = 6
@@ -14,12 +13,12 @@ const MIN_RECOVERY_MOVES = 2
 // the eval after the mistake and after every move since, for the refuting side.
 export class Refutation {
   constructor({ analyst, advantage, line, best, cp }) {
-    const kept = centipawns(100 - winPercent(cp) - worth(advantage) / 2)
+    const halfway = 100 - (winPercent(best) + winPercent(cp)) / 2
     const { san, uci } = line.history.at(-1)
     Object.assign(this, {
       analyst, line, best, cp, san, uci, at: line.length - 1, held: 0, done: false, lesson: null, evals: [-cp],
       // The refuting side must keep at least half of what the mistake gave it.
-      hold: Math.min(advantage, kept),
+      hold: Math.min(advantage, centipawns(halfway)),
     })
   }
 
