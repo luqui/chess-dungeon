@@ -17,8 +17,10 @@ const RISKY = 0.05
 //   is safe from then on.
 // - On the way back the opponent may choose other replies. One that leads to unstable
 //   ground that is not cleared is an ambush.
-// - A move that gives away `advantage` is a mistake, unless it is in the book. The
-//   trainee must refute it (`recovery`) to take it back, or die.
+// - A move that gives away `advantage` is a mistake, unless it is in the book. It
+//   costs a heart, and the trainee must refute it (`recovery`) to take it back. Each slip in
+//   the refutation costs another heart, and is taken back at once.
+// - The trainee dies when no hearts are left, or when the game is lost on the board.
 // - A stable advantage opens a portal to town.
 // - The trainee takes the loot of each room on entering it, stable or not. `reclaimed` tells
 //   how much of it was dropped on a lost trip.
@@ -42,6 +44,7 @@ export class Expedition {
   get soundHistory() { return this.recovery ? this.history.slice(0, this.recovery.at) : this.history }
   get record() { return this.line.record }
   get key() { return this.line.key }
+  get hearts() { return this.outcome?.result === 'died' ? 0 : this.dungeon.quest.hearts }
   get side() { return this.recovery ? other(this.color) : this.color }
   get paused() { return !this.outcome && !!this.recovery?.done }
   get myTurn() { return this.#isTurnOf(this.side) }
@@ -58,6 +61,7 @@ export class Expedition {
   // Plays the trainee's move. Resolves to
   // - 'good' or 'over'
   // - 'mistake', which starts a recovery
+  // - 'slip', a move in a recovery that fails and is not played
   // - 'refuted', which ends one, though the board stays until goBack().
   async play(uci) {
     if (this.recovery) return this.#afterRefuting(await this.recovery.play(uci))
@@ -67,6 +71,7 @@ export class Expedition {
     const { best, cp } = verdict
     this.refuted = null
     if (this.#isMistake(verdict)) {
+      if (!this.dungeon.quest.hurt()) return this.#die(line.miss(uci, verdict))
       this.#save({ uci, best, cp })
       this.#err({ uci, best, cp })
       return boardAt(this.key).isGameOver() ? this.#die() : 'mistake'
@@ -152,7 +157,8 @@ export class Expedition {
   }
 
   async #afterRefuting(result) {
-    if (['slip', 'failed'].includes(result)) return this.#die(this.recovery.lesson)
+    if (result === 'failed') return this.#die()
+    if (result === 'slip' && !this.dungeon.quest.hurt()) return this.#die(this.recovery.lesson)
     if (result === 'refuted') this.#save()
     return result
   }

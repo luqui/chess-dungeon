@@ -66,10 +66,13 @@ button { cursor: pointer; }
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; padding: 0 var(--gap) 0.2rem;
 }
 #dungeon {
-  grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr auto; column-gap: 0.6rem; align-items: baseline;
+  grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr auto auto; column-gap: 0.6rem; align-items: baseline;
   padding: 0.35rem 0 0.4rem; font-size: 0.8rem; color: var(--dim);
 }
 #dungeon .bar { grid-column: 1 / -1; margin-top: 0.25rem; }
+#hearts { color: #e2503f; font-size: 1.15em; line-height: 1; letter-spacing: 0.06em; white-space: nowrap; }
+#hearts i { display: inline-block; font-style: normal; transition: color 0.6s, transform 0.6s; }
+#hearts i.lost { color: rgb(255 255 255 / 0.2); transform: scale(0.8); }
 #level { font: 400 1rem var(--serif); font-variant: small-caps; letter-spacing: 0.04em; color: hsl(var(--hue) 65% 68%); }
 #opening { grid-row: 2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #moves { grid-row: 3; height: 1.3rem; color: var(--dim); font-size: 0.85rem; display: flex; white-space: nowrap; overflow: hidden; }

@@ -50,6 +50,8 @@ export const remarks = {
   reclaimed: { title: 'Elos recovered', tone: 'good', detail: 'You pick up the elos you dropped here.' },
   repaired: (san, old) => ({ title: 'Repaired', tone: 'good', detail: `${san} improves on ${old}.` }),
   same: san => ({ detail: `You already played ${san}. Try another move.` }),
+  hurt: { note: 'You lose a heart.' },
+  slip: san => ({ note: `${san} does not hold. You lose a heart.` }),
   held: san => ({ note: `${san} holds.` }),
   failure: message => ({ title: 'Error', tone: 'bad', detail: message }),
 }
@@ -68,6 +70,7 @@ export const captions = {
   outside: 'Outside the book',
   held: (held, all) => `Moves held: ${held} of ${all}`,
   progress: ({ home, goal }) => `${home} of ${goal} elos`,
+  hearts: (left, all) => `Hearts: ${left} of ${all}`,
   stake: count => (count ? `+${elos(count)}` : ''),
   won: (count, color) => `Lines won as ${colorName(color)}: ${count}`,
 }
@@ -75,7 +78,7 @@ export const captions = {
 // How a game ended on the board, as { title, detail, tone }.
 export function ending({ result, cp, lost }, { side, key }) {
   if (result === 'died') {
-    const cause = boardAt(key).isGameOver() ? 'The game is over.' : 'The refutation failed.'
+    const cause = boardAt(key).isGameOver() ? 'The game is over.' : 'You are out of hearts.'
     return { title: 'You died', tone: 'bad', detail: `${cause}${lost ? ` You drop ${elos(lost)}.` : ''}` }
   }
   if (result === 'won') return { title: 'Won', tone: 'good', detail: boardAt(key).isCheckmate() ? 'Checkmate.' : `A stable advantage of ${evalFor(side, cp)}.` }
@@ -125,7 +128,7 @@ export const gate = {
   action: isAway => (isAway ? 'Continue' : 'Set out'),
 }
 
-export const rules = goal => [
+export const rules = (goal, hearts) => [
   ['Goal', 'Clear rooms and bring elos back to town. A room is a position where it is your move.'],
   ['Gates', 'You go in as White or as Black. Elos and levels count for both.'],
   ['Elos', `About half of the rooms hold one. You take it as you enter, unless you cleared the room before. You start with a rating of ${levelInfo(1).rating}, and each elo you bring home adds 1.`],
@@ -133,8 +136,9 @@ export const rules = goal => [
   ['Danger', 'Players at your level often go wrong here. You must play on until it is safe. You keep the elos you find there only if you get out.'],
   ['Ambush', 'On the way back, the opponent may choose another reply that leads into danger.'],
   ['Portal', 'A big advantage on safe ground opens a portal straight to town. There are no elos in that room, or beyond it.'],
-  ['Mistake', 'A move that gives away a big advantage. Switch sides and refute it, or die. Book moves never count.'],
-  ['Death', 'You drop your elos where you fell, and the rooms of that run go dark. Reach that position to pick them up. They stay there until you do.'],
+  ['Mistake', 'A move that gives away a big advantage. It costs a heart. Then you switch sides and must refute it. Book moves never count.'],
+  ['Hearts', `You set out with ${hearts}. Each mistake costs one, and so does each move that fails in a refutation. You get them all back in town.`],
+  ['Death', 'You die when you run out of hearts, or are checkmated. You drop your elos where you fell, and the rooms of that run go dark. Reach that position to pick them up. They stay there until you do.'],
   ['Levels', `Bring home ${goal} elos to reach the next level. The opponent there is stronger.`],
   ['Map', 'Your way from town is the bright thread. Gold roots are cleared, and dark ones are not explored. Click a root to go there. On a touch screen, tap twice.'],
 ]

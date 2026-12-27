@@ -9,7 +9,7 @@ import { celebrate, prepareScene } from './ceremony.js'
 import { listenTo } from './cues.js'
 import { Dungeon } from './dungeon.js'
 import { drawDungeon, drawStake } from './dungeonview.js'
-import { GOAL, Quest } from './quest.js'
+import { GOAL, HEARTS, Quest } from './quest.js'
 import { drawDuel, drawHeld } from './duelview.js'
 import { Engine } from './engine.js'
 import { Expedition } from './expedition.js'
@@ -252,6 +252,7 @@ const attempt = uci => run(async () => {
   const result = await current.play(uci)
   if (game !== current) return
   if (result === 'good') remark = current.recovery ? remarks.held(san) : { note: noteOnMove(current.color, judged(from, uci, san, seen)) }
+  if (result === 'slip') remark = remarks.slip(san)
   if (result === 'same') remark = remarks.same(san)
   if (result === 'repaired') {
     saved = Math.min(saved, reviewed.at)
@@ -271,6 +272,7 @@ function judged(from, uci, san, seen) {
 async function follow(current, result) {
   if (game !== current) return
   if (['mistake', 'slide', 'refuted', 'back'].includes(result)) remark = {}
+  if (result === 'mistake' && dungeon) remark = remarks.hurt
   if (result === 'ambush') {
     const { from, san } = current.history.at(-1)
     remark = remarks.ambush({ color: turnOf(from), san })
@@ -327,7 +329,7 @@ function render() {
   $('dungeon').hidden = !dungeon
   if (dungeon) {
     drawDungeon($('dungeon'), {
-      level: quest.level, progress: quest.progress,
+      level: quest.level, progress: quest.progress, hearts: game.hearts,
     })
     document.body.style.setProperty('--hue', levelInfo(levelReached(history)).hue)
   }
@@ -583,7 +585,7 @@ $('again').addEventListener('click', goOn)
 $('practise').addEventListener('click', practise)
 for (const { element, color } of gates) element.addEventListener('click', () => setOut(color))
 
-$('guide').querySelector('dl').replaceChildren(...rules(GOAL).flatMap(row => row.map((text, i) => {
+$('guide').querySelector('dl').replaceChildren(...rules(GOAL, HEARTS).flatMap(row => row.map((text, i) => {
   const part = document.createElement(i ? 'dd' : 'dt')
   part.textContent = text
   return part
