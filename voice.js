@@ -41,7 +41,7 @@ export function standing(game, isDungeon) {
 
 export const noteOnMove = (color, { san, isTheory, seen, cost }) =>
   cost ? `${san}: a book move, but it goes from ${drop(color, ...cost)}.`
-  : !isTheory ? `${san}: not in the book.`
+  : !isTheory ? ''
   : `${san}: a book move, ${seen ? `played ${plural(seen, 'time')} before` : 'new to you'}.`
 
 export const remarks = {
