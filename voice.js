@@ -34,8 +34,8 @@ export function standing(game, isDungeon) {
     const isMate = boardAt(history.at(-1).key).isCheckmate()
     return { title: 'Portal', tone: 'good', detail: isMate ? 'Checkmate.' : `You have a stable advantage of ${evalFor(color, footing.cp)}. There is no loot from here on.` }
   }
-  if (free) return { title: footing.stable ? 'Stable' : 'Cleared', tone: '', detail: 'Go back or play on.' }
-  return { title: 'Unstable', tone: 'bad', detail: 'Play on until it is stable.' }
+  if (free) return { title: footing.stable ? 'Safe' : 'Cleared', tone: '', detail: 'Go deeper, or climb home.' }
+  return { title: 'Danger', tone: 'bad', detail: 'The way home is barred. Play on until it is safe.' }
 }
 
 export const noteOnMove = (color, { san, isTheory, seen, cost }) =>
@@ -44,7 +44,7 @@ export const noteOnMove = (color, { san, isTheory, seen, cost }) =>
   : `${san}: a book move, ${seen ? `played ${plural(seen, 'time')} before` : 'new to you'}.`
 
 export const remarks = {
-  ambush: ({ color, san }) => ({ title: 'Ambush', tone: 'bad', detail: `${colorName(color)} plays ${san} this time. Play on until it is stable.` }),
+  ambush: ({ color, san }) => ({ title: 'Ambush', tone: 'bad', detail: `${colorName(color)} plays ${san} this time. Play on until it is safe.` }),
   reclaimed: { title: 'Loot recovered', tone: 'good', detail: 'You pick up the loot you dropped here.' },
   repaired: (san, old) => ({ title: 'Repaired', tone: 'good', detail: `${san} improves on ${old}.` }),
   same: san => ({ detail: `You already played ${san}. Try another move.` }),
@@ -52,11 +52,13 @@ export const remarks = {
   failure: message => ({ title: 'Error', tone: 'bad', detail: message }),
 }
 
+export const climb = rooms => `\u2191 Climb \u00b7 ${rooms} to town`
+
 export const pointing = {
-  back: { title: 'Go back', detail: 'One move towards town.', tone: '' },
+  back: { title: 'Climb', detail: 'One room closer to town.', tone: '' },
   move: (san, isCleared) => ({ title: `Play ${san}`, detail: isCleared ? 'You have cleared this room.' : 'You have not cleared this room.', tone: '' }),
-  fog: { title: 'Fog', detail: 'Find the way there on the board.', tone: '' },
-  stuck: { title: 'Unstable', detail: 'There is no way back until it is stable.', tone: 'bad' },
+  fog: { title: 'Unexplored', detail: 'Find the move on the board.', tone: '' },
+  stuck: { title: 'Danger', detail: 'The way home is barred until it is safe.', tone: 'bad' },
 }
 
 export const captions = {
@@ -124,12 +126,12 @@ export const rules = goal => [
   ['Goal', 'Clear rooms and bring their loot back to town. A room is a position where it is your move.'],
   ['Gates', 'You go in as White or as Black. Loot and levels count for both.'],
   ['Loot', 'You take one loot from each room that is not cleared, as you enter it. The room only stays cleared if you bring its loot home.'],
-  ['Stable', 'Few players at your level would go wrong here. Reaching stable ground clears the rooms behind you. You may go back or play on.'],
-  ['Unstable', 'Players at your level often go wrong here. You must play on until it is stable. You keep the loot you find there only if you get out.'],
-  ['Ambush', 'On the way back, the opponent may choose another reply that leads to unstable ground.'],
-  ['Portal', 'A stable, big advantage opens a portal straight to town. There is no loot in that room, or beyond it.'],
+  ['Safe', 'Few players at your level would go wrong here. Reaching safe ground clears the rooms behind you. You may climb or go deeper.'],
+  ['Danger', 'Players at your level often go wrong here. You must play on until it is safe. You keep the loot you find there only if you get out.'],
+  ['Ambush', 'On the way back, the opponent may choose another reply that leads into danger.'],
+  ['Portal', 'A big advantage on safe ground opens a portal straight to town. There is no loot in that room, or beyond it.'],
   ['Mistake', 'A move that gives away a big advantage. Switch sides and refute it, or die. Book moves never count.'],
   ['Death', 'You drop your loot where you fell, and its rooms go dark. Reach that position to pick it up. It stays there until you do.'],
   ['Levels', `Bring home ${goal} loot to reach the next level. The opponent there is stronger.`],
-  ['Map', 'Point at a room to see its position, and click to go there. On a touch screen, tap twice.'],
+  ['Map', 'Your way from town is the bright thread. Gold roots are cleared, and dark ones are not explored. Click a root to go there. On a touch screen, tap twice.'],
 ]

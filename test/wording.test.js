@@ -32,9 +32,9 @@ const standings = {
   Refuted: refuting({ done: true, held: 3, evals: [360, 330] }),
   'Try again': as('w', { refuted: { san: 'Nxe5' }, footing: calm, free: true }),
   'At the gate': as('b', { history: [] }),
-  Stable: as('w', { footing: calm, free: true }),
+  Safe: as('w', { footing: calm, free: true }),
   Cleared: as('w', { footing: { ...calm, stable: false }, free: true }),
-  Unstable: as('w', { footing: { ...calm, stable: false }, free: false }),
+  Danger: as('w', { footing: { ...calm, stable: false }, free: false }),
   Portal: as('b', { footing: { stable: true, portal: true, cp: 250 }, free: true }),
   Slide: as('w', { review: { moves: [1, 2], highCp: 100, cp: -120 } }),
 }

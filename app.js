@@ -26,12 +26,14 @@ import { humanStyle, opponent, perfectStyle } from './opponent.js'
 import { watchPointer } from './pointer.js'
 import { analysisUrl } from './record.js'
 import { RECOVERY_MOVES } from './refutation.js'
+import { Ways } from './roots.js'
+import { RootsView } from './rootsview.js'
 import { connect } from './remote.js'
 import { Speaker } from './speaker.js'
 import { drawGate, drawNews, drawQuest } from './townview.js'
 import { layoutTree } from './treelayout.js'
 import { drawTree } from './treeview.js'
-import { captions, ending, news, noteOnMove, pointing, remarks, rules, standing } from './voice.js'
+import { captions, climb, ending, news, noteOnMove, pointing, remarks, rules, standing } from './voice.js'
 import { evalFor, moveText } from './wording.js'
 
 const REPLY_DELAY_MS = 250
@@ -85,7 +87,7 @@ const board = new Chessboard($('board'), {
 
 document.documentElement.style.setProperty('--fog', fogImage())
 const atlas = new Atlas(book, moves => predict(MAP_RATING, moves))
-const mapView = new MapView($('map'), atlas, book)
+const rootsView = new RootsView($('map'), new Ways(book))
 const gates = [...document.querySelectorAll('.gate')].map(element => ({
   element, color: element.dataset.color, map: new MapView(element.querySelector('.chart'), atlas, book),
 }))
@@ -94,9 +96,8 @@ const gates = [...document.querySelectorAll('.gate')].map(element => ({
 let game = null
 // Tells what there is to hear in the game since it was last asked.
 let hear = () => []
-// The dungeon of the expedition, by the gate it went in, if it is one, and its plan.
+// The dungeon of the expedition, by the gate it went in, if it is one.
 let dungeon
-let plan
 // The level of the opponent.
 let level
 let saved
@@ -116,7 +117,7 @@ function show(place) {
 // Comes to town, with the outcome of a trip if there was one.
 function enterTown(trip = null) {
   announce()
-  game = dungeon = plan = null
+  game = dungeon = null
   setBusy(false)
   document.body.className = 'town'
   show('town')
@@ -164,7 +165,6 @@ function start(created) {
 // Enters a dungeon, or goes on where the trainee left it.
 function setOut(color) {
   dungeon = dungeons[color]
-  plan = null
   level = quest.level.number
   const steering = dungeon.graves.length ? [dungeon.waysToGraves, GRAVE_PULL] : [maybeTowardLosses(color)]
   start(new Expedition({
@@ -172,13 +172,12 @@ function setOut(color) {
     onEnter: (history, start) => explorer.record(color, history, { start, level }),
   }))
   run(() => game.arrive())
-  survey()
 }
 
 function practise() {
   const { color, rating } = settings.elements
   const colors = color.value === 'random' ? ['w', 'b'] : [color.value]
-  dungeon = plan = null
+  dungeon = null
   level = levelNamed(rating.value)
   saved = 0
   const side = pick(colors)
@@ -201,16 +200,6 @@ function restart() {
   if (!game) return
   if (dungeon) setOut(game.color)
   else practise()
-}
-
-// Brings the plan of the dungeon up to date.
-async function survey() {
-  if (!dungeon) return
-  const current = game
-  const surveyed = await dungeon.plan()
-  if (game !== current) return
-  plan = surveyed
-  render()
 }
 
 // Records the result of a game.
@@ -244,7 +233,6 @@ async function run(action) {
   if (!live()) return
   setBusy(false)
   render()
-  survey()
 }
 
 function setBusy(value) {
@@ -324,7 +312,7 @@ function render() {
   if (!game) return
   announce()
   const { history, key, outcome, recovery, review, lesson } = game
-  const isFight = !!dungeon && !outcome && !recovery && !!game.footing && !game.free
+  const isFight = isInDanger()
   const wasPreviewed = !!previewed
   previewed = null
   pointer.forget()
@@ -369,6 +357,7 @@ function render() {
   $('standing').hidden = !recovery || !!outcome
   $('standing').textContent = recovery ? evalFor(game.side, recovery.evals.at(-1)) : ''
   $('back').hidden = !dungeon || !game.free
+  $('back').textContent = climb(stepsHome())
   $('portal').hidden = !dungeon || !game.free || !game.footing.portal
   $('result').hidden = !outcome
   if (outcome) renderOutcome()
@@ -380,6 +369,41 @@ function levelReached(history) {
   const levels = explorer.levels(game.color)
   const replies = history.filter(h => turnOf(h.from) !== game.color)
   return Math.max(1, ...replies.map(({ from, uci }) => levels[from]?.[uci] ?? level))
+}
+
+const isInDanger = () => !!dungeon && !game.outcome && !game.recovery && !!game.footing && !game.free
+// How many times the trainee must go back to reach town.
+const stepsHome = () => Math.floor(game.history.length / 2) + (game.color === 'b' || turnOf(game.key) !== game.color ? 1 : 0)
+
+// The likely moves from places outside the book, by the lines there. They are null until they are known.
+const likely = new Map()
+const LIKELY = 0.05
+
+function guessFrom(line) {
+  const id = line.join(' ')
+  if (!likely.has(id)) {
+    likely.set(id, null)
+    predict(MAP_RATING, line).then(moves => {
+      likely.set(id, Object.keys(moves).filter(uci => moves[uci] >= LIKELY))
+      if (dungeon && game.history.map(h => h.uci).join(' ') === id) renderTree()
+    }).catch(() => likely.delete(id))
+  }
+  return likely.get(id) ?? []
+}
+
+function showRoots(history, options) {
+  const { color, key } = game
+  const line = history.map(h => h.uci)
+  const isFirst = color === 'w'
+  const isAsking = options.length > 0
+  const end = history.at(-1)?.key ?? START
+  rootsView.show({
+    line, sans: history.map(h => h.san), graves: dungeon.graves, focus: $('clearing'), isDanger: isInDanger(), isAsking,
+    isRoom: ply => (ply % 2 === 0) === isFirst,
+    movesFrom: from => Object.keys(explorer.edges(color)[from] ?? {}),
+    isCleared: room => dungeon.isCleared(room),
+    doors: isAsking ? options.map(m => m.uci) : book.has(end) || end !== key ? null : guessFrom(line),
+  })
 }
 
 // What the maps show of a trainee's knowledge.
@@ -432,8 +456,7 @@ function renderTree() {
   $('tree').toggleAttribute('hidden', !!dungeon || isRefuting)
   if (isRefuting) return renderDuel(game)
   if (dungeon) {
-    if (plan) mapView.show(plan, line.map(h => h.uci), { ...knowledgeOf(color), focus: $('clearing'), graves: dungeon.graves, carried: quest.loot, purse: $('stake') })
-    return
+    return showRoots(line, options)
   }
   drawTree($('tree'), {
     edges: explorer.edges(color), ends: explorer.ends(color), path, unfound: options.length - found,
@@ -468,7 +491,7 @@ function preview(step) {
   if (!mayTravel()) return
   const isPlace = !!step && !step.fog && (!step.back || game.free)
   if (!isPlace) render()
-  mapView.highlight(step)
+  rootsView.highlight(step)
   if (step?.fog) say(pointing.fog)
   else if (step && !isPlace) say(pointing.stuck)
   if (!isPlace) return
@@ -498,7 +521,7 @@ function travel(step) {
 }
 
 const pointer = watchPointer($('explored'), {
-  targetAt: (x, y) => (mayTravel() ? mapView.stepAt(x, y) : null),
+  targetAt: (x, y) => (mayTravel() ? rootsView.stepAt(x, y) : null),
   same: (a, b) => a?.uci === b?.uci && a?.back === b?.back && a?.fog === b?.fog,
   preview, act: travel,
 })
