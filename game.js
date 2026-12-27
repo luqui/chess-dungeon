@@ -131,8 +131,9 @@ export class Game {
   }
 
   #afterRefuting(result) {
-    const { reached, lesson } = this.recovery
-    return result === 'failed' ? this.#end('lost', reached, lesson) : result
+    const { lesson } = this.recovery
+    if (result === 'slip') return this.#end('lost', lesson.played.cp, lesson)
+    return result === 'failed' ? this.#end('lost', -Infinity) : result
   }
 
   // Leaves a finished refutation for the position where the mistake was made.

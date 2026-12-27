@@ -4,6 +4,8 @@ import { levelInfo } from './levels.js'
 
 // How many elos, brought home, open the next level. The opponents of levels are as far apart.
 export const GOAL = 100
+// How many hearts the trainee sets out with.
+export const HEARTS = 5
 const ELOS = 'elos'
 
 const holdsElo = key => randomFrom(`elo ${key}`)() < 0.5
@@ -28,13 +30,14 @@ export class Quest {
     // - `best` is the most loot brought home at once.
     // - `away` is the colour that the trainee is on a trip as, or null in town. `trip` lists
     //   the places it came to that were not cleared, and `journey` is where they are.
+    // - `hearts` is how many are left on this trip. They are all back in town.
     // - `graves` are where trips were lost with loot that is still there, as { color, line, rooms }.
     // - `sides` has what the trainee knows as each colour: `rooms` maps positions to
     //   { cleared, moves, portal, barren }, with their moves there, whether a portal opened,
     //   and whether there was no loot. `fallen` lists where trips were lost, and `replies`
     //   caches predictions for this level.
     const fresh = {
-      currency: ELOS, level: 1, spent: 0, best: 0, away: null, trip: [], journey: null, graves: [], sides: { w: untouched(), b: untouched() },
+      currency: ELOS, level: 1, spent: 0, best: 0, away: null, trip: [], journey: null, hearts: HEARTS, graves: [], sides: { w: untouched(), b: untouched() },
     }
     const saved = JSON.parse(storage.getItem(KEY) ?? 'null')
     const old = saved ? withGraves(saved) : joined(COLORS.map(color => former(storage, color)))
@@ -44,6 +47,7 @@ export class Quest {
 
   get level() { return levelInfo(this.state.level) }
   get best() { return this.state.best }
+  get hearts() { return this.state.hearts }
   get away() { return this.state.away }
   // The rooms whose loot is on this trip, and those whose loot is home. Loot in a grave is
   // neither, even when its room is cleared again.
@@ -76,6 +80,13 @@ export class Quest {
     this.state.away = color
   }
 
+  // Takes a heart. Returns how many are left.
+  hurt() {
+    this.state.hearts--
+    this.save()
+    return this.hearts
+  }
+
   // Ends a trip in town. Returns { banked, isRecord, rose }: how much loot came
   // home, whether that is the most so far, and whether it opened the next level.
   goHome() {
@@ -104,7 +115,7 @@ export class Quest {
     Object.assign(state, { currency: ELOS, best: Math.floor(state.best / 2), spent: this.hoard.length - home })
   }
 
-  endTrip() { Object.assign(this.state, { away: null, trip: [], journey: null }) }
+  endTrip() { Object.assign(this.state, { away: null, trip: [], journey: null, hearts: HEARTS }) }
 
   save() { this.storage.setItem(KEY, JSON.stringify(this.state)) }
 

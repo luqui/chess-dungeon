@@ -20,7 +20,7 @@ test('a refutation may give back up to half of what the mistake gave, or keep a 
         for (let kept = -cp; kept > -cp - 700; kept -= 20) {
           const givenBack = (100 - winPercent(cp) - winPercent(kept)) / (winPercent(best) - winPercent(cp))
           if (Math.abs(givenBack - 0.5) < 1e-6) continue
-          assert.equal(await refuteWith(kept, { best, cp, advantage }), givenBack < 0.5 || kept >= advantage ? 'good' : 'failed',
+          assert.equal(await refuteWith(kept, { best, cp, advantage }), givenBack < 0.5 || kept >= advantage ? 'good' : 'slip',
             `${best} -> ${cp}, then ${kept} when ${advantage} is significant`)
         }
       }

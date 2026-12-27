@@ -19,6 +19,7 @@ test('each key event is heard once, as what it is', () => {
   const recovery = {}
   assert.deepEqual(heard(trip(), trip({ carried: 1 }), trip({ carried: 8 })), [{ kind: 'loot', count: 1 }, { kind: 'loot', count: 7 }])
   assert.deepEqual(heard(trip(), trip({ recovery }), trip(), trip({ recovery: {} })), [{ kind: 'mistake' }, { kind: 'mistake' }])
+  assert.deepEqual(heard(trip({ hearts: 3 }), trip({ hearts: 2, recovery }), trip({ hearts: 1, recovery })), [{ kind: 'mistake' }, { kind: 'mistake' }], 'and so is a slip')
   assert.deepEqual(heard(trip({ carried: 3, recovery }), trip({ recovery, outcome: { result: 'died', lost: 3 } })), [{ kind: 'death' }])
   assert.deepEqual(heard(trip({ carried: 3 }), trip({ outcome: { result: 'home', banked: 3 } })), [{ kind: 'loot', count: 3 }])
 })

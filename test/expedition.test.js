@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Dungeon } from '../dungeon.js'
-import { Quest } from '../quest.js'
+import { HEARTS, Quest } from '../quest.js'
 import { Expedition } from '../expedition.js'
 import { START, applyUci, boardAt, turnOf } from '../book.js'
 import { at, everyRoom, memoryStorage, seeded } from './fixture.js'
@@ -21,8 +21,9 @@ function scripted({ moves = {}, theory = [], sharp = [], winning = [], better = 
     isStable: async () => true,
   }
 }
-function start({ replies = [], color = 'w', storage = memoryStorage(), random, onMove, ...script } = {}) {
+function start({ replies = [], color = 'w', storage = memoryStorage(), hearts, random, onMove, ...script } = {}) {
   const dungeon = new Dungeon(new Quest(storage, everyRoom), color, async () => ({}))
+  if (hearts) dungeon.quest.state.hearts = hearts
   const opponent = Array.isArray(replies) ? async () => replies.shift() : replies
   const trip = new Expedition({ analyst: scripted(script), dungeon, opponent, color, advantage: 200, random, onMove })
   return { trip, dungeon, storage }
@@ -123,13 +124,13 @@ test('a mistake must be refuted, which leads back to where it was made', async (
   assert.deepEqual([trip.key, trip.side, trip.refuted.san, trip.free], [at('e2e4', 'e7e5'), 'w', 'g4', true])
 })
 
-test('failing to refute a mistake loses the trip and its rooms, but not those brought home', async () => {
+test('running out of hearts loses the trip and its rooms, but not those brought home', async () => {
   const storage = memoryStorage()
   const first = start({ storage, replies: ['e7e5', 'e7e5'] })
   await turn(first.trip, 'e2e4')
   await first.trip.back()
   const { trip, dungeon } = start({
-    storage, replies: ['e7e5', 'b8c6'], moves: { g2g4: -250, a7a6: -400 }, better: 'd7d5',
+    storage, hearts: 2, replies: ['e7e5', 'b8c6'], moves: { g2g4: -250, a7a6: -400 }, better: 'd7d5',
   })
   await turn(trip, 'e2e4')
   await turn(trip, 'g1f3')
@@ -143,9 +144,42 @@ test('failing to refute a mistake loses the trip and its rooms, but not those br
   assert.equal(start({ storage }).trip.key, START)
 })
 
+test('a mistake costs a heart, and so does each one in its refutation, which goes on from the same place', async () => {
+  const { trip, storage } = start({ replies: ['e7e5'], moves: { g2g4: -250, a7a6: -400 }, better: 'd7d5' })
+  await turn(trip, 'e2e4')
+  assert.equal(trip.hearts, HEARTS)
+  await trip.play('g2g4')
+  assert.equal(trip.hearts, HEARTS - 1)
+  const { key } = trip
+  trip.analyst.best = async () => 250
+  assert.equal(await trip.play('a7a6'), 'slip')
+  assert.deepEqual([trip.hearts, trip.key, trip.myTurn, trip.outcome], [HEARTS - 2, key, true, null])
+  await refute(trip)
+  await trip.goBack()
+  assert.equal(trip.hearts, HEARTS - 2, 'winning a battle heals nothing')
+  assert.match(trip.record.toPgn(), /2\. g4 a6 \(/, 'the slip is a variation of its own')
+  assert.equal(start({ storage }).trip.hearts, HEARTS - 2, 'nor does leaving the page')
+})
+
+test('a mistake with the last heart is death, and shows a better move', async () => {
+  const { trip, storage } = start({ hearts: 1, replies: ['e7e5'], moves: { g2g4: -250 }, better: 'g1f3' })
+  await turn(trip, 'e2e4')
+  assert.equal(await trip.play('g2g4'), 'over')
+  assert.deepEqual([trip.outcome.result, trip.hearts, trip.key, trip.side], ['died', 0, at('e2e4', 'e7e5'), 'w'])
+  assert.deepEqual(trip.lesson, { played: { uci: 'g2g4', san: 'g4', cp: -250 }, better: { uci: 'g1f3', san: 'Nf3', cp: 0 } })
+  assert.equal(start({ storage }).trip.hearts, HEARTS, 'the next trip starts afresh')
+})
+
+test('coming home heals', async () => {
+  const { trip, dungeon } = start({ hearts: 1, replies: ['e7e5', 'e7e5'] })
+  await turn(trip, 'e2e4')
+  assert.equal(await trip.back(), 'over')
+  assert.equal(dungeon.quest.hearts, HEARTS)
+})
+
 test('the rooms of a lost run come back once the trainee holds the place where they fell', async () => {
   const storage = memoryStorage()
-  const { trip } = start({ storage, replies: ['e7e5', 'b8c6'], moves: { g2g4: -250, a7a6: -400 }, better: 'd7d5' })
+  const { trip } = start({ storage, hearts: 2, replies: ['e7e5', 'b8c6'], moves: { g2g4: -250, a7a6: -400 }, better: 'd7d5' })
   await turn(trip, 'e2e4')
   await turn(trip, 'g1f3')
   await trip.play('g2g4')
@@ -163,7 +197,7 @@ test('the rooms of a lost run come back once the trainee holds the place where t
 test('loot found on unstable ground is dropped by dying there, and waits there', async () => {
   const messy = at('e2e4', 'e7e5')
   const script = { sharp: [messy], moves: { g2g4: -250, a7a6: -400 }, better: 'd7d5' }
-  const { trip, storage } = start({ replies: ['e7e5'], ...script })
+  const { trip, storage } = start({ hearts: 2, replies: ['e7e5'], ...script })
   await turn(trip, 'e2e4')
   await trip.play('g2g4')
   trip.analyst.best = async () => 250
@@ -239,18 +273,23 @@ test('whatever happens on random trips, the rules hold', async () => {
     for (let n = 0; n < 6; n++) {
       const trip = new Expedition({ analyst, dungeon, color, advantage: 200, random, opponent: async h => pick(legal(h.at(-1)?.key ?? START)) })
       assert.equal(trip.key, START)
+      assert.equal(trip.hearts, HEARTS)
       for (let i = 0; i < 50 && !trip.outcome; i++) {
+        const { hearts } = trip
+        let result = null
         if (trip.paused) await trip.goBack()
         else if (trip.free && random() < 0.4) {
           if (trip.footing.portal && random() < 0.3) await trip.takePortal()
           else await trip.back()
-        } else if (trip.myTurn) await trip.play(pick(legal(trip.key)))
-        else if (trip.theirTurn) await trip.reply()
+        } else if (trip.myTurn) result = await trip.play(pick(legal(trip.key)))
+        else if (trip.theirTurn) result = await trip.reply()
+        if (!trip.outcome) assert.equal(trip.hearts, hearts - (['mistake', 'slip'].includes(result) ? 1 : 0))
+        assert.equal(trip.hearts === 0, trip.outcome?.result === 'died')
         if (!trip.outcome && !trip.recovery && trip.myTurn && trip.key !== START) {
           assert.equal(trip.free, trip.footing.stable || dungeon.isCleared(trip.key))
           assert.equal(turnOf(trip.key), color)
         }
-        if (trip.outcome?.result === 'died') assert.ok(trip.recovery || boardAt(trip.key).isGameOver())
+        if (trip.outcome?.result === 'died') assert.ok(hearts === 1 || boardAt(trip.key).isGameOver())
       }
       const cleared = new Set(Object.keys(dungeon.side.rooms).filter(key => dungeon.isCleared(key)))
       if (trip.outcome?.result === 'died') assert.deepEqual(cleared, banked)

@@ -31,6 +31,14 @@ export class Line {
     this.record.rewind(length)
   }
 
+  // Records a move that fails, without playing it. Returns the lesson of it, with evals.
+  miss(uci, { cp, best, bestUci }) {
+    this.record.play(applyUci(this.key, uci).san)
+    const { played, better } = this.lesson(uci, bestUci)
+    this.record.rewind(this.length)
+    return { played: { ...played, cp }, better: { ...better, cp: best } }
+  }
+
   // Compares a move from here with a better one, for the trainee to learn from.
   lesson(played, better) {
     const [bad, good] = [played, better].map(uci => ({ uci, san: applyUci(this.key, uci).san }))
