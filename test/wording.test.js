@@ -52,14 +52,10 @@ test('evals in what is said are for the right side', () => {
   assert.match(news({ result: 'home', via: 'portal', cp: 250, banked: 1 }, { color: 'b', level }).detail, /−2\.5/)
 })
 
-test('a trainee who dies is told what becomes of loot that they dropped before', () => {
-  const told = outcome => [ending(outcome, { side: 'w', key: at('e2e4') }).detail, news(outcome, { place }).detail]
-  for (const lost of [0, 3]) {
-    for (const text of told({ result: 'died', lost, gone: 8 })) assert.match(text, /The 8 loot you dropped before is gone for good\./)
-    for (const text of told({ result: 'died', lost, gone: 0 })) assert.doesNotMatch(text, /before/)
-  }
-  assert.match(news({ result: 'died', lost: 3 }, { place }).detail, /die first/, 'and what will become of this')
-  assert.match(gate.grave(8, place), /die first/)
+test('a trainee who dies is told where the loot lies, and that it stays there', () => {
+  assert.match(news({ result: 'died', lost: 3 }, { place }).detail, /3\. Bc4 in the Italian Game\. It stays there/)
+  assert.match(gate.graves(8, [place]), /8 loot .* after 3\. Bc4$/)
+  assert.match(gate.graves(8, [place, place]), /8 loot .* in 2 places$/)
 })
 
 test('all that is said is short, plain and in one style', () => {
@@ -72,14 +68,13 @@ test('all that is said is short, plain and in one style', () => {
     ...[{ seen: 0, isTheory: true }, { seen: 3, isTheory: true }, { isTheory: false }, { isTheory: true, cost: [20, -130] }]
       .map(about => ({ note: noteOnMove('w', { san: 'Nf3', ...about }) })),
     news({ result: 'died', lost: 12 }, { place }), news({ result: 'died', lost: 0 }, { place }),
-    ...[0, 12].flatMap(lost => [news({ result: 'died', lost, gone: 8 }, { place }), ending({ result: 'died', lost, gone: 8 }, { side: 'w', key: at('e2e4') })]),
     ...['portal', 'walk'].map(via => news({ result: 'home', via, cp: 200, banked: 3, isRecord: true, rose: true }, { color: 'w', level })),
     ...[2, 9, 10].map(number => ({ detail: ceremony(levelInfo(number)).detail })),
     ...rules(500).map(([title, detail]) => ({ title, detail })),
   ]
   const labels = [
     captions.found(1, 8), captions.held(1, 6), captions.stake(1), captions.won(2, 'w'), captions.outside, gate.name('w'),
-    achieved.level(level), gate.closed('b'), achieved.progress({ home: 123, goal: 500 }, 2), achieved.haul({ best: 6, carried: 0 }), achieved.haul({ best: 6, carried: 2 }), achieved.haul({ best: 0, carried: 0 }), captions.progress({ home: 123, goal: 500 }), gate.grave(2, place), gate.action(true),
+    achieved.level(level), gate.closed('b'), achieved.progress({ home: 123, goal: 500 }, 2), achieved.haul({ best: 6, carried: 0 }), achieved.haul({ best: 6, carried: 2 }), achieved.haul({ best: 0, carried: 0 }), captions.progress({ home: 123, goal: 500 }), gate.graves(2, [place]), gate.graves(12, [place, place]), gate.action(true),
   ]
   for (const text of [...said.flatMap(words => Object.values(words).flat()), ...labels]) {
     assert.doesNotMatch(text, /rooms? (\w+ )?(brought|at stake|lost|to win back|you lost)|(lose|bring|win|new) (\w+ )?(rooms?|them)/, `rooms stay where they are: ${text}`)

@@ -142,11 +142,14 @@ function drawTown() {
 
 async function renderGate({ element, color, map }) {
   const at = dungeons[color]
-  const { grave } = at
-  drawGate(element, { color, level: quest.level, away: quest.away, grave, place: grave && placeOf(new Line({ moves: grave.line }).history) })
+  const { graves } = at
+  drawGate(element, {
+    color, level: quest.level, away: quest.away, dropped: graves.reduce((sum, { count }) => sum + count, 0),
+    places: graves.map(({ line }) => placeOf(new Line({ moves: line }).history)),
+  })
   const surveyed = await at.plan()
   if (game) return
-  map.show(surveyed, [], { ...knowledgeOf(color), focus: element, namesIn: element.querySelector('.view'), share: 1, grave })
+  map.show(surveyed, [], { ...knowledgeOf(color), focus: element, namesIn: element.querySelector('.view'), share: 1, graves })
 }
 
 function start(created) {
@@ -163,7 +166,7 @@ function setOut(color) {
   dungeon = dungeons[color]
   plan = null
   level = quest.level.number
-  const steering = dungeon.grave ? [dungeon.wayToGrave, GRAVE_PULL] : [maybeTowardLosses(color)]
+  const steering = dungeon.graves.length ? [dungeon.waysToGraves, GRAVE_PULL] : [maybeTowardLosses(color)]
   start(new Expedition({
     ...playersOf(color, opponent(dungeon.style, ...steering)), dungeon,
     onEnter: (history, start) => explorer.record(color, history, { start, level }),
@@ -429,7 +432,7 @@ function renderTree() {
   $('tree').toggleAttribute('hidden', !!dungeon || isRefuting)
   if (isRefuting) return renderDuel(game)
   if (dungeon) {
-    if (plan) mapView.show(plan, line.map(h => h.uci), { ...knowledgeOf(color), focus: $('clearing'), grave: dungeon.grave, carried: quest.loot, purse: $('stake') })
+    if (plan) mapView.show(plan, line.map(h => h.uci), { ...knowledgeOf(color), focus: $('clearing'), graves: dungeon.graves, carried: quest.loot, purse: $('stake') })
     return
   }
   drawTree($('tree'), {

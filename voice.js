@@ -9,7 +9,6 @@ import { evalFor, limitFor, plural, colorName } from './wording.js'
 
 const drop = (color, from, to) => `${evalFor(color, from)} to ${evalFor(color, to)}`
 const RECORD = 'Best haul yet'
-const fateOf = gone => (gone ? ` The ${gone} loot you dropped before is gone for good.` : '')
 
 // Where a game stands, or null while that is not known yet.
 export function standing(game, isDungeon) {
@@ -70,10 +69,10 @@ export const captions = {
 }
 
 // How a game ended on the board, as { title, detail, tone }.
-export function ending({ result, cp, lost, gone }, { side, key }) {
+export function ending({ result, cp, lost }, { side, key }) {
   if (result === 'died') {
     const cause = boardAt(key).isGameOver() ? 'The game is over.' : 'The refutation failed.'
-    return { title: 'You died', tone: 'bad', detail: `${cause}${lost ? ` You drop ${lost} loot.` : ''}${fateOf(gone)}` }
+    return { title: 'You died', tone: 'bad', detail: `${cause}${lost ? ` You drop ${lost} loot.` : ''}` }
   }
   if (result === 'won') return { title: 'Won', tone: 'good', detail: boardAt(key).isCheckmate() ? 'Checkmate.' : `A stable advantage of ${evalFor(side, cp)}.` }
   if (result === 'drawn') return { title: 'Drawn', tone: '', detail: 'Neither side made a mistake.' }
@@ -82,11 +81,11 @@ export function ending({ result, cp, lost, gone }, { side, key }) {
 
 // What a trip came to, as { title, detail, badges, tone }. `place` is where a
 // trainee died, as { name, move }.
-export function news({ result, via, cp, banked, isRecord, lost, gone, rose }, { color, level, place }) {
+export function news({ result, via, cp, banked, isRecord, lost, rose }, { color, level, place }) {
   if (result === 'died') {
     return {
-      title: lost ? `${lost} loot dropped` : gone ? 'Dropped loot gone' : 'Nothing lost', tone: 'bad', badges: [],
-      detail: (lost ? `Pick it up by reaching the position after ${place.move} in the ${place.name}. If you die first, it is gone for good.` : 'You carried no loot.') + fateOf(gone),
+      title: lost ? `${lost} loot dropped` : 'Nothing lost', tone: 'bad', badges: [],
+      detail: lost ? `Pick it up by reaching the position after ${place.move} in the ${place.name}. It stays there until you do.` : 'You carried no loot.',
     }
   }
   const way = via === 'portal' ? `Through the portal, at ${evalFor(color, cp)}.` : 'On foot.'
@@ -117,7 +116,7 @@ export const achieved = {
 export const gate = {
   name: color => `${colorName(color)}\u2019s gate`,
   closed: away => `Finish your run as ${colorName(away)} first`,
-  grave: (count, place) => `${count} loot to pick up after ${place.move}, unless you die first`,
+  graves: (count, places) => `${count} loot to pick up ${places.length > 1 ? `in ${places.length} places` : `after ${places[0].move}`}`,
   action: isAway => (isAway ? 'Continue' : 'Set out'),
 }
 
@@ -130,7 +129,7 @@ export const rules = goal => [
   ['Ambush', 'On the way back, the opponent may choose another reply that leads to unstable ground.'],
   ['Portal', 'A stable, big advantage opens a portal straight to town. There is no loot in that room, or beyond it.'],
   ['Mistake', 'A move that gives away a big advantage. Switch sides and refute it, or die. Book moves never count.'],
-  ['Death', 'You drop your loot where you fell, and its rooms go dark. Reach that position to pick it up. If you die first, it is gone for good.'],
+  ['Death', 'You drop your loot where you fell, and its rooms go dark. Reach that position to pick it up. It stays there until you do.'],
   ['Levels', `Bring home ${goal} loot to reach the next level. The opponent there is stronger.`],
   ['Map', 'Point at a room to see its position, and click to go there. On a touch screen, tap twice.'],
 ]

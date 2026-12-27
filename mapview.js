@@ -69,7 +69,7 @@ export class MapView {
   // Shows a dungeon's plan, and the place that a line of moves has led to.
   // - `levelOf` maps a room's position to its level. It is only asked again for a new plan.
   // - `isExplored`, `isCleared` and `hasLoot` tell that about a wing.
-  // - `grave` is where loot was dropped, as { line, loot }, or null. `loot` are its rooms.
+  // - `graves` are where loot was dropped, as { line, loot }. `loot` are its rooms.
   // - `carried` are the rooms whose loot the trainee has. What is new flies to the element
   //   `purse`, and flies from there when it is dropped.
   // - `focus` is the element whose place on the page is clear, and `namesIn` the one
@@ -82,8 +82,8 @@ export class MapView {
 
   #lookWhenCharted() {
     const shown = this.#shown
-    const [, line, { grave }] = shown
-    const missing = [line, grave?.line ?? []].find(moves => !this.atlas.find(moves))
+    const [, line, { graves = [] }] = shown
+    const missing = [line, ...graves.map(grave => grave.line)].find(moves => !this.atlas.find(moves))
     if (!missing) return this.#lookAt(...shown)
     this.atlas.chart(missing).then(() => shown === this.#shown && this.#lookWhenCharted())
   }
@@ -94,7 +94,7 @@ export class MapView {
     if (this.#shown && hasChanged && width && height) this.#lookWhenCharted()
   }
 
-  #lookAt(plan, line, { levelOf, isExplored, isCleared, hasLoot = () => true, focus, namesIn = focus, share = SHARES.whole, grave = null, carried = [], purse = null }) {
+  #lookAt(plan, line, { levelOf, isExplored, isCleared, hasLoot = () => true, focus, namesIn = focus, share = SHARES.whole, graves = [], carried = [], purse = null }) {
     const { width, height, left, top } = this.element.getBoundingClientRect()
     const resized = this.panel?.width !== width || this.panel?.height !== height
     if (resized) this.#resize(width, height)
@@ -114,9 +114,9 @@ export class MapView {
       Object.assign(this, { plan, levelOf })
     }
     Object.assign(this, { isExplored, isCleared, hasLoot, here: this.atlas.find(line) })
-    const place = grave && this.atlas.find(grave.line)
-    this.#carry(carried, place, sameDungeon)
-    Object.assign(this, { grave: place, dropped: new Set(grave?.loot) })
+    const piles = graves.map(({ line, loot }) => ({ wing: this.atlas.find(line), loot: new Set(loot) }))
+    this.#carry(carried, piles, sameDungeon)
+    Object.assign(this, { piles })
     if (purse?.getBoundingClientRect().width) this.purse = placeOf(purse)
     this.#highlight = null
     this.#isStale = true
@@ -132,15 +132,16 @@ export class MapView {
   }
 
   // Lets loot fly that was found or dropped since the last time.
-  #carry(carried, grave, sameDungeon) {
+  #carry(carried, piles, sameDungeon) {
     const before = new Set(this.carried)
     const now = new Set(carried)
     const fly = (keys, isDropped, wingOf) => keys.slice(0, MOST_FLIGHTS).map(key => ({ kind: lootOf(key), wing: wingOf(key), isDropped, since: null }))
     const found = carried.filter(key => !before.has(key))
-    const lost = grave && grave !== this.grave ? [...before].filter(key => !now.has(key)) : []
+    const pileOf = (list, key) => list?.find(({ loot }) => loot.has(key))?.wing
+    const lost = [...before].filter(key => !now.has(key) && pileOf(piles, key))
     const path = around(this.here)
     if (!sameDungeon) this.#flights = []
-    else this.#flights.push(...fly(found, false, key => (this.dropped?.has(key) ? this.grave : path.find(wing => wing.key === key) ?? this.here)), ...fly(lost, true, () => grave))
+    else this.#flights.push(...fly(found, false, key => pileOf(this.piles, key) ?? path.find(wing => wing.key === key) ?? this.here), ...fly(lost, true, key => pileOf(piles, key)))
     this.carried = carried
   }
 
@@ -212,7 +213,7 @@ export class MapView {
     if (this.here.parent) this.#drawFrame(this.here, 'rgb(236 229 216 / 0.9)')
     if (this.#highlight) this.#drawFrame(this.#highlight, '#ffcf70')
     this.#drawLabels()
-    if (this.grave) this.#drawGrave()
+    for (const { wing } of this.piles) this.#drawPile(wing)
     this.#drawFlights(isAtRest)
     const isMoving = !this.#hasArrived || this.#labelled < 1
     const isDrawing = this.#tasks.length || this.#isStale || !this.plates.isSettled(this.#clock)
@@ -274,10 +275,10 @@ export class MapView {
     this.seen.stroke()
   }
 
-  // Marks the place where rooms can be won back, or the way to it from the edge of the panel.
-  #drawGrave() {
+  // Marks a place where loot can be picked up, or the way to it from the edge of the panel.
+  #drawPile(wing) {
     const { seen, panel } = this
-    const box = boxIn(this.#view, this.grave)
+    const box = boxIn(this.#view, wing)
     const keep = (value, low, high) => Math.min(high, Math.max(low, value))
     const x = keep(box.x + box.width / 2, HEAP, panel.width - HEAP)
     const y = keep(box.y + box.height / 2, Math.min(this.focus.y + 14, panel.height - 14), panel.height - 26)

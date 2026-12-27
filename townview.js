@@ -19,14 +19,14 @@ export function drawQuest(element, { level, progress, best, carried }) {
 }
 
 // Draws the way in for one colour. `away` is the colour that the trainee is on a trip as,
-// or null, and `place` is where the grave is, if it is on this side.
-export function drawGate(element, { color, level, away, grave, place }) {
+// or null, and `dropped` how much loot lies at some `places` on this side.
+export function drawGate(element, { color, level, away, dropped, places }) {
   const set = setter(element)
   const isClosed = !!away && away !== color
   element.style.setProperty('--hue', level.hue)
   element.disabled = isClosed
   set('name', gate.name(color))
-  set('note', isClosed ? gate.closed(away) : grave ? gate.grave(grave.count, place) : '')
+  set('note', isClosed ? gate.closed(away) : dropped ? gate.graves(dropped, places) : '')
   set('action', isClosed ? '' : gate.action(!!away))
 }
 

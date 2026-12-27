@@ -187,14 +187,23 @@ test('loot lies in rooms that are not cleared, and flies to and from the purse',
   assert.ok(!nearPurse(found[0]) && nearPurse(found.at(-1)), 'what is found flies to the purse')
   show(2, line, { purse, carried })
   assert.ok(!finish().some(nearPurse), 'only once')
-  show(2, line, { purse, grave: { line: line.slice(0, 2), loot: carried } })
+  show(2, line, { purse, graves: [{ line: line.slice(0, 2), loot: carried }] })
   const dropped = finish().filter(([x, y]) => x > 0)
   assert.ok(dropped.some(nearPurse) && !nearPurse(dropped.at(-1)), 'what is dropped flies from it')
   const passed = [at('e2e4', 'e7e5')]
-  show(4, line, { purse, isCleared, hasLoot: () => false, grave: { line: line.slice(0, 4), loot: passed } })
+  show(4, line, { purse, isCleared, hasLoot: () => false, graves: [{ line: line.slice(0, 4), loot: passed }] })
   const pile = finish().at(-1)
   show(4, line, { purse, isCleared, hasLoot: () => false, carried: passed })
   const [start] = finish()
   assert.ok(Math.hypot(start[0] - pile[0], start[1] - pile[1]) < 15, `what is picked up flies from where it lay: ${start}, not ${pile}`)
+  const places = graves => {
+    show(0, line, { isCleared, hasLoot: () => false, graves })
+    finish()
+    show(0, line, { isCleared, hasLoot: () => false, graves })
+    run(16)
+    return new Set(loot().map(String)).size
+  }
+  const piles = [['e2e4', 'e7e5'], ['d2d4', 'd7d5']].map(way => ({ line: way, loot: [at(...way)] }))
+  assert.deepEqual([places([]), places(piles.slice(0, 1)), places(piles)], [0, 1, 2], 'every pile shows')
   await loadArt(async () => null)
 })

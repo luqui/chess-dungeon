@@ -145,7 +145,7 @@ test('the rooms of a lost run come back once the trainee holds the place where t
   await turn(next, 'e2e4')
   assert.deepEqual([next.reclaimed, dungeon.quest.carried], [0, 0], 'it lies further on')
   await turn(next, 'g1f3')
-  assert.deepEqual([next.reclaimed, dungeon.quest.carried, dungeon.grave], [2, 2, null])
+  assert.deepEqual([next.reclaimed, dungeon.quest.carried, dungeon.graves], [2, 2, []])
   await turn(next, 'b1c3')
   assert.equal(next.reclaimed, 0)
 })
@@ -158,10 +158,10 @@ test('loot found on unstable ground is dropped by dying there, and waits there',
   await trip.play('g2g4')
   trip.analyst.best = async () => 250
   await trip.play('a7a6')
-  assert.deepEqual([trip.outcome.lost, trip.dungeon.grave.line], [1, ['e2e4', 'e7e5']])
+  assert.deepEqual([trip.outcome.lost, trip.dungeon.graves[0].line], [1, ['e2e4', 'e7e5']])
   const { trip: next, dungeon } = start({ storage, replies: ['e7e5'], ...script })
   await turn(next, 'e2e4')
-  assert.deepEqual([next.free, next.reclaimed, dungeon.quest.carried, dungeon.grave], [false, 1, 1, null])
+  assert.deepEqual([next.free, next.reclaimed, dungeon.quest.carried, dungeon.graves], [false, 1, 1, []])
 })
 
 test('leaving the page is no way out of a mistake', async () => {

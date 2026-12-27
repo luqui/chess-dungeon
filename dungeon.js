@@ -22,6 +22,10 @@ export function newlyCleared(before, after) {
   return after.rooms.flatMap(room => newlyCleared(before?.rooms.find(r => r.uci === room.uci), room))
 }
 
+const keysAlong = line => {
+  let key = START
+  return line.map(uci => (key = applyUci(key, uci).key))
+}
 const keysOf = history => [START, ...history.map(h => h.key)]
 
 // The dungeon as it is by the gate of one colour: the rooms that the colour can meet, and
@@ -30,8 +34,8 @@ const keysOf = history => [START, ...history.map(h => h.key)]
 //
 // The trainee takes the loot of each room that they enter, but rooms are only cleared from
 // stable ground, and only stay cleared once the trainee is home. If they die, the loot of the trip
-// lies in a grave there. Whoever reaches that place takes all of it, but if they die first
-// it is gone for good. Until then it stays in the grave, even if its rooms are entered again.
+// lies in a grave there. Whoever reaches that place takes all of it. Until then it stays
+// there, even if its rooms are entered again, or the trainee dies elsewhere.
 //
 // A door is an opponent's reply. It is open when the opponent of the level leads
 // there with a chance of at least the level's cutoff, given the trainee's moves.
@@ -49,25 +53,22 @@ export class Dungeon {
   get side() { return this.quest.side(this.color) }
   // Where the trainee is, or null if they are not here.
   get journey() { return this.quest.away === this.color ? this.quest.state.journey : null }
-  // Where loot can be won back, as { line, loot, count }, or null. `loot` are its rooms.
-  get grave() {
-    const { grave } = this.quest.state
-    if (grave?.color !== this.color) return null
-    const loot = this.quest.lootOf(this.color, grave.rooms)
-    return { line: grave.line, loot, count: loot.length }
+  // Where loot can be picked up, as { line, loot, count }. `loot` are its rooms.
+  get graves() {
+    return this.quest.state.graves.filter(({ color }) => color === this.color).map(({ line, rooms }) => {
+      const loot = this.quest.lootOf(this.color, rooms)
+      return { line, loot, count: loot.length }
+    })
   }
+  get waysToGraves() { return new Set(this.graves.flatMap(({ line }) => keysAlong(line))) }
   get #trip() { return new Set(this.quest.away === this.color ? this.quest.state.trip : []) }
-  get wayToGrave() {
-    let key = START
-    return new Set(this.grave?.line.map(uci => (key = applyUci(key, uci).key)))
-  }
 
   isCleared(key) { return !!this.side.rooms[key]?.cleared }
   hasPortal(key) { return !!this.side.rooms[key]?.portal }
   // Whether loot lies in the last room on a way, given by its positions.
   hasLoot(way) {
     const room = way.at(-1)
-    return !this.isCleared(room) && !this.#trip.has(room) && !this.side.rooms[room]?.barren && !this.grave?.loot.includes(room) && !way.some(key => this.hasPortal(key))
+    return !this.isCleared(room) && !this.#trip.has(room) && !this.side.rooms[room]?.barren && this.quest.undropped([room]).length > 0 && !way.some(key => this.hasPortal(key))
   }
 
   // The rooms of this level, nested as { uci, key, state, fallen, share, answers, final,
@@ -96,7 +97,7 @@ export class Dungeon {
   }
 
   // Takes the loot on the way to a place, which may have a portal. Returns how much of it was
-  // lost before and came back by reaching a grave.
+  // lost before and came back by reaching graves.
   take(history, hasPortal = false) {
     const { side, quest: { state } } = this
     this.quest.setOut(this.color)
@@ -111,8 +112,9 @@ export class Dungeon {
       isBarren ||= this.hasPortal(key)
       if (isBarren && isNew(key)) side.rooms[key].barren = true
     }
-    const regained = way.includes([...this.wayToGrave].at(-1)) ? state.grave.rooms : []
-    if (regained.length) state.grave = null
+    const isReached = ({ color, line }) => color === this.color && way.includes(keysAlong(line).at(-1))
+    const regained = state.graves.filter(isReached).flatMap(({ rooms }) => rooms)
+    state.graves = state.graves.filter(grave => !isReached(grave))
     state.trip = [...new Set([...trip, ...way.filter(isNew), ...regained])]
     this.quest.save()
     return this.quest.lootOf(this.color, regained).length
@@ -135,22 +137,18 @@ export class Dungeon {
     this.quest.save()
   }
 
-  // Loses a trip at the end of a line. Resolves to { lost, gone }: how much loot went
-  // with it, and how much from an earlier trip is gone for good.
+  // Loses a trip at the end of a line. Resolves to { lost }: how much loot went with it.
   async die(history) {
     const { quest, side } = this
     const { carried: lost } = quest
-    const { trip, grave } = quest.state
-    const forsaken = grave ? quest.lootOf(grave.color, grave.rooms) : []
-    for (const key of grave?.rooms ?? []) quest.side(grave.color).rooms[key].cleared = false
-    for (const key of forsaken) quest.side(grave.color).rooms[key].barren = true
+    const { trip, graves } = quest.state
+    if (lost) graves.push({ color: this.color, line: history.map(h => h.uci), rooms: quest.undropped(trip) })
     for (const key of trip) side.rooms[key].cleared = false
-    quest.state.grave = lost ? { color: this.color, line: history.map(h => h.uci), rooms: trip } : null
     const place = keysOf(history).at(-1)
     if (place !== START && !side.fallen.includes(place)) side.fallen.push(place)
     quest.endTrip()
     quest.save()
-    return { lost, gone: forsaken.length }
+    return { lost }
   }
 
   // The opponent of this level, as a style.
