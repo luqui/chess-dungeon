@@ -4,7 +4,8 @@ import { Dungeon, clearanceOf, newlyCleared } from '../dungeon.js'
 import { Quest } from '../quest.js'
 import { levelInfo } from '../levels.js'
 import { START, applyUci, boardAt, turnOf } from '../book.js'
-import { memoryStorage, seeded } from './fixture.js'
+import { readFileSync } from 'node:fs'
+import { everyRoom, memoryStorage, seeded } from './fixture.js'
 
 const history = line => {
   let key = START
@@ -21,7 +22,7 @@ const replies = async (rating, line) => {
   return Object.fromEntries(left.map(([uci, p]) => [uci, p / total]))
 }
 const clearance = async dungeon => clearanceOf(await dungeon.plan())
-const dungeonOf = (storage = memoryStorage(), predict = replies) => new Dungeon(new Quest(storage), 'w', predict)
+const dungeonOf = (storage = memoryStorage(), predict = replies) => new Dungeon(new Quest(storage, everyRoom), 'w', predict)
 
 // Every line that a level leads to, with how likely the opponent is to choose it.
 async function lines(level, line = [ANSWERS[0]], reach = 1, chance = 1) {
@@ -67,7 +68,7 @@ test('clearance is the chance that the opponent stops in a cleared room', async 
 
 test('bringing home enough loot opens the next level, with a stronger opponent and more doors', async () => {
   const storage = memoryStorage()
-  const open = () => new Dungeon(new Quest(storage, 5), 'w', replies)
+  const open = () => new Dungeon(new Quest(storage, { ...everyRoom, goal: 5 }), 'w', replies)
   const dungeon = open()
   const { rating, cutoff } = dungeon.quest.level
   const all = await lines(dungeon.quest.level)
@@ -111,6 +112,71 @@ test('there is no loot in a room with a portal, nor beyond it, but it is there o
   dungeon.clear(history(other))
   // Ways may meet again.
   assert.equal(dungeon.quest.carried, 1 + roomsOn(other).filter(key => !roomsOn(line).includes(key)).length)
+})
+
+test('a fixed half of the rooms of each colour hold an elo', () => {
+  const { positions } = JSON.parse(readFileSync(new URL('../book.json', import.meta.url)))
+  const [quest, again] = [new Quest(memoryStorage()), new Quest(memoryStorage())]
+  for (const color of ['w', 'b']) {
+    const rooms = Object.keys(positions).filter(key => key !== START && turnOf(key) === color)
+    const paying = quest.lootOf(color, rooms)
+    assert.ok(Math.abs(paying.length / rooms.length - 0.5) < 0.03, `${paying.length} of ${rooms.length}`)
+    assert.deepEqual(again.lootOf(color, rooms), paying)
+  }
+})
+
+test('rooms without an elo show none, carry none, and leave none behind', async () => {
+  const { line } = (await lines(levelInfo(1))).find(l => l.line.length >= 7)
+  const rooms = roomsOn(line)
+  const dungeon = new Dungeon(new Quest(memoryStorage(), { pays: key => key === rooms[1] }), 'w', replies)
+  const hasLoot = plies => dungeon.hasLoot(history(line.slice(0, plies)).map(h => h.key))
+  assert.deepEqual([hasLoot(2), hasLoot(4), hasLoot(6)], [false, true, false])
+  dungeon.clear(history(line.slice(0, 2)))
+  assert.deepEqual(await dungeon.die(history(line.slice(0, 2))), { lost: 0 })
+  assert.deepEqual(dungeon.graves, [])
+  dungeon.clear(history(line))
+  assert.deepEqual(dungeon.quest.loot, [rooms[1]])
+  assert.ok(rooms.every(key => dungeon.isCleared(key)), 'they are cleared all the same')
+})
+
+test('the rating of the trainee rises by each elo brought home, and meets that of each new opponent', async () => {
+  const quest = new Quest(memoryStorage(), everyRoom)
+  const dungeon = new Dungeon(quest, 'w', replies)
+  assert.deepEqual([quest.goal, quest.rating], [100, quest.level.rating])
+  const home = () => quest.hoard.length
+  const random = seeded(31)
+  for (let trip = 0; trip < 60; trip++) {
+    const line = []
+    for (let ply = 0; ply < 12; ply++) {
+      const moves = boardAt(line.length ? after(line) : START).moves({ verbose: true })
+      if (moves.length) line.push(moves[Math.floor(random() * moves.length)].lan)
+    }
+    dungeon.clear(history(line))
+    assert.equal(quest.rating, 1100 + home(), 'not before it is home')
+    const { rose } = quest.goHome()
+    assert.equal(quest.rating, 1100 + home())
+    if (rose && quest.level.number <= 9) assert.ok(quest.rating >= quest.level.rating && quest.rating < quest.level.rating + 100)
+  }
+  assert.ok(quest.level.number > 2, 'some levels opened')
+})
+
+test('progress from when every room held loot keeps its level and its share of the way to the next one', () => {
+  const { positions } = JSON.parse(readFileSync(new URL('../book.json', import.meta.url)))
+  const keys = Object.keys(positions).filter(key => key !== START && turnOf(key) === 'w')
+  for (const [count, spent] of [[0, 0], [7, 0], [199, 0], [333, 200], [599, 400]]) {
+    const home = keys.slice(0, count)
+    const dropped = keys.slice(count, count + 12)
+    const rooms = Object.fromEntries([...home, ...dropped].map(key => [key, { cleared: home.includes(key), moves: [] }]))
+    const graves = dropped.map(key => ({ color: 'w', line: ['e2e4'], rooms: [key] }))
+    const saved = { level: 1 + spent / 200, spent, best: 31, away: null, trip: [], journey: null, graves, sides: { w: { rooms, fallen: [], replies: {} }, b: { rooms: {}, fallen: [], replies: {} } } }
+    const storage = memoryStorage({ 'openings-dungeon': JSON.stringify(saved) })
+    const quest = new Quest(storage)
+    const now = () => [quest.level.number, quest.progress.home, quest.best]
+    assert.deepEqual(now(), [saved.level, Math.floor((count - spent) / 2), 15])
+    assert.deepEqual(quest.state.graves.map(g => g.rooms[0]), quest.lootOf('w', dropped), 'no empty graves')
+    quest.save()
+    assert.deepEqual(new Quest(storage).state, quest.state, 'only once')
+  }
 })
 
 test('levels never run out', () => {
@@ -262,7 +328,7 @@ test('progress from when rooms were cleared by winning is kept', async () => {
 const blackLine = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5']
 const blackRooms = line => history(line).filter(h => turnOf(h.key) === 'b').map(h => h.key)
 const gatesOf = (storage, goal) => {
-  const quest = new Quest(storage, goal)
+  const quest = new Quest(storage, { ...everyRoom, goal })
   return { quest, white: new Dungeon(quest, 'w', replies), black: new Dungeon(quest, 'b', replies) }
 }
 
@@ -303,12 +369,12 @@ test('when each gate had its own dungeon, no loot is lost by joining them', asyn
   const grave = keys => ({ line: ['e2e4'], rooms: keys })
 
   const home = open({ level: 3, spent: 1, best: 2, rooms: roomsOf(w), fallen: [w[0]] }, { level: 1, spent: 0, best: 3, rooms: roomsOf(b) })
-  assert.deepEqual([home.quest.level.number, home.quest.best, home.quest.progress.home], [3, 3, mine.length + theirs.length - 1])
+  assert.deepEqual([home.quest.level.number, home.quest.best, home.quest.progress.home], [3, 1, Math.floor((mine.length + theirs.length - 1) / 2)])
   assert.deepEqual([...home.quest.hoard].sort(), [...mine, ...theirs].sort())
   assert.deepEqual([home.white.side.fallen, home.black.side.fallen], [[w[0]], []])
 
   const unpaid = open({ level: 3, rooms: roomsOf(w) }, { level: 1, rooms: roomsOf(b) })
-  assert.equal(unpaid.quest.progress.home, theirs.length, 'levels were not always paid for with loot')
+  assert.equal(unpaid.quest.progress.home, Math.floor(theirs.length / 2), 'levels were not always paid for with loot')
 
   const away = open(
     { level: 1, rooms: roomsOf(w), trip: w, journey: { line: blackLine.slice(0, 4) }, grave: grave([after(['d2d4', 'd7d5'])]) },

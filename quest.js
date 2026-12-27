@@ -1,8 +1,12 @@
 import { START, other, turnOf } from './book.js'
+import { randomFrom } from './chance.js'
 import { levelInfo } from './levels.js'
 
-// How much loot, brought home, opens the next level.
-export const GOAL = 200
+// How many elos, brought home, open the next level. The opponents of levels are as far apart.
+export const GOAL = 100
+const ELOS = 'elos'
+
+const holdsElo = key => randomFrom(`elo ${key}`)() < 0.5
 
 const KEY = 'openings-dungeon'
 const COLORS = ['w', 'b']
@@ -13,11 +17,13 @@ const untouched = () => ({ rooms: {}, fallen: [], replies: {} })
 // What the trainee has achieved in the dungeon, by whichever gate they went in. There is
 // one of them, so they are on one trip at a time, and have one level.
 //
-// Loot is known by the room that it came from. Rooms are where the trainee is to move,
+// Loot is counted in elos, which are known by the room that they came from. Only the rooms that
+// `pays(key)` tells hold one. Rooms are where the trainee is to move,
 // outside of town, so that no room is on both sides.
 export class Quest {
-  constructor(storage, goal = GOAL) {
-    Object.assign(this, { storage, goal })
+  constructor(storage, { goal = GOAL, pays = holdsElo } = {}) {
+    Object.assign(this, { storage, goal, pays })
+    // - `currency` tells what the loot is counted in.
     // - `spent` is how much loot the levels so far have taken.
     // - `best` is the most loot brought home at once.
     // - `away` is the colour that the trainee is on a trip as, or null in town. `trip` lists
@@ -28,10 +34,12 @@ export class Quest {
     //   and whether there was no loot. `fallen` lists where trips were lost, and `replies`
     //   caches predictions for this level.
     const fresh = {
-      level: 1, spent: 0, best: 0, away: null, trip: [], journey: null, graves: [], sides: { w: untouched(), b: untouched() },
+      currency: ELOS, level: 1, spent: 0, best: 0, away: null, trip: [], journey: null, graves: [], sides: { w: untouched(), b: untouched() },
     }
     const saved = JSON.parse(storage.getItem(KEY) ?? 'null')
-    this.state = { ...fresh, ...(saved ? withGraves(saved) : joined(COLORS.map(color => former(storage, color)))) }
+    const old = saved ? withGraves(saved) : joined(COLORS.map(color => former(storage, color)))
+    this.state = { ...fresh, ...old }
+    if (old.currency !== ELOS) this.#exchange()
   }
 
   get level() { return levelInfo(this.state.level) }
@@ -51,8 +59,11 @@ export class Quest {
   // The loot of this level: how much is home, how much is on the way, and how much it takes.
   get progress() { return { home: this.hoard.length - this.state.spent, carried: this.carried, goal: this.goal } }
 
+  // What the trainee is rated: as the first opponent, and one more for each elo brought home.
+  get rating() { return levelInfo(1).rating + (this.state.level - 1) * this.goal + this.progress.home }
+
   side(color) { return this.state.sides[color] }
-  lootOf(color, keys) { return keys.filter(key => hasLoot(color, key, this.side(color).rooms[key])) }
+  lootOf(color, keys) { return keys.filter(key => this.pays(key) && hasLoot(color, key, this.side(color).rooms[key])) }
 
   // Those of some rooms whose loot is not in a grave.
   undropped(keys) {
@@ -80,6 +91,17 @@ export class Quest {
     }
     this.save()
     return { banked, isRecord, rose }
+  }
+
+  // Every room used to hold loot, and levels took twice as much. The trainee stays as far on the
+  // way to the next level as they were.
+  #exchange() {
+    const { state, pays } = this
+    this.pays = () => true
+    const home = Math.floor(this.progress.home / 2)
+    this.pays = pays
+    state.graves = state.graves.filter(({ color, rooms }) => this.lootOf(color, rooms).length)
+    Object.assign(state, { currency: ELOS, best: Math.floor(state.best / 2), spent: this.hoard.length - home })
   }
 
   endTrip() { Object.assign(this.state, { away: null, trip: [], journey: null }) }

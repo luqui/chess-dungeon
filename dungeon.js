@@ -40,8 +40,8 @@ const keysOf = history => [START, ...history.map(h => h.key)]
 // A door is an opponent's reply. It is open when the opponent of the level leads
 // there with a chance of at least the level's cutoff, given the trainee's moves.
 //
-// Each room that is not cleared gives one loot, unless there was a portal there or on the way:
-// nothing is learned by winning a won game.
+// A room that is not cleared gives its loot, if it holds any, unless there was a portal there or
+// on the way: nothing is learned by winning a won game.
 //
 // Clearance has a meaning in terms of an opponent who only opens doors, against the
 // best of the answers the trainee has given so far. In each room they stop with a chance
@@ -68,7 +68,7 @@ export class Dungeon {
   // Whether loot lies in the last room on a way, given by its positions.
   hasLoot(way) {
     const room = way.at(-1)
-    return !this.isCleared(room) && !this.#trip.has(room) && !this.side.rooms[room]?.barren && this.quest.undropped([room]).length > 0 && !way.some(key => this.hasPortal(key))
+    return !this.isCleared(room) && !this.#trip.has(room) && this.quest.undropped(this.quest.lootOf(this.color, [room])).length > 0 && !way.some(key => this.hasPortal(key))
   }
 
   // The rooms of this level, nested as { uci, key, state, fallen, share, answers, final,

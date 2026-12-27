@@ -6,10 +6,10 @@ import { achieved, gate } from './voice.js'
 const setter = element => (name, text) => { element.querySelector(`.${name}`).textContent = text }
 
 // Draws what the trainee has achieved.
-export function drawQuest(element, { level, progress, best, carried }) {
+export function drawQuest(element, { level, rating, progress, best, carried }) {
   const set = setter(element)
   drawProgress(element, { progress, hue: level.hue })
-  set('name', level.name)
+  set('rating', achieved.rating(rating))
   set('depth', achieved.level(level))
   set('progress', achieved.progress(progress, level.number))
   set('best', achieved.haul({ best, carried }))

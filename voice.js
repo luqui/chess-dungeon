@@ -1,13 +1,15 @@
 import { boardAt } from './book.js'
-import { LEVELS } from './levels.js'
+import { LEVELS, levelInfo } from './levels.js'
 import { evalFor, limitFor, plural, colorName } from './wording.js'
 
 // Everything that the game says. A `title` names the state of play. A `detail` gives the
 // facts of it, or what to do. A `note` is about the last move. Evals are White's.
 //
-// Each room that is not cleared gives one loot. Loot is carried, dropped and brought home. Rooms stay where they are.
+// Loot is counted in elos, as if they were money. They are carried, dropped and brought home.
+// Rooms stay where they are.
 
 const drop = (color, from, to) => `${evalFor(color, from)} to ${evalFor(color, to)}`
+const elos = count => plural(count, 'elo')
 const RECORD = 'Best haul yet'
 
 // Where a game stands, or null while that is not known yet.
@@ -32,7 +34,7 @@ export function standing(game, isDungeon) {
   if (!footing) return null
   if (free && footing.portal) {
     const isMate = boardAt(history.at(-1).key).isCheckmate()
-    return { title: 'Portal', tone: 'good', detail: isMate ? 'Checkmate.' : `You have a stable advantage of ${evalFor(color, footing.cp)}. There is no loot from here on.` }
+    return { title: 'Portal', tone: 'good', detail: isMate ? 'Checkmate.' : `You have a stable advantage of ${evalFor(color, footing.cp)}. There are no elos from here on.` }
   }
   if (free) return { title: footing.stable ? 'Safe' : 'Cleared', tone: '', detail: 'Go deeper, or climb home.' }
   return { title: 'Danger', tone: 'bad', detail: 'The way home is barred. Play on until it is safe.' }
@@ -45,7 +47,7 @@ export const noteOnMove = (color, { san, isTheory, seen, cost }) =>
 
 export const remarks = {
   ambush: ({ color, san }) => ({ title: 'Ambush', tone: 'bad', detail: `${colorName(color)} plays ${san} this time. Play on until it is safe.` }),
-  reclaimed: { title: 'Loot recovered', tone: 'good', detail: 'You pick up the loot you dropped here.' },
+  reclaimed: { title: 'Elos recovered', tone: 'good', detail: 'You pick up the elos you dropped here.' },
   repaired: (san, old) => ({ title: 'Repaired', tone: 'good', detail: `${san} improves on ${old}.` }),
   same: san => ({ detail: `You already played ${san}. Try another move.` }),
   held: san => ({ note: `${san} holds.` }),
@@ -65,8 +67,8 @@ export const captions = {
   found: (found, all) => `Good moves found here: ${found} of ${all}`,
   outside: 'Outside the book',
   held: (held, all) => `Moves held: ${held} of ${all}`,
-  progress: ({ home, goal }) => `${home} of ${goal} loot`,
-  stake: count => (count ? `Loot: ${count}` : ''),
+  progress: ({ home, goal }) => `${home} of ${goal} elos`,
+  stake: count => (count ? `+${elos(count)}` : ''),
   won: (count, color) => `Lines won as ${colorName(color)}: ${count}`,
 }
 
@@ -74,7 +76,7 @@ export const captions = {
 export function ending({ result, cp, lost }, { side, key }) {
   if (result === 'died') {
     const cause = boardAt(key).isGameOver() ? 'The game is over.' : 'The refutation failed.'
-    return { title: 'You died', tone: 'bad', detail: `${cause}${lost ? ` You drop ${lost} loot.` : ''}` }
+    return { title: 'You died', tone: 'bad', detail: `${cause}${lost ? ` You drop ${elos(lost)}.` : ''}` }
   }
   if (result === 'won') return { title: 'Won', tone: 'good', detail: boardAt(key).isCheckmate() ? 'Checkmate.' : `A stable advantage of ${evalFor(side, cp)}.` }
   if (result === 'drawn') return { title: 'Drawn', tone: '', detail: 'Neither side made a mistake.' }
@@ -86,19 +88,19 @@ export function ending({ result, cp, lost }, { side, key }) {
 export function news({ result, via, cp, banked, isRecord, lost, rose }, { color, level, place }) {
   if (result === 'died') {
     return {
-      title: lost ? `${lost} loot dropped` : 'Nothing lost', tone: 'bad', badges: [],
-      detail: lost ? `Pick it up by reaching the position after ${place.move} in the ${place.name}. It stays there until you do.` : 'You carried no loot.',
+      title: lost ? `${elos(lost)} dropped` : 'Nothing lost', tone: 'bad', badges: [],
+      detail: lost ? `Pick ${lost === 1 ? 'it' : 'them'} up by reaching the position after ${place.move} in the ${place.name}. ${lost === 1 ? 'It stays' : 'They stay'} there until you do.` : 'You carried no elos.',
     }
   }
   const way = via === 'portal' ? `Through the portal, at ${evalFor(color, cp)}.` : 'On foot.'
   if (rose) {
     return {
       title: `Level ${level.number} reached`, tone: 'rose', badges: isRecord ? [RECORD] : [],
-      detail: `${banked} loot brought home. ${way}`,
+      detail: `${elos(banked)} brought home. ${way}`,
     }
   }
   return {
-    title: banked ? `${banked} loot brought home` : 'No loot', tone: banked ? 'good' : '',
+    title: banked ? `${elos(banked)} brought home` : 'No elos', tone: banked ? 'good' : '',
     detail: way, badges: isRecord ? [RECORD] : [],
   }
 }
@@ -110,28 +112,29 @@ export const ceremony = ({ number, name, rating }) => ({
 })
 
 export const achieved = {
-  level: ({ number, rating }) => `Level ${number} \u00b7 opponent ${rating}`,
-  progress: ({ home, goal }, level) => `${home} of ${goal} loot for level ${level + 1}`,
-  haul: ({ best, carried }) => (carried ? `Carrying ${carried} loot` : best ? `Best haul ${best}` : 'No haul yet'),
+  rating: rating => `You: ${rating}`,
+  level: ({ number, name, rating }) => `Level ${number} \u00b7 ${name} \u00b7 opponent ${rating}`,
+  progress: ({ home, goal }, level) => `${home} of ${goal} elos for level ${level + 1}`,
+  haul: ({ best, carried }) => (carried ? `Carrying ${elos(carried)}` : best ? `Best haul ${best}` : 'No haul yet'),
 }
 
 export const gate = {
   name: color => `${colorName(color)} Gate`,
   closed: away => `Finish your run as ${colorName(away)} first`,
-  graves: (count, places) => `${count} loot to pick up ${places.length > 1 ? `in ${places.length} places` : `after ${places[0].move}`}`,
+  graves: (count, places) => `${elos(count)} to pick up ${places.length > 1 ? `in ${places.length} places` : `after ${places[0].move}`}`,
   action: isAway => (isAway ? 'Continue' : 'Set out'),
 }
 
 export const rules = goal => [
-  ['Goal', 'Clear rooms and bring their loot back to town. A room is a position where it is your move.'],
-  ['Gates', 'You go in as White or as Black. Loot and levels count for both.'],
-  ['Loot', 'You take one loot from each room that is not cleared, as you enter it. The room only stays cleared if you bring its loot home.'],
-  ['Safe', 'Few players at your level would go wrong here. Reaching safe ground clears the rooms behind you. You may climb or go deeper.'],
-  ['Danger', 'Players at your level often go wrong here. You must play on until it is safe. You keep the loot you find there only if you get out.'],
+  ['Goal', 'Clear rooms and bring elos back to town. A room is a position where it is your move.'],
+  ['Gates', 'You go in as White or as Black. Elos and levels count for both.'],
+  ['Elos', `About half of the rooms hold one. You take it as you enter, unless you cleared the room before. You start with a rating of ${levelInfo(1).rating}, and each elo you bring home adds 1.`],
+  ['Safe', 'Few players at your level would go wrong here. Reaching safe ground clears the rooms behind you, but they only stay cleared if you get home. You may climb or go deeper.'],
+  ['Danger', 'Players at your level often go wrong here. You must play on until it is safe. You keep the elos you find there only if you get out.'],
   ['Ambush', 'On the way back, the opponent may choose another reply that leads into danger.'],
-  ['Portal', 'A big advantage on safe ground opens a portal straight to town. There is no loot in that room, or beyond it.'],
+  ['Portal', 'A big advantage on safe ground opens a portal straight to town. There are no elos in that room, or beyond it.'],
   ['Mistake', 'A move that gives away a big advantage. Switch sides and refute it, or die. Book moves never count.'],
-  ['Death', 'You drop your loot where you fell, and its rooms go dark. Reach that position to pick it up. It stays there until you do.'],
-  ['Levels', `Bring home ${goal} loot to reach the next level. The opponent there is stronger.`],
+  ['Death', 'You drop your elos where you fell, and the rooms of that run go dark. Reach that position to pick them up. They stay there until you do.'],
+  ['Levels', `Bring home ${goal} elos to reach the next level. The opponent there is stronger.`],
   ['Map', 'Your way from town is the bright thread. Gold roots are cleared, and dark ones are not explored. Click a root to go there. On a touch screen, tap twice.'],
 ]

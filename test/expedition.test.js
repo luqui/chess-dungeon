@@ -4,7 +4,7 @@ import { Dungeon } from '../dungeon.js'
 import { Quest } from '../quest.js'
 import { Expedition } from '../expedition.js'
 import { START, applyUci, boardAt, turnOf } from '../book.js'
-import { at, memoryStorage, seeded } from './fixture.js'
+import { at, everyRoom, memoryStorage, seeded } from './fixture.js'
 
 // Everything is level and calm, but for the evals of `moves` and the `sharp` positions.
 // In `winning` positions the trainee stands at +3.
@@ -22,7 +22,7 @@ function scripted({ moves = {}, theory = [], sharp = [], winning = [], better = 
   }
 }
 function start({ replies = [], color = 'w', storage = memoryStorage(), random, onMove, ...script } = {}) {
-  const dungeon = new Dungeon(new Quest(storage), color, async () => ({}))
+  const dungeon = new Dungeon(new Quest(storage, everyRoom), color, async () => ({}))
   const opponent = Array.isArray(replies) ? async () => replies.shift() : replies
   const trip = new Expedition({ analyst: scripted(script), dungeon, opponent, color, advantage: 200, random, onMove })
   return { trip, dungeon, storage }
@@ -234,7 +234,7 @@ test('whatever happens on random trips, the rules hold', async () => {
       lines: async key => [{ uci: pick(legal(key)), cp: 0 }],
     }
     analyst.judge = analyst.confirm = async key => ({ best: 0, cp: pick([0, 0, 0, -60, -100, -250]), bestUci: legal(key)[0] })
-    const dungeon = new Dungeon(new Quest(storage), color, async () => ({}))
+    const dungeon = new Dungeon(new Quest(storage, everyRoom), color, async () => ({}))
     const banked = new Set()
     for (let n = 0; n < 6; n++) {
       const trip = new Expedition({ analyst, dungeon, color, advantage: 200, random, opponent: async h => pick(legal(h.at(-1)?.key ?? START)) })

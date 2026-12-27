@@ -606,7 +606,7 @@ document.addEventListener('keydown', event => {
 })
 
 $('start-fresh').addEventListener('click', () => {
-  if (!confirm('Erase your map, level and loot? This cannot be undone.')) return
+  if (!confirm('Erase your map, level and elos? This cannot be undone.')) return
   for (const progress of [explorer, quest]) progress.forget()
   location.reload()
 })
