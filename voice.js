@@ -116,7 +116,7 @@ export const achieved = {
 }
 
 export const gate = {
-  name: color => `${colorName(color)}\u2019s gate`,
+  name: color => `${colorName(color)} Gate`,
   closed: away => `Finish your run as ${colorName(away)} first`,
   graves: (count, places) => `${count} loot to pick up ${places.length > 1 ? `in ${places.length} places` : `after ${places[0].move}`}`,
   action: isAway => (isAway ? 'Continue' : 'Set out'),
