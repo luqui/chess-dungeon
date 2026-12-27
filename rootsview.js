@@ -42,6 +42,7 @@ export class RootsView {
   // - `isAsking` tells whether the dark ways ahead are good moves to be found.
   // - `graves` are where loot was dropped, as { line }.
   show(shown) {
+    if (this.#shown?.line.join() !== shown.line.join()) this.#highlight = null
     this.#shown = shown
     const { width, height, left, top } = this.element.getBoundingClientRect()
     if (!width || !height) return
@@ -53,7 +54,6 @@ export class RootsView {
       width: place.width - 2 * MARGIN.side, height: Math.max(40, place.height - MARGIN.top - MARGIN.bottom),
     }
     this.nodes = layoutRoots(this.ways, { ...shown, area })
-    this.#highlight = null
     const picture = new Map([...this.nodes].map(([id, node]) => [id, { from: node.from, numbers: numbersOf(node, this.#looks(id, node)) }]))
     this.#morph.to(picture, performance.now(), isResized || matchMedia('(prefers-reduced-motion: reduce)').matches)
     this.#request()

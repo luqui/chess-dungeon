@@ -158,6 +158,9 @@ body.duel #map { opacity: 0; }
 }
 .fog::after { background-size: 512px; opacity: 0.7; animation: drift-back 110s linear infinite; }
 body.dungeon #explored { cursor: pointer; }
+/* What is said never moves the map, or it would slip away from the pointer. */
+body.dungeon:not(.duel, .over) #words { height: 4.6rem; }
+body.dungeon figcaption { min-height: 1.9rem; }
 
 #duel text { fill: var(--text); font-size: 11px; font-variant-numeric: tabular-nums; }
 #duel text.limit { fill: var(--bad); }

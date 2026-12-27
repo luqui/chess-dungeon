@@ -2,6 +2,7 @@ const mix = (a, b, t) => a + (b - a) * t
 const ease = t => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2)
 const blend = (a, b, t) => a.map((x, i) => mix(x, b[i], t))
 const HIDDEN = 0.001
+const isSame = (a, b) => a.size === b.size && [...a].every(([name, { numbers }]) => b.get(name)?.numbers.every((x, i) => x === numbers[i]))
 
 // A picture is a Map from names to { from, numbers }, parents first, where `from` names the
 // parent, and `numbers` say all about its looks. A morph turns the picture that shows into
@@ -19,6 +20,7 @@ export class Morph {
   isDone(now) { return now >= this.#from + this.duration }
 
   to(picture, now, isCut = false) {
+    if (!isCut && this.picture && isSame(this.picture, picture)) return
     const shown = this.at(now)
     if (isCut || !shown.size) {
       Object.assign(this, { picture })

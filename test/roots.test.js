@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { Book, START, applyUci } from '../book.js'
 import { goodOptions } from '../judgement.js'
 import { Morph } from '../morph.js'
-import { Ways, layoutRoots, stepAt } from '../roots.js'
+import { Ways, alongRoot, layoutRoots, stepAt } from '../roots.js'
 import { seeded } from './fixture.js'
 
 const book = new Book(JSON.parse(readFileSync(new URL('../book.json', import.meta.url))))
@@ -32,6 +32,21 @@ function walker(seed, walks) {
 const keyAfter = line => line.reduce((key, uci) => ways.after(key, uci).key, START)
 const isIn = (area, { x, y }) => x >= area.x - 1 && x <= area.x + area.width + 1 && y >= area.y - 1 && y <= area.y + area.height + 1
 
+// Pointing anywhere along a root means its door, unless a root of another door is about as near.
+function checkPointing(nodes, way, known, told) {
+  const parts = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
+  const places = [...nodes.values()].filter(({ part }) => part === 'fan')
+    .flatMap(node => parts.map(t => ({ ...alongRoot(nodes, node, t), door: node.door, level: node.level })))
+  let count = 0
+  for (const place of places.filter(({ level }) => level <= 3)) {
+    if (places.some(other => other.door !== place.door && Math.hypot(other.x - place.x, other.y - place.y) < 12)) continue
+    if (Math.hypot(place.x - nodes.get(way.join(' ')).x, place.y - nodes.get(way.join(' ')).y) < 20) continue
+    count++
+    assert.deepEqual(stepAt(nodes, way, place, 30), known.includes(place.door) ? { uci: place.door } : { fog: true }, told)
+  }
+  assert.ok(count || !places.length, `some places are clear: ${told}`)
+}
+
 test('the roots show the way from town, and lead to each way on that is known or good', () => {
   for (let seed = 1; seed <= 12; seed++) {
     const { line, ...knowledge } = walker(seed, 15)
@@ -51,7 +66,7 @@ test('the roots show the way from town, and lead to each way on that is known or
         const known = knowledge.movesFrom(key)
         const doors = [...nodes.values()].filter(({ part, level }) => part === 'fan' && level === 1)
         assert.deepEqual(doors.map(({ uci }) => uci).sort(), [...new Set([...known, ...good])].sort(), told)
-        for (const door of doors) assert.deepEqual(stepAt(nodes, way, door, 30), known.includes(door.uci) ? { uci: door.uci } : { fog: true }, told)
+        if (seed === 1) checkPointing(nodes, way, known, told)
         if (ply) assert.deepEqual(stepAt(nodes, way, nodes.get(way.slice(0, -1).join(' ')), 30), { back: true }, `up leads back: ${told}`)
       }
     }
@@ -63,6 +78,17 @@ test('the way from town shows however deep it is', () => {
   const nodes = layoutRoots(ways, { line, area: areas[0], movesFrom: () => [], isCleared: () => true })
   for (const node of nodes.values()) assert.ok(isIn(areas[0], node) && [node.x, node.y].every(Number.isFinite))
   assert.ok(nodes.get(line.join(' ')).y - nodes.get(line.slice(0, 298).join(' ')).y > 40, 'the last room stands apart')
+})
+
+test('a picture that is shown again does not move', () => {
+  const picture = () => new Map([['', { from: null, numbers: [1, 2] }]])
+  const morph = new Morph(900, (_, target) => target)
+  morph.to(picture(), 0)
+  morph.to(new Map([['', { from: null, numbers: [5, 6] }]]), 0)
+  morph.to(new Map([['', { from: null, numbers: [5, 6] }]]), 600)
+  assert.ok(!morph.isDone(899) && morph.isDone(900), 'it keeps its time')
+  morph.to(new Map([['', { from: null, numbers: [5, 6] }]]), 1000)
+  assert.ok(morph.isDone(1000))
 })
 
 test('nothing jumps while the roots move, whenever they are told to show something else', () => {

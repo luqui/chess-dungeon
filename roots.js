@@ -15,6 +15,8 @@ const FAN = { depth: 8, spread: 1.36, least: { known: 1.2, dark: 5 } }
 const SIDE = { depth: 5, axis: 1.05, spread: 0.5, reach: 1.5, widest: 0.3, smallest: 12, least: { known: 1.5, dark: 7 } }
 // The most moves of the book that a dark root splits into.
 const MOST = 4
+// How far apart the places on a root are that pointing is compared with, in pixels.
+const SAMPLE = 5
 
 const lineId = line => line.join(' ')
 const angled = ({ x, y }, angle, rx, ry) => ({ x: x + Math.sin(angle) * rx, y: y + Math.cos(angle) * ry })
@@ -124,14 +126,30 @@ export function layoutRoots(ways, { line, area, movesFrom, isCleared, doors = nu
   return nodes
 }
 
+// A place on a root, a part `t` of the way along it.
+export function alongRoot(nodes, node, t) {
+  const start = nodes.get(node.from)
+  const [a, b] = node.bends
+  const at = side => (1 - t) ** 3 * start[side] + 3 * (1 - t) ** 2 * t * a[side] + 3 * (1 - t) * t ** 2 * b[side] + t ** 3 * node[side]
+  return { x: at('x'), y: at('y') }
+}
+
 // What pointing at a place means, as in step.js: a known move ahead, one to be found, or the way back.
 export function stepAt(nodes, line, point, reach) {
   const here = nodes.get(lineId(line))
   let best = { gap: reach }
-  for (const [id, node] of nodes) {
-    if (node === here) continue
-    const gap = Math.hypot(node.x - point.x, node.y - point.y)
-    if (gap < best.gap) best = { gap, id, node }
+  const consider = (node, { x, y }) => {
+    const gap = Math.hypot(x - point.x, y - point.y)
+    if (gap < best.gap) best = { gap, node }
+  }
+  for (const node of nodes.values()) {
+    if (node.from === null) {
+      if (node !== here) consider(node, node)
+      continue
+    }
+    const length = Math.hypot(node.x - nodes.get(node.from).x, node.y - nodes.get(node.from).y)
+    const parts = Math.max(1, Math.ceil(length / SAMPLE))
+    for (let i = 1; i <= parts; i++) consider(node, alongRoot(nodes, node, i / parts))
   }
   if (!best.node) return null
   const { part, door } = best.node
