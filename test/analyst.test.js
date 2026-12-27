@@ -7,6 +7,7 @@ import { Analyst } from '../analyst.js'
 import { humanStyle, opponent, pickWeighted } from '../opponent.js'
 import { loadMaia } from '../maia.js'
 import { Game } from '../game.js'
+import { givesAway } from '../judgement.js'
 import { Book, boardAt, winPercent } from '../book.js'
 import { spawnEngine } from '../build/engine.mjs'
 import { at, seeded } from './fixture.js'
@@ -34,6 +35,24 @@ test('an advantage is stable only when nothing is happening', () => withEngine(a
   for (const [name, [key, stable]] of Object.entries(cases)) {
     assert.equal(await analyst.isStable(key, 200), stable, name)
   }
+}))
+
+test('the chance of a slip is how often people play moves that do not hold, other than book moves', () => withEngine(async engine => {
+  const maia = await loadMaia(readFileSync(new URL('../vendor/maia/maia-1100.pb.gz', import.meta.url)))
+  const analyst = new Analyst(book, engine, { nodes: 20000, predict: async moves => maia(moves) })
+  const slips = async line => {
+    const best = await analyst.best(at(...line))
+    return analyst.slips(line, cp => !givesAway(winPercent(best), cp, 150))
+  }
+  const pinned = 'e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1 f8c5 b1c3 a7a6 b2b4 c5a7 a1b1 d7d6 d2d3 c8g4 c1g5 c6d4'.split(' ')
+  assert.ok(await slips(pinned) > 0.15, 'the obvious moves lose, though several others do not')
+  assert.ok(await slips(['e2e4', 'e7e5']) < 0.02)
+  const line = ['e2e4', 'e7e5']
+  const chances = maia(line)
+  const theory = book.theory(at(...line)).map(m => m.uci)
+  const outside = Object.keys(chances).filter(uci => !theory.includes(uci)).reduce((sum, uci) => sum + chances[uci], 0)
+  const all = await analyst.slips(line, () => false)
+  assert.ok(all <= outside + 1e-6 && all >= outside - 0.03, `${all} of ${outside}`)
 }))
 
 test('a move is worth what the position after it is worth, so mistakes show before the reply', () => withEngine(async engine => {

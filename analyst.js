@@ -1,8 +1,10 @@
-import { applyUci, boardAt, other } from './book.js'
+import { START, applyUci, boardAt, other } from './book.js'
 import { MATE_CP } from './engine.js'
 
 const LINES = 6
 const ORDINARY_MOVES = 4
+// The share of what people play that is looked into.
+const LIKELY = 0.97
 
 function passed(key) {
   const [placement, turn, castling] = key.split(' ')
@@ -17,9 +19,11 @@ function passed(key) {
 export class Analyst {
   #values = new Map()
   #lines = new Map()
+  #likely = new Map()
 
-  constructor(book, engine, { nodes = 200000 } = {}) {
-    Object.assign(this, { book, engine, nodes })
+  // `predict` maps the moves so far to how likely people are to play each move: { uci: probability }.
+  constructor(book, engine, { nodes = 200000, predict = null } = {}) {
+    Object.assign(this, { book, engine, nodes, predict })
   }
 
   // The eval of a position, and the move that earns it.
@@ -71,6 +75,27 @@ export class Analyst {
   async survives(key, holds) {
     if (boardAt(key).inCheck() || !holds(-(await this.best(passed(key))))) return false
     return holds((await this.lines(key)).slice(0, ORDINARY_MOVES).at(-1).cp)
+  }
+
+  // The chance that someone plays a move, outside the book, whose eval does not hold.
+  async slips(line, holds) {
+    const id = line.join(' ')
+    if (!this.#likely.has(id)) this.#likely.set(id, this.#gradeLikely(line))
+    return (await this.#likely.get(id)).reduce((sum, { cp, chance }) => sum + (holds(cp) ? 0 : chance), 0)
+  }
+
+  async #gradeLikely(line) {
+    const key = line.reduce((at, uci) => applyUci(at, uci).key, START)
+    const likely = []
+    let seen = 0
+    for (const [uci, chance] of Object.entries(await this.predict(line)).sort((a, b) => b[1] - a[1])) {
+      if (seen > LIKELY) break
+      seen += chance
+      if (!this.#isTheory(key, uci)) likely.push({ uci, chance })
+    }
+    if (!likely.length) return []
+    const evals = await this.engine.grade(key, { lines: likely.length, nodes: this.nodes, only: likely.map(m => m.uci) })
+    return likely.map(move => ({ ...move, cp: evals[move.uci] }))
   }
 
   // An advantage of `cp` is stable when it survives.

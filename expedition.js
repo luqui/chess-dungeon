@@ -4,10 +4,13 @@ import { givesAway } from './judgement.js'
 import { Line } from './line.js'
 import { Refutation } from './refutation.js'
 
+// The chance that people go wrong, from which ground is unstable.
+const RISKY = 0.05
+
 // One trip into a dungeon, from the town at the opening position until the trainee is
 // back there, or dead.
 //
-// - Ground is stable when no ordinary move gives away `advantage`, nor does a pass.
+// - Ground is stable when people would rarely give away `advantage` there.
 //   The trainee is then `free` to go back. Elsewhere they must play on.
 // - Reaching stable ground clears it and every room on the way there. A cleared room
 //   is safe from then on.
@@ -89,7 +92,7 @@ export class Expedition {
     else {
       const before = this.history.slice(0, -1)
       const uci = await this.opponent(before, this.random)
-      if (uci !== this.history.at(-1).uci && await this.#isDangerous(applyUci(before.at(-1)?.key ?? START, uci).key)) {
+      if (uci !== this.history.at(-1).uci && await this.#isDangerous([...before.map(h => h.uci), uci], applyUci(before.at(-1)?.key ?? START, uci).key)) {
         line.rewind(before.length)
         const result = await this.#meet(uci, before.length)
         return result === 'over' ? result : 'ambush'
@@ -118,22 +121,22 @@ export class Expedition {
   async arrive() {
     this.reclaimed = 0
     if (this.recovery || !this.line.length || (this.theirTurn && !this.line.isOver)) return
-    this.footing = await this.#survey(this.key, this.line.isOver)
+    this.footing = await this.#survey(this.history.map(h => h.uci), this.key, this.line.isOver)
     const { stable, portal } = this.footing
     this.reclaimed = stable ? this.dungeon.clear(this.history, portal) : this.dungeon.take(this.history)
     this.#save()
   }
 
-  async #survey(key, isOver) {
+  async #survey(line, key, isOver) {
     if (isOver) return { stable: true, portal: boardAt(key).isCheckmate(), cp: boardAt(key).isCheckmate() ? MATE_CP : 0 }
     const { analyst, advantage } = this
     const best = await analyst.best(key)
-    const stable = await analyst.survives(key, cp => !givesAway(winPercent(best), cp, advantage))
+    const stable = await analyst.slips(line, cp => !givesAway(winPercent(best), cp, advantage)) < RISKY
     return { stable, cp: best, portal: stable && best >= advantage && await analyst.isStable(key, advantage) }
   }
 
-  async #isDangerous(key) {
-    return !this.dungeon.isCleared(key) && !(await this.#survey(key, false)).stable
+  async #isDangerous(line, key) {
+    return !this.dungeon.isCleared(key) && !(await this.#survey(line, key, false)).stable
   }
 
   async #meet(uci, start) {

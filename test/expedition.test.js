@@ -17,7 +17,7 @@ function scripted({ moves = {}, theory = [], sharp = [], winning = [], better = 
     judge, confirm: judge,
     best: async key => (winning.includes(key) ? 300 : 0),
     lines: async key => [{ uci: boardAt(key).moves({ verbose: true })[0].lan, cp: 0 }],
-    survives: async key => !sharp.includes(key),
+    slips: async line => (sharp.includes(at(...line)) ? 0.3 : 0.01),
     isStable: async () => true,
   }
 }
@@ -216,10 +216,10 @@ test('whatever happens on random trips, the rules hold', async () => {
     const pick = list => list[Math.floor(random() * list.length)]
     const legal = key => boardAt(key).moves({ verbose: true }).map(m => m.lan)
     const storage = memoryStorage()
-    const calm = new Map()
+    const risks = new Map()
     const analyst = {
       best: async key => (key.length % 11 === 0 ? 300 : 0),
-      survives: async key => calm.get(key) ?? calm.set(key, random() < 0.6).get(key),
+      slips: async line => risks.get(at(...line)) ?? risks.set(at(...line), random() < 0.6 ? 0 : 1).get(at(...line)),
       isStable: async () => random() < 0.5,
       lines: async key => [{ uci: pick(legal(key)), cp: 0 }],
     }
