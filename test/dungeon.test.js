@@ -154,7 +154,10 @@ test('rooms lost by dying are won back by clearing the place of death, unless th
   assert.equal(back.clear(history(first.line)), 0, 'only once')
 
   const again = await lose()
-  await again.die(history(second.line.slice(0, 2)))
+  assert.deepEqual(await again.die(history(second.line.slice(0, 2))), { lost: 0, gone: rooms }, 'the trainee hears of it')
+  assert.ok(roomsOn(first.line).every(key => !again.isCleared(key)), 'its rooms are dark')
+  assert.equal(again.clear(history(first.line)), 0)
+  assert.equal(again.quest.carried, 0, 'and they never have loot again')
   assert.deepEqual([again.grave, again.wayToGrave.size], [null, 0], 'whoever dies with nothing leaves nothing')
 
   const home = await lose()
@@ -170,6 +173,7 @@ test('loot is in one place at a time, and what was dropped is only picked up whe
     const random = seeded(seed * 7919)
     const dungeon = dungeonOf(storageAt(3))
     const { quest } = dungeon
+    const gone = new Set()
     for (let trip = 0; trip < 25; trip++) {
       // The trainee often goes back for what they dropped.
       const grave = dungeon.grave?.line
@@ -191,10 +195,15 @@ test('loot is in one place at a time, and what was dropped is only picked up whe
         else if (dropped && place.some(({ key }) => dropped.loot.includes(key))) seen.passed++
         const places = [...quest.loot, ...quest.hoard, ...(dungeon.grave?.loot ?? [])]
         assert.equal(new Set(places).size, places.length, `${context}: in one place`)
+        assert.ok(!places.some(key => gone.has(key)), `${context}: gone for good`)
       }
       const [carried, home] = [quest.loot, quest.hoard]
       if (random() < 0.5) {
-        const { lost } = await dungeon.die(history(line.slice(0, 2 * depth)))
+        const left = dungeon.grave?.loot ?? []
+        const { lost, gone: count } = await dungeon.die(history(line.slice(0, 2 * depth)))
+        assert.equal(count, left.length, context)
+        left.forEach(key => gone.add(key))
+        for (const key of gone) assert.equal(dungeon.hasLoot([START, key]), false, `${context}: the map does not promise any`)
         assert.deepEqual([lost, dungeon.grave?.loot ?? [], quest.hoard], [carried.length, carried, home], `${context}: all that was carried is dropped`)
       } else {
         await quest.goHome()
@@ -259,7 +268,7 @@ test('a trip and a grave belong to the gate they began at, and there is one of e
   assert.deepEqual([quest.away, white.grave.count, black.grave, black.wayToGrave.size], [null, 2, null, 0])
   assert.equal(black.clear(history(blackLine)), 0)
   assert.deepEqual([white.grave.count, quest.carried], [2, 3], 'what lies on one side does not count on the other')
-  await black.die(history(blackLine))
+  assert.deepEqual(await black.die(history(blackLine)), { lost: 3, gone: 2 })
   assert.deepEqual([white.grave, black.grave.count], [null, 3], 'the next death takes its place')
 })
 

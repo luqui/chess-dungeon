@@ -30,7 +30,7 @@ const keysOf = history => [START, ...history.map(h => h.key)]
 //
 // Rooms cleared on a trip only stay cleared once the trainee is home. Those of a trainee
 // who dies lie in a grave there. Clearing that place brings them back into the trip, all at
-// once, but the next death takes its place. Until then their loot stays in the grave, even if
+// once, but if they die first its loot is gone for good. Until then their loot stays in the grave, even if
 // some of them are cleared again.
 //
 // A door is an opponent's reply. It is open when the opponent of the level leads
@@ -66,7 +66,7 @@ export class Dungeon {
   // Whether loot lies in the last room on a way, given by its positions.
   hasLoot(way) {
     const room = way.at(-1)
-    return !this.isCleared(room) && !this.grave?.loot.includes(room) && !way.some(key => this.hasPortal(key))
+    return !this.isCleared(room) && !this.side.rooms[room]?.barren && !this.grave?.loot.includes(room) && !way.some(key => this.hasPortal(key))
   }
 
   // The rooms of this level, nested as { uci, key, state, fallen, share, answers, final,
@@ -127,21 +127,22 @@ export class Dungeon {
     this.quest.save()
   }
 
-  // Loses a trip at the end of a line. Resolves to { lost }: how much loot went with it.
+  // Loses a trip at the end of a line. Resolves to { lost, gone }: how much loot went
+  // with it, and how much from an earlier trip is gone for good.
   async die(history) {
     const { quest, side } = this
     const { carried: lost } = quest
     const { trip, grave } = quest.state
+    const forsaken = grave ? quest.lootOf(grave.color, grave.rooms) : []
     for (const key of grave?.rooms ?? []) quest.side(grave.color).rooms[key].cleared = false
+    for (const key of forsaken) quest.side(grave.color).rooms[key].barren = true
     for (const key of trip) side.rooms[key].cleared = false
-    const forgotten = new Set(grave?.color === this.color ? grave.rooms : [])
-    const rooms = trip.filter(key => !forgotten.has(key))
-    quest.state.grave = lost ? { color: this.color, line: history.map(h => h.uci), rooms } : null
+    quest.state.grave = lost ? { color: this.color, line: history.map(h => h.uci), rooms: trip } : null
     const place = keysOf(history).at(-1)
     if (place !== START && !side.fallen.includes(place)) side.fallen.push(place)
     quest.endTrip()
     quest.save()
-    return { lost }
+    return { lost, gone: forsaken.length }
   }
 
   // The opponent of this level, as a style.

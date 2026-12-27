@@ -52,6 +52,16 @@ test('evals in what is said are for the right side', () => {
   assert.match(news({ result: 'home', via: 'portal', cp: 250, banked: 1 }, { color: 'b', level }).detail, /−2\.5/)
 })
 
+test('a trainee who dies is told what becomes of loot that they dropped before', () => {
+  const told = outcome => [ending(outcome, { side: 'w', key: at('e2e4') }).detail, news(outcome, { place }).detail]
+  for (const lost of [0, 3]) {
+    for (const text of told({ result: 'died', lost, gone: 8 })) assert.match(text, /The 8 loot you dropped before is gone for good\./)
+    for (const text of told({ result: 'died', lost, gone: 0 })) assert.doesNotMatch(text, /before/)
+  }
+  assert.match(news({ result: 'died', lost: 3 }, { place }).detail, /die first/, 'and what will become of this')
+  assert.match(gate.grave(8, place), /die first/)
+})
+
 test('all that is said is short, plain and in one style', () => {
   const said = [
     ...Object.values(standings).map(game => standing(game, true)),
@@ -62,6 +72,7 @@ test('all that is said is short, plain and in one style', () => {
     ...[{ seen: 0, isTheory: true }, { seen: 3, isTheory: true }, { isTheory: false }, { isTheory: true, cost: [20, -130] }]
       .map(about => ({ note: noteOnMove('w', { san: 'Nf3', ...about }) })),
     news({ result: 'died', lost: 12 }, { place }), news({ result: 'died', lost: 0 }, { place }),
+    ...[0, 12].flatMap(lost => [news({ result: 'died', lost, gone: 8 }, { place }), ending({ result: 'died', lost, gone: 8 }, { side: 'w', key: at('e2e4') })]),
     ...['portal', 'walk'].map(via => news({ result: 'home', via, cp: 200, banked: 3, isRecord: true, rose: true }, { color: 'w', level })),
     ...[2, 9, 10].map(number => ({ detail: ceremony(levelInfo(number)).detail })),
     ...rules(500).map(([title, detail]) => ({ title, detail })),
