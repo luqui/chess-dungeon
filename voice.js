@@ -105,7 +105,7 @@ export function news({ result, via, cp, banked, isRecord, lost, gone, rose }, { 
 // What is said when a level opens, as { depth, name, detail }.
 export const ceremony = ({ number, name, rating }) => ({
   depth: `Level ${number}`, name,
-  detail: number > LEVELS ? 'Your opponent knows still rarer lines.' : `Your opponent is now rated ${rating}, and knows rarer lines.`,
+  detail: number > LEVELS ? 'Your opponent knows still rarer lines.' : `Your opponent is now rated ${rating}.`,
 })
 
 export const achieved = {
