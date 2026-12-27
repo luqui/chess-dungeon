@@ -79,6 +79,9 @@ test('bringing home enough loot opens the next level, with a stronger opponent a
     const { rose } = await dungeon.quest.goHome()
     roomsOn(line).forEach(key => loot.add(key))
     if (rose) level++
+    dungeon.clear(history(line))
+    assert.equal(dungeon.quest.carried, 0, 'a level does not put loot back')
+    dungeon.quest.endTrip()
     assert.deepEqual([dungeon.quest.level.number, dungeon.quest.progress], [level, { home: loot.size - 5 * (level - 1), carried: 0, goal: 5 }], 'what is left over counts')
   }
   assert.equal(level, 1 + Math.floor(loot.size / 5))
@@ -184,13 +187,20 @@ test('loot is in one place at a time, and what was dropped is only picked up whe
         const [dropped, carried, home] = [dungeon.grave, quest.loot, quest.hoard]
         const place = history(line.slice(0, 2 * i))
         const isThere = !!dropped && place.some(({ key }) => key === [...dungeon.wayToGrave].at(-1))
-        const regained = dungeon.clear(place)
+        const way = [START, ...place.map(h => h.key)]
+        const marked = way.filter((key, n) => n && turnOf(key) === 'w' && dungeon.hasLoot(way.slice(0, n + 1)))
+        // On unstable ground the trainee only takes the loot. The last room is where they get out.
+        const isStable = i === depth || random() < 0.5
+        const safe = place.filter(h => dungeon.isCleared(h.key)).length
+        const regained = isStable ? dungeon.clear(place) : dungeon.take(place)
         const found = quest.loot.filter(key => !carried.includes(key))
+        assert.deepEqual(found.filter(key => !dropped?.loot.includes(key)).sort(), marked.sort(), `${context}: the map shows what there is to find`)
         assert.equal(regained, isThere ? dropped.count : 0, context)
         assert.deepEqual(quest.hoard, home, `${context}: nothing is home before the trainee is`)
         for (const key of dropped?.loot ?? []) assert.equal(found.includes(key), isThere, `${context}: the pile moves as a whole`)
         assert.deepEqual(dungeon.grave, isThere ? null : dropped, context)
-        assert.ok(place.filter(h => turnOf(h.key) === 'w').every(h => dungeon.isCleared(h.key)), `${context}: the way is safe`)
+        const nowSafe = place.filter(h => dungeon.isCleared(h.key)).length
+        assert.equal(nowSafe, isStable ? place.length : safe, `${context}: only stable ground makes the way safe`)
         if (isThere) seen.picked++
         else if (dropped && place.some(({ key }) => dropped.loot.includes(key))) seen.passed++
         const places = [...quest.loot, ...quest.hoard, ...(dungeon.grave?.loot ?? [])]

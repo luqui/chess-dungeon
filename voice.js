@@ -5,7 +5,7 @@ import { evalFor, limitFor, plural, colorName } from './wording.js'
 // Everything that the game says. A `title` names the state of play. A `detail` gives the
 // facts of it, or what to do. A `note` is about the last move. Evals are White's.
 //
-// Each room that is cleared gives one loot. Loot is carried, dropped and brought home. Rooms stay where they are.
+// Each room that is not cleared gives one loot. Loot is carried, dropped and brought home. Rooms stay where they are.
 
 const drop = (color, from, to) => `${evalFor(color, from)} to ${evalFor(color, to)}`
 const RECORD = 'Best haul yet'
@@ -86,7 +86,7 @@ export function news({ result, via, cp, banked, isRecord, lost, gone, rose }, { 
   if (result === 'died') {
     return {
       title: lost ? `${lost} loot dropped` : gone ? 'Dropped loot gone' : 'Nothing lost', tone: 'bad', badges: [],
-      detail: (lost ? `Pick it up by clearing the position after ${place.move} in the ${place.name}. If you die first, it is gone for good.` : 'You carried no loot.') + fateOf(gone),
+      detail: (lost ? `Pick it up by reaching the position after ${place.move} in the ${place.name}. If you die first, it is gone for good.` : 'You carried no loot.') + fateOf(gone),
     }
   }
   const way = via === 'portal' ? `Through the portal, at ${evalFor(color, cp)}.` : 'On foot.'
@@ -124,13 +124,13 @@ export const gate = {
 export const rules = goal => [
   ['Goal', 'Clear rooms and bring their loot back to town. A room is a position where it is your move.'],
   ['Gates', 'You go in as White or as Black. Loot and levels count for both.'],
-  ['Loot', 'Each room you clear gives one loot. The room only stays cleared if you bring its loot home.'],
+  ['Loot', 'You take one loot from each room that is not cleared, as you enter it. The room only stays cleared if you bring its loot home.'],
   ['Stable', 'No ordinary move loses much. Reaching stable ground clears the rooms behind you. You may go back or play on.'],
-  ['Unstable', 'You must play on until it is stable.'],
+  ['Unstable', 'You must play on until it is stable. You keep the loot you find there only if you get out.'],
   ['Ambush', 'On the way back, the opponent may choose another reply that leads to unstable ground.'],
   ['Portal', 'A stable, big advantage opens a portal straight to town. There is no loot in that room, or beyond it.'],
   ['Mistake', 'A move that gives away a big advantage. Switch sides and refute it, or die. Book moves never count.'],
-  ['Death', 'You drop your loot where you fell, and its rooms go dark. Clear that position to pick it up. If you die first, it is gone for good.'],
+  ['Death', 'You drop your loot where you fell, and its rooms go dark. Reach that position to pick it up. If you die first, it is gone for good.'],
   ['Levels', `Bring home ${goal} loot to reach the next level. The opponent there is stronger.`],
   ['Map', 'Point at a room to see its position, and click to go there. On a touch screen, tap twice.'],
 ]

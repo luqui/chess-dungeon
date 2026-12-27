@@ -21,7 +21,7 @@ export class Quest {
     // - `spent` is how much loot the levels so far have taken.
     // - `best` is the most loot brought home at once.
     // - `away` is the colour that the trainee is on a trip as, or null in town. `trip` lists
-    //   the places cleared on it, and `journey` is where they are.
+    //   the places it came to that were not cleared, and `journey` is where they are.
     // - `grave` is where the last trip was lost, as { color, line, rooms }, if there was loot
     //   to lose.
     // - `sides` has what the trainee knows as each colour: `rooms` maps positions to
@@ -72,6 +72,7 @@ export class Quest {
     const { carried: banked } = this
     const isRecord = banked > this.best
     this.state.best = Math.max(banked, this.best)
+    for (const key of this.state.trip) this.side(this.away).rooms[key].cleared = true
     this.endTrip()
     const rose = this.progress.home >= this.goal
     if (rose) {

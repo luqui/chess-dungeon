@@ -45,7 +45,7 @@ test('on unstable ground the trainee must play on, and clears it by getting out'
   const messy = at('e2e4', 'e7e5')
   const { trip, dungeon } = start({ replies: ['e7e5', 'b8c6', 'b8c6'], sharp: [messy] })
   await turn(trip, 'e2e4')
-  assert.deepEqual([trip.free, dungeon.isCleared(messy)], [false, false])
+  assert.deepEqual([trip.free, dungeon.isCleared(messy), dungeon.quest.carried], [false, false, 1], 'with its loot in hand')
   await assert.rejects(trip.back())
   await turn(trip, 'g1f3')
   assert.ok(trip.free && dungeon.isCleared(messy))
@@ -148,6 +148,20 @@ test('the rooms of a lost run come back once the trainee holds the place where t
   assert.deepEqual([next.reclaimed, dungeon.quest.carried, dungeon.grave], [2, 2, null])
   await turn(next, 'b1c3')
   assert.equal(next.reclaimed, 0)
+})
+
+test('loot found on unstable ground is dropped by dying there, and waits there', async () => {
+  const messy = at('e2e4', 'e7e5')
+  const script = { sharp: [messy], moves: { g2g4: -250, a7a6: -400 }, better: 'd7d5' }
+  const { trip, storage } = start({ replies: ['e7e5'], ...script })
+  await turn(trip, 'e2e4')
+  await trip.play('g2g4')
+  trip.analyst.best = async () => 250
+  await trip.play('a7a6')
+  assert.deepEqual([trip.outcome.lost, trip.dungeon.grave.line], [1, ['e2e4', 'e7e5']])
+  const { trip: next, dungeon } = start({ storage, replies: ['e7e5'], ...script })
+  await turn(next, 'e2e4')
+  assert.deepEqual([next.free, next.reclaimed, dungeon.quest.carried, dungeon.grave], [false, 1, 1, null])
 })
 
 test('leaving the page is no way out of a mistake', async () => {

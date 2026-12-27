@@ -16,7 +16,8 @@ import { Refutation } from './refutation.js'
 // - A move that gives away `advantage` is a mistake, unless it is in the book. The
 //   trainee must refute it (`recovery`) to take it back, or die.
 // - A stable advantage opens a portal to town.
-// - `reclaimed` tells how many rooms of a lost trip came back on arriving here.
+// - The trainee takes the loot of each room on entering it, stable or not. `reclaimed` tells
+//   how much of it was dropped on a lost trip.
 //
 // `outcome` is null, or what the dungeon made of the trip, with a `result` of 'home'
 // or 'died'. `lesson` compares a move that ended something with a better one.
@@ -118,7 +119,8 @@ export class Expedition {
     this.reclaimed = 0
     if (this.recovery || !this.line.length || (this.theirTurn && !this.line.isOver)) return
     this.footing = await this.#survey(this.key, this.line.isOver)
-    if (this.footing.stable) this.reclaimed = this.dungeon.clear(this.history, this.footing.portal)
+    const { stable, portal } = this.footing
+    this.reclaimed = stable ? this.dungeon.clear(this.history, portal) : this.dungeon.take(this.history)
     this.#save()
   }
 

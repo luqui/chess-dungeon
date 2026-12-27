@@ -28,15 +28,15 @@ const keysOf = history => [START, ...history.map(h => h.key)]
 // which of them the trainee has cleared. The `quest` is common to both gates. `predict`
 // maps a rating and the moves so far to { uci: probability }.
 //
-// Rooms cleared on a trip only stay cleared once the trainee is home. Those of a trainee
-// who dies lie in a grave there. Clearing that place brings them back into the trip, all at
-// once, but if they die first its loot is gone for good. Until then their loot stays in the grave, even if
-// some of them are cleared again.
+// The trainee takes the loot of each room that they enter, but rooms are only cleared from
+// stable ground, and only stay cleared once the trainee is home. If they die, the loot of the trip
+// lies in a grave there. Whoever reaches that place takes all of it, but if they die first
+// it is gone for good. Until then it stays in the grave, even if its rooms are entered again.
 //
 // A door is an opponent's reply. It is open when the opponent of the level leads
 // there with a chance of at least the level's cutoff, given the trainee's moves.
 //
-// Each room that is cleared gives one loot, unless there was a portal there or on the way:
+// Each room that is not cleared gives one loot, unless there was a portal there or on the way:
 // nothing is learned by winning a won game.
 //
 // Clearance has a meaning in terms of an opponent who only opens doors, against the
@@ -56,6 +56,7 @@ export class Dungeon {
     const loot = this.quest.lootOf(this.color, grave.rooms)
     return { line: grave.line, loot, count: loot.length }
   }
+  get #trip() { return new Set(this.quest.away === this.color ? this.quest.state.trip : []) }
   get wayToGrave() {
     let key = START
     return new Set(this.grave?.line.map(uci => (key = applyUci(key, uci).key)))
@@ -66,7 +67,7 @@ export class Dungeon {
   // Whether loot lies in the last room on a way, given by its positions.
   hasLoot(way) {
     const room = way.at(-1)
-    return !this.isCleared(room) && !this.side.rooms[room]?.barren && !this.grave?.loot.includes(room) && !way.some(key => this.hasPortal(key))
+    return !this.isCleared(room) && !this.#trip.has(room) && !this.side.rooms[room]?.barren && !this.grave?.loot.includes(room) && !way.some(key => this.hasPortal(key))
   }
 
   // The rooms of this level, nested as { uci, key, state, fallen, share, answers, final,
@@ -94,31 +95,38 @@ export class Dungeon {
     this.quest.save()
   }
 
-  // Clears the rooms on the way to a place, which may have a portal. Returns how much loot
-  // that was lost before came back by reaching a grave.
-  clear(history, hasPortal = false) {
+  // Takes the loot on the way to a place, which may have a portal. Returns how much of it was
+  // lost before and came back by reaching a grave.
+  take(history, hasPortal = false) {
     const { side, quest: { state } } = this
     this.quest.setOut(this.color)
     this.enter(history)
-    const here = side.rooms[keysOf(history).at(-1)]
-    if (hasPortal && here && !here.cleared) here.portal = true
+    const trip = this.#trip
+    const way = keysOf(history).filter(key => side.rooms[key])
+    const isNew = key => !this.isCleared(key) && !trip.has(key)
+    const here = way.at(-1)
+    if (hasPortal && isNew(here)) side.rooms[here].portal = true
     let isBarren = false
-    for (const key of keysOf(history)) {
+    for (const key of way) {
       isBarren ||= this.hasPortal(key)
-      if (isBarren && !this.isCleared(key) && side.rooms[key]) side.rooms[key].barren = true
+      if (isBarren && isNew(key)) side.rooms[key].barren = true
     }
-    const passed = new Set(keysOf(history))
-    const place = [...this.wayToGrave].at(-1)
-    const regained = passed.has(place) ? state.grave.rooms : []
+    const regained = way.includes([...this.wayToGrave].at(-1)) ? state.grave.rooms : []
     if (regained.length) state.grave = null
-    const trip = new Set(state.trip)
-    for (const key of passed) if (side.rooms[key] && !this.isCleared(key)) trip.add(key)
-    for (const key of regained) trip.add(key)
-    for (const key of trip) side.rooms[key].cleared = true
-    state.trip = [...trip]
-    side.fallen = side.fallen.filter(key => !passed.has(key))
+    state.trip = [...new Set([...trip, ...way.filter(isNew), ...regained])]
     this.quest.save()
     return this.quest.lootOf(this.color, regained).length
+  }
+
+  // Clears the rooms on the way to a place, and takes their loot, as take() does.
+  clear(history, hasPortal = false) {
+    const { side } = this
+    const regained = this.take(history, hasPortal)
+    const passed = new Set(keysOf(history))
+    for (const key of passed) if (side.rooms[key]) side.rooms[key].cleared = true
+    side.fallen = side.fallen.filter(key => !passed.has(key))
+    this.quest.save()
+    return regained
   }
 
   saveJourney(journey) {
