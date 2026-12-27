@@ -204,7 +204,7 @@ export class RootsView {
     const town = labels.at(-1)
     for (const { node, isHere, ply, text } of labels) {
       if (ply && !isHere && node.y - town.node.y < 17) continue
-      const side = isHere ? 1 : Math.sign(node.x - town.node.x) || 1
+      const side = (Math.sign(node.x - town.node.x) || -1) * (isHere ? -1 : 1)
       const color = !ply ? '#d5e4ff' : isHere ? (isDanger ? '#ff9a86' : '#ffe2ac') : isDanger ? '#a08a80' : '#f6ead0'
       this.#write(text, node.x + side * (isHere ? 26 : 13), node.y, isHere ? 16 : 13.5, color, side > 0 ? 'left' : 'right')
     }

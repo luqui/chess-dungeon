@@ -73,6 +73,50 @@ test('the roots show the way from town, and lead to each way on that is known or
   }
 })
 
+// Which way each root turns off the one before it, and which way each pair of siblings lies around
+// their parent, as { name: -1 or 1 }.
+function turnsOf(nodes) {
+  const turns = new Map()
+  const siblings = new Map()
+  const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+  for (const [id, node] of nodes) {
+    if (node.from === null) continue
+    const parent = nodes.get(node.from)
+    // Where the way on is straight down, a turn is a side of the parent.
+    if (node.part === 'trail' || (node.part === 'fan' && node.level === 1)) turns.set(id, Math.sign(node.x - parent.x))
+    for (const [other, place] of siblings.get(node.from) ?? []) {
+      const [a, b] = id < other ? [node, place] : [place, node]
+      turns.set([id, other].sort().join(' | '), Math.sign(cross(parent, a, b)))
+    }
+    siblings.set(node.from, [...siblings.get(node.from) ?? [], [id, node]])
+  }
+  return turns
+}
+
+test('a root keeps its side of its parent and its siblings, wherever the trainee goes and whatever they learn', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const { line } = walker(seed, 15)
+    for (const area of areas) {
+      const known = new Map()
+      const compare = (nodes, told) => {
+        for (const [name, turn] of turnsOf(nodes)) {
+          assert.equal(turn, known.get(name) ?? turn, `${name} changes sides: seed ${seed}, ${told}`)
+          known.set(name, turn)
+        }
+      }
+      for (const walks of [1, 5, 15]) {
+        const { line: _, ...knowledge } = walker(seed, walks)
+        for (let ply = 0; ply <= line.length; ply++) {
+          const way = line.slice(0, ply)
+          const key = keyAfter(way)
+          const good = book.has(key) ? goodOptions(book, key, 150).map(m => m.uci) : []
+          for (const doors of [good, null]) compare(layoutRoots(ways, { line: way, area, ...knowledge, doors }), `after ${way.join(' ')}`)
+        }
+      }
+    }
+  }
+})
+
 test('the way from town shows however deep it is', () => {
   const line = Array.from({ length: 300 }, (_, i) => ['g1f3', 'g8f6', 'f3g1', 'f6g8'][i % 4])
   const nodes = layoutRoots(ways, { line, area: areas[0], movesFrom: () => [], isCleared: () => true })

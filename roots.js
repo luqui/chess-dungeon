@@ -6,9 +6,9 @@ const BUNCH = 0.78
 // How soon the trainee's place comes near its lowest height, and that height, as a part of the area.
 const SINK = 0.72
 const LOWEST = 0.5
-// How far the trail sways to the sides, as a part of the width, and at most of the height.
-const SWAY = 0.15
-const STEEPEST = 0.24
+// How far the trail leans to a side for each step down, and how far it may get in all, as a part of the width.
+const LEAN = 0.45
+const ASTRAY = 0.2
 // How much of the way left each step into a fan covers.
 const STEP = 0.32
 const FAN = { depth: 8, spread: 1.36, least: { known: 1.2, dark: 5 } }
@@ -21,9 +21,23 @@ const SAMPLE = 5
 const lineId = line => line.join(' ')
 const angled = ({ x, y }, angle, rx, ry) => ({ x: x + Math.sin(angle) * rx, y: y + Math.cos(angle) * ry })
 
+// Shares out the angles between two among moves, by weight.
+function shareOut(moves, from, to) {
+  const total = moves.reduce((sum, { weight }) => sum + weight, 0)
+  let angle = from
+  return moves.map(move => ({ ...move, from: angle, to: angle += (to - from) * move.weight / total }))
+}
+
+// The same, but each move stays on its own side of the middle.
+function shareSides(moves, from, to) {
+  const middle = (from + to) / 2
+  return [...shareOut(moves.filter(({ turn }) => turn < 0), from, middle), ...shareOut(moves.filter(({ turn }) => turn > 0), middle, to)]
+}
+
 // The moves on from positions: those that the trainee knows, and those of the book.
 export class Ways {
   #next = new Map()
+  #turns = new Map()
   constructor(book) { this.book = book }
 
   after(key, uci) {
@@ -32,21 +46,38 @@ export class Ways {
     return this.#next.get(id)
   }
 
-  // As [{ uci, weight, isKnown }], in an order that never changes. `among` replaces the moves of the book.
+  // Which way a move turns off the way to a position, from -1 for left to 1 for right. It
+  // depends on nothing else. The most played moves are spread evenly over both sides.
+  turn(key, uci) {
+    const id = `${key} ${uci}`
+    if (!this.#turns.has(id)) {
+      const rank = this.#ranked(key).findIndex(m => m.uci === uci)
+      const random = randomFrom(id)
+      const size = 0.4 + 0.6 * random()
+      const isLeft = rank < 0 ? random() < 0.5 : (rank % 4 === 0 || rank % 4 === 3) === randomFrom(key)() < 0.5
+      this.#turns.set(id, isLeft ? -size : size)
+    }
+    return this.#turns.get(id)
+  }
+
+  #ranked(key) { return [...this.book.theory(key)].sort((a, b) => b.games - a.games) }
+
+  // As [{ uci, weight, turn, isKnown }], from left to right. `among` replaces the moves of the book.
   from(key, known, among = null) {
-    const theory = this.book.theory(key)
-    const others = among ?? [...theory].sort((a, b) => b.games - a.games).slice(0, MOST).map(m => m.uci)
+    const theory = this.#ranked(key)
+    const others = among ?? theory.slice(0, MOST).map(m => m.uci)
     const games = new Map(theory.map(m => [m.uci, m.games]))
     const total = theory.reduce((sum, m) => sum + Math.sqrt(m.games), 0) || 1
     const ucis = [...new Set([...known, ...others])]
-    const place = new Map(ucis.map(uci => [uci, randomFrom(`${key} ${uci}`)()]))
-    return ucis.sort((a, b) => place.get(a) - place.get(b) || (a < b ? -1 : 1))
-      .map(uci => ({ uci, isKnown: known.includes(uci), weight: 0.5 / ucis.length + Math.sqrt(games.get(uci) ?? 0) / total }))
+    return ucis.map(uci => ({
+      uci, turn: this.turn(key, uci), isKnown: known.includes(uci), weight: 0.5 / ucis.length + Math.sqrt(games.get(uci) ?? 0) / total,
+    })).sort((a, b) => a.turn - b.turn || (a.uci < b.uci ? -1 : 1))
   }
 }
 
 // Lays out the game tree as roots that grow down from town, around the end of a line. The
-// whole line shows, however long: older parts of it are bunched together at the top.
+// whole line shows, however long: older parts of it are bunched together at the top. A move is
+// on the same side of its parent, and of its siblings, in every layout.
 //
 // - `area` is where to lay it out, as { x, y, width, height }.
 // - `movesFrom(key)` lists the moves that the trainee knows, and `isCleared(key)` tells whether a room is cleared.
@@ -61,32 +92,30 @@ export function layoutRoots(ways, { line, area, movesFrom, isCleared, doors = nu
   const top = { x: area.x + area.width / 2, y: area.y }
   const kindOf = (key, isKnown) => (!isKnown ? 'dark' : isCleared(key) ? 'cleared' : 'seen')
 
-  const fan = (start, line, children, { axis, spread, rx, ry, depth, least, part }) => {
-    const grow = (parent, toward, line, children, from, to, level, door) => {
-      const total = children.reduce((sum, { weight }) => sum + weight, 0)
-      let angle = from
-      for (const { uci, weight, isKnown } of children) {
-        const span = (to - from) * weight / total
-        const middle = angle + span / 2
+  // `rx` is the reach to the left and to the right.
+  const fan = (start, line, shares, { axis, rx: [left, right], ry, depth, least, part }) => {
+    const grow = (parent, toward, line, shares, level, door) => {
+      const far = level => (1 - (1 - STEP) ** level) / (1 - (1 - STEP) ** depth)
+      // Siblings end at one distance, which is always beyond their parent.
+      const reach = far(level - 0.5 * randomFrom(lineId(line))() * (level > 1))
+      for (const { uci, isKnown, from, to } of shares) {
+        const middle = (from + to) / 2
         const way = [...line, uci]
-        const id = lineId(way)
         const { key } = ways.after(parent.key, uci)
-        const far = level => (1 - (1 - STEP) ** level) / (1 - (1 - STEP) ** depth)
-        const stray = 1 - 0.18 * randomFrom(id)() * (level > 1)
-        const place = angled(start, middle, rx * far(level) * stray, ry * far(level) * stray)
+        const rx = middle < 0 ? left : right
+        const place = angled(start, middle, rx * reach, ry * reach)
         // It leaves the last root the way that one went, so that they join smoothly.
         const bend = Math.hypot(place.x - parent.x, place.y - parent.y) * 0.45
         const bends = [angled(parent, toward, bend, bend), angled(place, middle, -bend, -bend)]
         const node = { ...place, key, from: lineId(line), bends, kind: kindOf(key, isKnown), part, uci, door: door ?? uci, level }
-        nodes.set(id, node)
-        const width = span * Math.min(rx, ry) * far(level)
+        nodes.set(lineId(way), node)
+        const width = (to - from) * Math.min(rx, ry) * far(level)
         if (level < depth && width > least[isKnown ? 'known' : 'dark']) {
-          grow(node, middle, way, ways.from(key, isKnown ? movesFrom(key) : []), angle, angle + span, level + 1, node.door)
+          grow(node, middle, way, shareSides(ways.from(key, isKnown ? movesFrom(key) : []), from, to), level + 1, node.door)
         }
-        angle += span
       }
     }
-    grow(start, axis, line, children, axis - spread, axis + spread, 1, null)
+    grow(start, axis, line, shares, 1, null)
   }
 
   const count = line.length
@@ -94,11 +123,11 @@ export function layoutRoots(ways, { line, area, movesFrom, isCleared, doors = nu
   const all = count ? (1 - BUNCH ** count) : 1
   const heightOf = i => top.y + depth * (BUNCH ** (count - i) - BUNCH ** count) / all
   const trail = [{ ...top, key: START }]
+  const lean = Math.min(LEAN, ASTRAY * area.width / (LOWEST * area.height))
   line.forEach((uci, i) => {
-    // Rooms lie on alternate sides, and the replies between them on the way.
-    const swing = Math.sin((i + 1) * Math.PI / 2 + Math.PI / 4) * Math.min(SWAY * area.width, STEEPEST * area.height)
-    const x = i + 1 === count ? top.x : top.x + swing * (0.35 + 0.65 * BUNCH ** (count - i - 2))
-    trail.push({ x, y: heightOf(i + 1), key: ways.after(trail[i].key, uci).key })
+    const { x, y, key } = trail[i]
+    const next = heightOf(i + 1)
+    trail.push({ x: x + ways.turn(key, uci) * lean * (next - y), y: next, key: ways.after(key, uci).key })
   })
   trail.forEach((node, i) => {
     const before = trail[i - 1]
@@ -115,13 +144,17 @@ export function layoutRoots(ways, { line, area, movesFrom, isCleared, doors = nu
   trail.slice(0, -1).forEach((node, i) => {
     const reach = SIDE.reach * (trail[i + 1].y - node.y)
     if (reach < SIDE.smallest) return
-    const side = Math.sign(node.x - trail[i + 1].x) || 1
-    const others = ways.from(node.key, movesFrom(node.key)).filter(({ uci }) => uci !== line[i])
-    fan(node, line.slice(0, i), others, { ...SIDE, axis: side * SIDE.axis, rx: Math.min(1.6 * reach, SIDE.widest * area.width), ry: reach, part: 'side' })
+    const all = ways.from(node.key, [...new Set([...movesFrom(node.key), line[i]])])
+    const taken = all.findIndex(({ uci }) => uci === line[i])
+    const rx = Math.min(1.6 * reach, SIDE.widest * area.width)
+    for (const [side, others] of [[-1, all.slice(0, taken)], [1, all.slice(taken + 1)]]) {
+      const axis = side * SIDE.axis
+      fan(node, line.slice(0, i), shareOut(others, axis - SIDE.spread, axis + SIDE.spread), { ...SIDE, axis, rx: [rx, rx], ry: reach, part: 'side' })
+    }
   })
   const here = trail.at(-1)
-  fan(here, line, ways.from(here.key, movesFrom(here.key), doors), {
-    ...FAN, axis: 0, rx: area.width / 2, ry: area.y + area.height - here.y, part: 'fan',
+  fan(here, line, shareSides(ways.from(here.key, movesFrom(here.key), doors), -FAN.spread, FAN.spread), {
+    ...FAN, axis: 0, rx: [here.x - area.x, area.x + area.width - here.x], ry: area.y + area.height - here.y, part: 'fan',
   })
   return nodes
 }
