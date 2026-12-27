@@ -152,7 +152,7 @@ export class Expedition {
   }
 
   async #afterRefuting(result) {
-    if (result === 'failed') return this.#die(this.recovery.lesson)
+    if (['slip', 'failed'].includes(result)) return this.#die(this.recovery.lesson)
     if (result === 'refuted') this.#save()
     return result
   }
