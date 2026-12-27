@@ -53,6 +53,16 @@ test('on unstable ground the trainee must play on, and clears it by getting out'
   assert.deepEqual([trip.key, trip.free], [messy, true], 'a cleared room holds no danger')
 })
 
+test('ground is judged for players at the level of the dungeon', async () => {
+  for (const [level, free] of [[1, false], [8, true]]) {
+    const storage = memoryStorage({ 'openings-dungeon': JSON.stringify({ level }) })
+    const { trip, dungeon } = start({ replies: ['e7e5'], storage })
+    trip.analyst.slips = async (line, holds, rating) => (rating < 1500 ? 0.3 : 0.01)
+    await turn(trip, 'e2e4')
+    assert.deepEqual([dungeon.quest.level.number, trip.free], [level, free])
+  }
+})
+
 test('on the way back a new reply can be an ambush, but not one to a cleared room', async () => {
   const ambush = at('e2e4', 'c7c5')
   const { trip, dungeon } = start({ replies: ['e7e5', 'c7c5', 'b8c6', 'b8c6', 'e7e5'], sharp: [ambush] })

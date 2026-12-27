@@ -21,7 +21,7 @@ export class Analyst {
   #lines = new Map()
   #likely = new Map()
 
-  // `predict` maps the moves so far to how likely people are to play each move: { uci: probability }.
+  // `predict` maps a rating and the moves so far to how likely people are to play each move: { uci: probability }.
   constructor(book, engine, { nodes = 200000, predict = null } = {}) {
     Object.assign(this, { book, engine, nodes, predict })
   }
@@ -77,18 +77,18 @@ export class Analyst {
     return holds((await this.lines(key)).slice(0, ORDINARY_MOVES).at(-1).cp)
   }
 
-  // The chance that someone plays a move, outside the book, whose eval does not hold.
-  async slips(line, holds) {
-    const id = line.join(' ')
-    if (!this.#likely.has(id)) this.#likely.set(id, this.#gradeLikely(line))
+  // The chance that someone with a rating plays a move, outside the book, whose eval does not hold.
+  async slips(line, holds, rating) {
+    const id = [rating, ...line].join(' ')
+    if (!this.#likely.has(id)) this.#likely.set(id, this.#gradeLikely(line, rating))
     return (await this.#likely.get(id)).reduce((sum, { cp, chance }) => sum + (holds(cp) ? 0 : chance), 0)
   }
 
-  async #gradeLikely(line) {
+  async #gradeLikely(line, rating) {
     const key = line.reduce((at, uci) => applyUci(at, uci).key, START)
     const likely = []
     let seen = 0
-    for (const [uci, chance] of Object.entries(await this.predict(line)).sort((a, b) => b[1] - a[1])) {
+    for (const [uci, chance] of Object.entries(await this.predict(rating, line)).sort((a, b) => b[1] - a[1])) {
       if (seen > LIKELY) break
       seen += chance
       if (!this.#isTheory(key, uci)) likely.push({ uci, chance })

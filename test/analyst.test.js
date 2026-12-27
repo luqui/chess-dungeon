@@ -39,10 +39,10 @@ test('an advantage is stable only when nothing is happening', () => withEngine(a
 
 test('the chance of a slip is how often people play moves that do not hold, other than book moves', () => withEngine(async engine => {
   const maia = await loadMaia(readFileSync(new URL('../vendor/maia/maia-1100.pb.gz', import.meta.url)))
-  const analyst = new Analyst(book, engine, { nodes: 20000, predict: async moves => maia(moves) })
+  const analyst = new Analyst(book, engine, { nodes: 20000, predict: async (rating, moves) => (rating === 1100 ? maia(moves) : { a2a3: 1 }) })
   const slips = async line => {
     const best = await analyst.best(at(...line))
-    return analyst.slips(line, cp => !givesAway(winPercent(best), cp, 150))
+    return analyst.slips(line, cp => !givesAway(winPercent(best), cp, 150), 1100)
   }
   const pinned = 'e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1 f8c5 b1c3 a7a6 b2b4 c5a7 a1b1 d7d6 d2d3 c8g4 c1g5 c6d4'.split(' ')
   assert.ok(await slips(pinned) > 0.15, 'the obvious moves lose, though several others do not')
@@ -51,7 +51,8 @@ test('the chance of a slip is how often people play moves that do not hold, othe
   const chances = maia(line)
   const theory = book.theory(at(...line)).map(m => m.uci)
   const outside = Object.keys(chances).filter(uci => !theory.includes(uci)).reduce((sum, uci) => sum + chances[uci], 0)
-  const all = await analyst.slips(line, () => false)
+  const all = await analyst.slips(line, () => false, 1100)
+  assert.equal(await analyst.slips(line, () => false, 1800), 1, 'others play other moves')
   assert.ok(all <= outside + 1e-6 && all >= outside - 0.03, `${all} of ${outside}`)
 }))
 

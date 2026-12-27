@@ -71,7 +71,7 @@ speaker.isOn = settings.elements.sound.value === 'on'
 
 const [bookData] = await Promise.all([fetch('book.json').then(response => response.json()), loadArt()])
 const book = new Book(bookData)
-const analyst = new Analyst(book, startEngine(), { predict: moves => predict(RATINGS[0], moves) })
+const analyst = new Analyst(book, startEngine(), { predict })
 const explorer = new Explorer(localStorage, book)
 const quest = new Quest(localStorage)
 const dungeons = Object.fromEntries(['w', 'b'].map(color => [color, new Dungeon(quest, color, predict)]))
