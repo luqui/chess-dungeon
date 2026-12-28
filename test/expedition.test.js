@@ -67,7 +67,7 @@ test('moves earn what they merit, once', async () => {
 })
 
 test('moves, ground and hints are judged for the rating with all that is carried', async () => {
-  const storage = memoryStorage({ 'openings-dungeon': JSON.stringify({ level: 3, spent: 0, currency: 'elos', hoard: Array.from({ length: 50 }, (_, i) => `old ${i}`), points: 28 }) })
+  const storage = memoryStorage({ 'openings-dungeon': JSON.stringify({ level: 3, spent: 0, currency: 'elos', hoard: Array.from({ length: 40 }, (_, i) => `old ${i}`), points: 28 }) })
   const { trip } = start({ storage, replies: ['e7e5', 'b8c6'], merits: { e2e4: 3, g1f3: 3 }, moves: { g2g4: -250 }, ahead: 200 })
   const asked = { grades: [], slips: [], hint: [] }
   for (const [name, seen] of Object.entries(asked)) {
@@ -79,7 +79,7 @@ test('moves, ground and hints are judged for the rating with all that is carried
   await new Promise(setImmediate)
   await trip.play('g2g4')
   // Three elos, eight times over, are 24.
-  assert.deepEqual(asked, { grades: [1150, 1175, 1200], slips: [1175, 1200], hint: [1400] })
+  assert.deepEqual(asked, { grades: [1100, 1200, 1200], slips: [1200, 1200], hint: [1400] })
 })
 
 test('the trainee learns what their room is worth, but not in a room that they have left', async () => {

@@ -593,7 +593,7 @@ test('the dungeon goes by the rating with all that is carried, and what is known
     quest.state.purse = Array.from({ length: carried }, (_, i) => `elo ${i}`)
     const { rating, cutoff } = quest.opponent
     assert.equal(rating, quest.strength)
-    assert.ok(Math.abs(rating - (quest.rating + carried)) <= 12.5, `${rating} with ${carried}`)
+    assert.ok(Math.abs(rating - (quest.rating + carried)) <= 50, `${rating} with ${carried}`)
     assert.equal(dungeon.isGraded(START), rating === RATINGS[0])
     assert.deepEqual(await ask(['e2e4']), rating === last.rating ? [] : [rating])
     assert.deepEqual(await ask(['e2e4']), [], 'only once')

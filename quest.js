@@ -7,8 +7,8 @@ import { KEY, KEYS, readSaved } from './saved.js'
 // How many elos, brought home, open the next level. The ratings of levels are as far apart.
 export const GOAL = 100
 // Strength goes in steps of so many elos, so that what is known for one lasts for some moves.
-// People who are rated so close play nearly alike.
-const STRENGTH_STEP = 25
+// It only has to keep a long run from being played against opponents who are far too weak.
+const STRENGTH_STEP = 100
 // How many hearts the trainee sets out with.
 export const HEARTS = 5
 
