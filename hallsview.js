@@ -119,11 +119,11 @@ export class HallsView {
   // `panel` large, all of them at that scale.
   #fit() {
     const { width, height, left, top } = this.element.getBoundingClientRect()
-    if (!width || !height) {
+    const place = this.#shown.focus.getBoundingClientRect()
+    if (![width, height, place.width, place.height].every(Boolean)) {
       this.view = null
       return
     }
-    const place = this.#shown.focus.getBoundingClientRect()
     const scale = Math.min(LARGEST, place.width / VIEW.width, place.height / VIEW.least)
     const high = place.height / scale
     const density = Math.min(SHARPEST, window.devicePixelRatio || 1)

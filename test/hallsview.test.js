@@ -70,6 +70,18 @@ test('the trainee may walk on by moves that nobody knew of, and back again', () 
   assert.ok(show(['h2h4']).includes('h4'))
 })
 
+test('the map waits while its place on the page is hidden', () => {
+  const [panel, clearing] = SCREENS.phone
+  const page = fakePage(panel)
+  const view = new HallsView(page.element)
+  const { castle } = walker(1, 0)
+  const drawnIn = place => {
+    view.show({ line: ['a2a4'], castle, doorsOf: (moves, taken) => castle.doors(moves, taken), focus: { getBoundingClientRect: () => place } })
+    return page.run(300).length > 0
+  }
+  assert.deepEqual([clearing, boxAt(0, 0, 0, 0), clearing].map(drawnIn), [true, false, true])
+})
+
 test('the trainee walks along the doors of a hall, and comes back up by the one they took', () => {
   const [panel, clearing] = SCREENS.desktop
   const page = fakePage(panel)
