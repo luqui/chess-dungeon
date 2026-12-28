@@ -87,15 +87,21 @@ test('merit tells how good a move is, and how hard to find', () => withEngine(as
 }))
 
 test('a hint is the best move where most players would miss all that hold, and only there', () => withEngine(async engine => {
-  const maia = await loadMaia(readFileSync(new URL('../vendor/maia/maia-1100.pb.gz', import.meta.url)))
-  const analyst = new Analyst(book, engine, { predict: async (rating, moves) => maia(moves) })
-  const hint = (line, hold) => analyst.hint(line.split(' '), hold, 1100)
+  const maias = Object.fromEntries(await Promise.all([1100, 1200, 1500, 1600, 1700].map(async rating =>
+    [rating, await loadMaia(readFileSync(new URL(`../vendor/maia/maia-${rating}.pb.gz`, import.meta.url)))])))
+  const analyst = new Analyst(book, engine, { predict: async (rating, moves) => maias[rating](moves) })
+  const hint = (line, hold, rating = 1100) => analyst.hint(line.split(' '), hold, rating)
   const legal = 'e2e4 e7e5 g1f3 d7d6 f1c4 c8g4 b1c3 g7g6'
   const reached = await analyst.best(at(...legal.split(' ')))
   assert.equal(await hint(legal, reached - 20), 'f3e5')
   assert.equal(await hint(legal, -500), null, 'almost any move holds')
   assert.equal(await hint(legal, reached + 1), null, 'there is nothing to find')
   assert.equal(await hint('e2e4 e7e5 d1h5 b8c6 f1c4 g8f6', 1000), null, 'most players see this mate')
+  // The last move leaves a knight hanging.
+  const hanging = 'e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4 d1e2 d8e7 d2d3 e4f6 b1c3 e7e2 f1e2 d6d5 c1g5 f8e7 g5f6 e7f6 c3d5 f6d8 '
+    + 'e1g1 e8g8 f1e1 f8e8 d5f4 c7c6 c2c3 d8c7 f4h5 b8d7 a1d1 c7e5 h5g3 e5f4 g3e4 f4c7 c3c4 a7a6 b2b4 b7b5 c4c5 c8b7 d3d4'
+  assert.ok(maias[1600](hanging.split(' ')).e8e4 < 0.5)
+  assert.equal(await hint(hanging, 80, 1600), null, 'only the model of a single rating misses this')
 }))
 
 test('book moves earn one elo at most, and better moves that the book leaves out earn all of theirs', async () => {

@@ -4,6 +4,14 @@ import { parseNet } from './lc0net.js'
 
 export const RATINGS = [1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900]
 
+// Each rating has a network of its own, with errors of its own. Averaging the predictions for a
+// rating and its neighbours evens them out.
+export const smoothed = predict => async (rating, line) => {
+  const at = RATINGS.indexOf(rating)
+  const near = await Promise.all(RATINGS.slice(Math.max(0, at - 1), at + 2).map(r => predict(r, line)))
+  return Object.fromEntries(Object.keys(near[0]).map(uci => [uci, near.reduce((sum, chances) => sum + chances[uci], 0) / near.length]))
+}
+
 const HISTORY = 8
 const BOARD_PLANES = 13
 const PLANES = HISTORY * BOARD_PLANES + 8
