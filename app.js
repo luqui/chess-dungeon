@@ -10,7 +10,7 @@ import { cueOfStep, listenTo } from './cues.js'
 import { descend } from './descent.js'
 import { Dungeon } from './dungeon.js'
 import { drawCombo, drawDungeon, drawStake } from './dungeonview.js'
-import { GOAL, HEARTS, Quest } from './quest.js'
+import { GOAL, Quest } from './quest.js'
 import { drawDuel, drawHeld } from './duelview.js'
 import { Engine } from './engine.js'
 import { Expedition } from './expedition.js'
@@ -644,11 +644,11 @@ $('again').addEventListener('click', goOn)
 $('practise').addEventListener('click', practise)
 for (const { element, color } of gates) element.addEventListener('click', () => setOut(color))
 
-$('guide').querySelector('dl').replaceChildren(...rules(GOAL, HEARTS).flatMap(row => row.map((text, i) => {
-  const part = document.createElement(i ? 'dd' : 'dt')
-  part.textContent = text
-  return part
-})))
+$('guide').querySelector('.rules').replaceChildren(...rules.map(text => {
+  const paragraph = document.createElement('p')
+  paragraph.textContent = text
+  return paragraph
+}))
 $('show-guide').addEventListener('click', () => $('guide').showModal())
 
 // The arrow keys take the pawn through the dungeon, one step for each press.

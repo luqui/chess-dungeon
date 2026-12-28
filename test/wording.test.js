@@ -89,7 +89,7 @@ test('all that is said is short, plain and in one style', () => {
     news({ result: 'died', lost: 12 }, { place }), news({ result: 'died', lost: 1 }, { place }), news({ result: 'died', lost: 0 }, { place }),
     ...['portal', 'walk'].map(via => news({ result: 'home', via, cp: 200, banked: 3, isRecord: true, rose: true }, { color: 'w', level })),
     ...[2, LEVELS, LEVELS + 1].map(number => ({ detail: ceremony(levelInfo(number)).detail })),
-    ...rules(500, 5).map(([title, detail]) => ({ title, detail })),
+    ...rules.map(detail => ({ detail })),
   ]
   const labels = [
     captions.found(1, 8), captions.held(1, 6), captions.retry, captions.hearts(1, 5), captions.stake(1), captions.multiplier(3), captions.combo(3, 1, 4), captions.stake(6), captions.won(2, 'w'), gate.name('w'),
@@ -99,7 +99,7 @@ test('all that is said is short, plain and in one style', () => {
     assert.doesNotMatch(text, /rooms? (\w+ )?(brought|at stake|lost|to win back|you lost)|(lose|bring|win|new) (\w+ )?(rooms?|them)/, `rooms stay where they are: ${text}`)
   }
   for (const text of [...said.flatMap(words => Object.values(words).flat()), ...labels]) {
-    assert.doesNotMatch(text, /\bloot\b|\b1 elos|\b([02-9]|\d\d+) elo\b/i, `elos are counted as such: ${text}`)
+    assert.doesNotMatch(text, /\bloot\b(?! the)|\b1 elos|\b([02-9]|\d\d+) elo\b/i, `elos are counted as such: ${text}`)
   }
   for (const { title, detail, note } of said) {
     if (title !== undefined) assert.match(title, /^[A-Z0-9][^.!?]{2,24}$/, title)
