@@ -1,4 +1,5 @@
-import { around, widen } from './atlas.js'
+import { around, lineTo, widen } from './atlas.js'
+import { applyUci } from './book.js'
 import { inside } from './camera.js'
 
 const SIZES = [15, 13, 11, 9.5]
@@ -7,6 +8,8 @@ const PADDING = 3
 // Regions that fill more of the panel than this are too close to be named as one.
 const TOO_CLOSE = 0.62
 const TOO_SMALL = 22
+// The sizes of the names of moves, and their share of the wing.
+const MOVE_SIZES = { least: 7.5, most: 13, share: 0.3 }
 
 // What a name adds to the name of the region around it.
 export function nameWithin(name, around) {
@@ -67,4 +70,40 @@ export function placeLabels({ atlas, book, view, panel, focus, measure }) {
   const outer = around(top.wing).slice(1).map(w => book.name(w.key)).find(Boolean) ?? ''
   visit(top.wing, top.box, outer)
   return labels
+}
+
+const isApart = (a, b) => { const { width, height } = overlap(a, b); return width <= 0 || height <= 0 }
+const centred = ({ x, y, width, height }) => ({ x: x - width / 2, y: y - height / 2, width, height })
+
+// Names the moves that the trainee has played, in the middle of their wings, unless the name
+// of an opening is there. They are like the labels of placeLabels, which are `names`.
+// `isFirst` tells whether the trainee moves first. Moves on the way to the view are left out.
+export function placeMoves({ view, panel, focus, isFirst, isExplored, names, measure }) {
+  const moves = []
+  const path = new Set(around(view.wing))
+  const named = new Set(names.map(({ wing }) => wing))
+  const place = (wing, box) => {
+    const inView = overlap(box, focus)
+    const size = Math.min(MOVE_SIZES.most, MOVE_SIZES.share * Math.min(inView.width, inView.height))
+    if (size < MOVE_SIZES.least) return
+    const text = applyUci(wing.parent.key, wing.uci).san
+    const [width, height] = [measure(text, size), size * LINE_HEIGHT]
+    const [x, y] = [inView.x + inView.width / 2, inView.y + inView.height / 2]
+    const spot = centred({ x, y, width, height })
+    if (width > inView.width - PADDING || [...names, ...moves].some(other => !isApart(spot, centred(other)))) return
+    const anchor = { x: (x - box.x) / box.width, y: (y - box.y) / box.height, width: 0, height: 0 }
+    moves.push({ wing, rows: [text], size, x, y, width, height, anchor, isMove: true })
+  }
+  const visit = (wing, box) => {
+    const inView = overlap(box, focus)
+    if (inView.width <= 0 || inView.height <= 0) return
+    if (wing.uci && !path.has(wing)) {
+      if (!isExplored(wing)) return
+      if ((lineTo(wing).length % 2 === 1) === isFirst && !named.has(wing)) place(wing, box)
+    }
+    for (const next of wing.wings ?? []) visit(next, inside(box, next.place))
+  }
+  const top = widen(view, panel)
+  visit(top.wing, top.box)
+  return moves
 }

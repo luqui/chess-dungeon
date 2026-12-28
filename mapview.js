@@ -3,7 +3,7 @@ import { frame, inside as within, sideways } from './camera.js'
 import { newlyCleared } from './dungeon.js'
 import { Survey, drawGlow } from './ground.js'
 import { headFor, sights, stay } from './journey.js'
-import { placeLabels } from './labels.js'
+import { placeLabels, placeMoves } from './labels.js'
 import { drawHeap, drawLoot, lootOf } from './loot.js'
 import { Plates } from './plates.js'
 import { stepTowards } from './step.js'
@@ -121,6 +121,7 @@ export class MapView {
     this.#highlight = null
     this.#isStale = true
     this.#travel(resized, share)
+    if (this.#hasArrived) this.#placeNames()
     this.#request()
   }
 
@@ -195,10 +196,7 @@ export class MapView {
     else this.#labelled = clamp(this.#labelled - 2 * passed / FADE_MS)
     if (!this.#hasArrived && !this.#labelled && this.#clock >= this.#journey.until) {
       this.#hasArrived = true
-      this.#labels = placeLabels({
-        ...this, focus: this.names, view: this.#view,
-        measure: (text, size) => { this.seen.font = `${size}px ${FONT}`; return this.seen.measureText(text).width },
-      })
+      this.#placeNames()
     }
     const isAtRest = this.#clock >= this.#journey.until && !this.#tasks.length
     if (isAtRest && this.#isStale) {
@@ -218,6 +216,15 @@ export class MapView {
     const isMoving = !this.#hasArrived || this.#labelled < 1
     const isDrawing = this.#tasks.length || this.#isStale || !this.plates.isSettled(this.#clock)
     if (isMoving || isDrawing || progress < 1 || this.#flights.length) this.#request()
+  }
+
+  #placeNames() {
+    const where = {
+      ...this, focus: this.names, view: this.#journey.target, isFirst: this.plan.answers,
+      measure: (text, size) => { this.seen.font = `${size}px ${FONT}`; return this.seen.measureText(text).width },
+    }
+    const names = placeLabels(where)
+    this.#labels = [...names, ...placeMoves({ ...where, names })]
   }
 
   // Draws a part of the next picture. When there is nothing to show yet, it draws all it can at once.
@@ -310,9 +317,9 @@ export class MapView {
     const { seen } = this
     seen.save()
     Object.assign(seen, { textAlign: 'center', textBaseline: 'middle', lineJoin: 'round', lineWidth: 3 })
-    for (const { wing, rows, size, anchor } of this.#labels) {
+    for (const { wing, rows, size, anchor, isMove } of this.#labels) {
       const { x, y: middle } = within(boxIn(this.#view, wing), anchor)
-      seen.globalAlpha = this.#labelled * (this.known.has(wing) ? 1 : 0.6)
+      seen.globalAlpha = this.#labelled * (isMove ? 0.7 : this.known.has(wing) ? 1 : 0.6)
       seen.font = `${size}px ${FONT}`
       seen.strokeStyle = 'rgb(0 0 0 / 0.75)'
       seen.fillStyle = '#f4ecdc'

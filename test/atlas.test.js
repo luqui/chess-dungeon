@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Atlas, around, boxIn, lineTo, widen } from '../atlas.js'
 import { between, frame, inside, sideways } from '../camera.js'
-import { placeLabels } from '../labels.js'
+import { placeLabels, placeMoves } from '../labels.js'
 import { stepTowards } from '../step.js'
 import { Book, START, applyUci, boardAt } from '../book.js'
 import { seeded } from './fixture.js'
@@ -177,4 +177,35 @@ test('labels fit their regions, keep apart, and do not repeat the region around 
   }
   assert.ok(named[1].some(name => name.startsWith('Sicilian')), named[1].join())
   assert.ok(named[2].concat(named[3]).every(name => !name.startsWith('Sicilian Defense')), named[3].join())
+})
+
+test('the moves that the trainee has played are named, apart from each other and from openings', () => {
+  const panel = { x: 0, y: 0, width: 900, height: 700 }
+  const measure = (text, size) => 0.5 * size * text.length
+  const atlas = new Atlas(book)
+  const [seen, all] = [new Set(), []]
+  for (const isFirst of [true, false]) {
+    for (let i = 1; i <= 12; i++) {
+      const line = randomLine(seeded(i * 7919), 2 + (i % 4))
+      const known = new Set(Array.from({ length: 30 }, (_, k) => randomLine(seeded(i * 7919 + k), 8)).flatMap(way => way.map((_, n) => way.slice(0, n + 1).join())))
+      line.forEach((_, n) => known.add(line.slice(0, n + 1).join()))
+      const wing = atlas.find(line.slice(0, i % 3))
+      const view = { wing, box: frame(wing.shape, panel, 0.95) }
+      const names = placeLabels({ atlas, book, view, panel, focus: panel, measure })
+      const moves = placeMoves({ view, panel, focus: panel, isFirst, isExplored: wing => known.has(lineTo(wing).join()), names, measure })
+      all.push(...moves)
+      const boxes = [...moves, ...names].map(({ x, y, width, height }) => ({ x: x - width / 2, y: y - height / 2, width, height }))
+      moves.forEach(({ wing, rows, x, y }, n) => {
+        const way = lineTo(wing)
+        assert.deepEqual(rows, [applyUci(wing.parent.key, wing.uci).san])
+        assert.ok(known.has(way.join()) && way.length % 2 === (isFirst ? 1 : 0), `${way}: a move of the trainee`)
+        assert.ok(!around(view.wing).includes(wing) && !names.some(name => name.wing === wing))
+        const box = boxIn(view, wing)
+        assert.ok(x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height, `${way}: in its wing`)
+        boxes.forEach((other, k) => k !== n && near(overlap(boxes[n], other), 0, `${way}: apart`))
+        seen.add(isFirst)
+      })
+    }
+  }
+  assert.ok(all.length > 40 && seen.size === 2, `${all.length} moves were named`)
 })
