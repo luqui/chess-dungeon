@@ -136,7 +136,7 @@ export const gate = {
 export const rules = (goal, hearts) => [
   ['Goal', 'Clear rooms and bring elos back to town. A room is a position where it is your move.'],
   ['Gates', 'You go in as White or as Black. Elos and levels count for both.'],
-  ['Elos', `A good move earns 1 elo, the best move 2, and a brilliant move 3 elos. A move is brilliant when few players at your level would find it, and most would go wrong. The best move earns only 1 where it is obvious. Each position pays for the best move you have found there. You start with a rating of ${levelInfo(1).rating}, and each elo you bring home adds 1.`],
+  ['Elos', `A good move earns 1 elo, the best move 2, and a brilliant move 3 elos. A move is brilliant when few players at your level would find it, and most would go wrong. The best move earns only 1 where it is obvious or in the book. Each position pays for the best move you have found there. You start with a rating of ${levelInfo(1).rating}, and each elo you bring home adds 1.`],
   ['Safe', 'Few players at your level would go wrong here. Reaching safe ground clears the rooms behind you, but they only stay cleared if you get home. You may climb or go deeper.'],
   ['Danger', 'Players at your level often go wrong here. You must play on until it is safe. You keep the elos you earn there only if you get out.'],
   ['Ambush', 'On the way back, the opponent may choose another reply that leads into danger.'],

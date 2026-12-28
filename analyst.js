@@ -1,6 +1,6 @@
 import { START, applyUci, boardAt, other } from './book.js'
 import { MATE_CP } from './engine.js'
-import { meritOf } from './merit.js'
+import { GOOD, meritOf } from './merit.js'
 
 const LINES = 6
 const ORDINARY_MOVES = 4
@@ -60,10 +60,11 @@ export class Analyst {
     return this.#moves.get(key)
   }
 
-  // What a move deserves among players with a rating, as meritOf() tells.
+  // What a move deserves among players with a rating, as meritOf() tells. Book moves are known
+  // and not found, so they are good at most.
   async merit(line, uci, rating) {
     const [moves, chances] = await Promise.all([this.#allMoves(after(line)), this.predict(rating, line)])
-    return meritOf(uci, moves, chances)
+    return Math.min(meritOf(uci, moves, chances), this.#isTheory(after(line), uci) ? GOOD : Infinity)
   }
 
   // Gets ready to tell the merit of a move from a place, while there is time.

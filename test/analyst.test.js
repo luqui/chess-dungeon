@@ -10,7 +10,7 @@ import { Game } from '../game.js'
 import { givesAway } from '../judgement.js'
 import { Book, boardAt, winPercent } from '../book.js'
 import { spawnEngine } from '../build/engine.mjs'
-import { at, seeded } from './fixture.js'
+import { at, makeBook, seeded } from './fixture.js'
 
 const enginePath = fileURLToPath(new URL('../vendor/stockfish/stockfish-19-lite-single.js', import.meta.url))
 const book = new Book(JSON.parse(readFileSync(new URL('../book.json', import.meta.url))))
@@ -71,6 +71,19 @@ test('merit tells how good a move is, and how hard to find', () => withEngine(as
   assert.ok(chances.f3e5 < 0.2, `${chances.f3e5}`)
   assert.equal(await merit(legal, 'f3e5'), 3)
 }))
+
+test('book moves earn one elo at most, and better moves that the book leaves out earn all of theirs', async () => {
+  const next = {}
+  const book = makeBook({
+    e2e4: { cp: 30, games: 9, next }, d2d4: { cp: 10, games: 9, next }, g2g4: { cp: -100, games: 9, next }, b1c3: { cp: 30 },
+  })
+  const merits = chances => {
+    const analyst = new Analyst(book, null, { predict: async () => chances })
+    return Promise.all(['e2e4', 'd2d4', 'g2g4', 'b1c3'].map(uci => analyst.merit([], uci, 1100)))
+  }
+  assert.deepEqual(await merits({ e2e4: 0.5, d2d4: 0.5 }), [1, 1, 0, 2])
+  assert.deepEqual(await merits({ e2e4: 0.1, g2g4: 0.9 }), [1, 1, 0, 3])
+})
 
 test('a move is worth what the position after it is worth, so mistakes show before the reply', () => withEngine(async engine => {
   const analyst = new Analyst(book, engine, { nodes: 20000 })
