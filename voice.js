@@ -72,7 +72,6 @@ export const pointing = {
 
 export const captions = {
   found: (found, all) => `Good moves found here: ${found} of ${all}`,
-  outside: 'Outside the book',
   held: (held, all) => `Moves held: ${held} of ${all}`,
   progress: ({ home, goal }) => `${home} of ${goal} elos`,
   hearts: (left, all) => `Hearts: ${left} of ${all}`,

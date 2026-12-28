@@ -434,10 +434,7 @@ function renderTree() {
   const found = options.filter(m => explorer.count(color, here, m.uci)).length
   const isRefuting = !!recovery && !outcome
   document.body.classList.toggle('duel', isRefuting)
-  $('caption').textContent =
-    isRefuting ? ''
-    : options.length ? (dungeon ? '' : captions.found(found, options.length))
-    : outcome || book.has(here) ? '' : captions.outside
+  $('caption').textContent = isRefuting || dungeon || !options.length ? '' : captions.found(found, options.length)
   $('stake').hidden = !!outcome
   if (dungeon) drawStake($('stake'), quest.purse)
   else $('stake').textContent = captions.won(explorer.wins(color), color)
