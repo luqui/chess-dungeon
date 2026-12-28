@@ -56,6 +56,22 @@ test('the chance of a slip is how often people play moves that do not hold, othe
   assert.ok(all <= outside + 1e-6 && all >= outside - 0.03, `${all} of ${outside}`)
 }))
 
+test('merit tells how good a move is, and how hard to find', () => withEngine(async engine => {
+  const maia = await loadMaia(readFileSync(new URL('../vendor/maia/maia-1100.pb.gz', import.meta.url)))
+  const analyst = new Analyst(book, engine, { predict: async (rating, moves) => maia(moves) })
+  const merit = (line, uci) => analyst.merit(line.split(' '), uci, 1100)
+  const scholar = 'e2e4 e7e5 d1h5 b8c6 f1c4 g8f6'
+  const recapture = 'e2e4 d7d5 e4d5 g8f6 d2d4 f6d5 c2c4 d5b6 g1f3 c8g4 f1e2 g4f3'
+  await analyst.prepare(recapture.split(' '))
+  assert.deepEqual([await merit(scholar, 'h5f7'), await merit(scholar, 'h5e5')], [2, 0], 'a third of the players miss this mate')
+  assert.deepEqual([await merit(recapture, 'e2f3'), await merit(recapture, 'a2a3')], [1, 0])
+  // The pin on the knight is not real, but few see that.
+  const legal = 'e2e4 e7e5 g1f3 d7d6 f1c4 c8g4 b1c3 g7g6'
+  const chances = maia(legal.split(' '))
+  assert.ok(chances.f3e5 < 0.2, `${chances.f3e5}`)
+  assert.equal(await merit(legal, 'f3e5'), 3)
+}))
+
 test('a move is worth what the position after it is worth, so mistakes show before the reply', () => withEngine(async engine => {
   const analyst = new Analyst(book, engine, { nodes: 20000 })
   const lines = [['e2e4', 'f7f6'], ['e2e4', 'e7e5', 'd1h5', 'g7g6'], ['f2f3', 'e7e5', 'g2g4', 'd8h4'], ['a2a4', 'h7h5', 'a4a5']]
