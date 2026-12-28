@@ -116,8 +116,8 @@ export class Halls {
     return { x: clamp(lean, stair.x + EDGE - width / 2, stair.x - EDGE + width / 2), y }
   }
 
-  // What pointing at a place means to someone in a hall: an open or boarded-up door, as { uci }, a shut one, as { fog: true } with its `uci` unless that is hidden,
-  // the portal, as { portal: true }, or the way back, as { back: true }. The heap over an open door is { uci, depthOfGrave }, which leads all the way down to the loot. Everything else above the hall is the way back, and so is its stair.
+  // What pointing at a place means to someone in a hall: a door, as { uci }, or as { fog: true } if its move is hidden,
+  // the portal, as { portal: true }, or the way back, as { back: true }. The heap over a door that is not hidden is { uci, depthOfGrave }, which leads all the way down to the loot. Everything else above the hall is the way back, and so is its stair.
   stepAt(line, { x, y }) {
     const { half, doors, bay, ...hall } = this.at(line)
     const back = line.length ? { back: true } : null
@@ -140,7 +140,7 @@ export class Halls {
   }
 
   // What it means to go through a door, or the portal.
-  stepBy({ uci, isOpen, isRefuted, isHidden, isPortal }) { return isPortal ? { portal: true } : isOpen || isRefuted ? { uci } : isHidden ? { fog: true } : { fog: true, uci } }
+  stepBy({ uci, isHidden, isPortal }) { return isPortal ? { portal: true } : isHidden ? { fog: true } : { uci } }
 
   // The door next to another in a hall, or the portal, to the right if `direction` is 1 or to the left if it is -1. Null is the stair.
   beside(line, uci, direction) {

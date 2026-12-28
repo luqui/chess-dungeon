@@ -35,7 +35,7 @@ export function standing(game, isDungeon) {
   if (refuted) return { title: 'Try again', tone: '', detail: `Find a better move than ${refuted.san}.` }
   if (!isDungeon) return { title: 'Practice', tone: '', detail: `You play ${colorName(color)}.` }
   if (!history.length) return { title: 'At the gate', tone: '', detail: `You play ${colorName(color)}.` }
-  if (game.theirTurn && game.isWalking) return { title: `${colorName(other(color))} to move`, tone: '', detail: 'Take an open door, or let them choose.' }
+  if (game.theirTurn && game.isWalking) return { title: `${colorName(other(color))} to move`, tone: '', detail: 'Take a door, move their pieces, or let them choose.' }
   if (!footing) return null
   if (free && footing.portal) {
     const isMate = boardAt(history.at(-1).key).isCheckmate()
@@ -78,7 +78,6 @@ export const pointing = {
   refuted: san => ({ title: `Play ${san}`, detail: 'You have refuted this move. It costs a heart again.', tone: 'bad' }),
   loot: depth => ({ title: 'To your elos', detail: `Go down ${plural(depth, 'level')}. You stop where the way parts, or if you are caught.`, tone: '' }),
   fog: { title: 'Shut door', detail: 'Find the move on the board.', tone: '' },
-  unmet: san => ({ title: `Reply ${san}`, detail: 'Only your opponent can open this door.', tone: '' }),
   stuck: { title: 'Danger', detail: 'The way home is barred until it is safe.', tone: 'bad' },
 }
 

@@ -555,7 +555,6 @@ function preview(step) {
   $('opening').textContent = keys.length ? nameOf(keys) : 'Town gate'
   if (step.back) return say(pointing.back)
   const { san } = applyUci(key, step.uci)
-  if (step.fog) return say(pointing.unmet(san))
   if (dungeon.refuted(key).includes(step.uci)) return say(pointing.refuted(san))
   if (step.depthOfGrave) return say(pointing.loot(step.depthOfGrave))
   const isCleared = dungeon.isCleared(keys.at(-1))
@@ -622,6 +621,9 @@ const pointer = watchPointer($('explored'), {
   preview, act: travel,
 })
 
+// Plays a move made on the board, for whichever side is to move.
+const moveTo = uci => (game.myTurn ? attempt(uci) : walkThrough(uci))
+
 const legalMoves = (from, to) =>
   boardAt(game.key).moves({ verbose: true }).filter(m => m.from === from && (!to || m.to === to))
 
@@ -636,17 +638,17 @@ board.enableMoveInput(event => {
         return false
       }
       {
-        const moves = !busy && game.myTurn ? legalMoves(event.squareFrom) : []
+        const moves = !busy && (game.myTurn || mayYield()) ? legalMoves(event.squareFrom) : []
         board.addLegalMovesMarkers(moves)
         return moves.length > 0
       }
     case INPUT_EVENT_TYPE.validateMoveInput: {
       const [move, ...others] = legalMoves(event.squareFrom, event.squareTo)
       if (!move) return false
-      if (!others.length) queueMicrotask(() => run(() => attempt(move.lan)))
-      else board.showPromotionDialog(event.squareTo, game.side, ({ piece }) => {
+      if (!others.length) queueMicrotask(() => run(() => moveTo(move.lan)))
+      else board.showPromotionDialog(event.squareTo, turnOf(game.key), ({ piece }) => {
         const chosen = piece && [move, ...others].find(m => m.promotion === piece[1])
-        if (chosen) run(() => attempt(chosen.lan))
+        if (chosen) run(() => moveTo(chosen.lan))
       })
       return false
     }

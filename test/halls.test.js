@@ -50,7 +50,7 @@ test('pointing at a door means that door, and pointing anywhere above means one 
     const { x, y, half, doors, bay } = halls.at(line)
     for (const door of doors) {
       for (const height of [-WALL + 8, -10, FLOOR - 2, FLOOR + STAIR / 2]) {
-        assert.deepEqual(halls.stepAt(line, { x: door.x, y: y + height }), door.isOpen ? { uci: door.uci } : door.isHidden ? { fog: true } : { fog: true, uci: door.uci })
+        assert.deepEqual(halls.stepAt(line, { x: door.x, y: y + height }), door.isHidden ? { fog: true } : { uci: door.uci })
       }
     }
     const back = line.length ? { back: true } : null
@@ -61,11 +61,11 @@ test('pointing at a door means that door, and pointing anywhere above means one 
   })
 })
 
-test('a boarded-up door can be entered, though nothing behind it is open', () => {
+test('every door can be entered, unless its move is still to be found', () => {
   const doorsOf = () => [{ uci: 'e2e4', isOpen: true }, { uci: 'g2g4', isRefuted: true }, { uci: 'd2d4', isHidden: true }, { uci: 'c2c4' }]
   const halls = new Halls(doorsOf, [])
   const steps = halls.at([]).doors.map(({ x }) => halls.stepAt([], { x, y: -10 }))
-  assert.deepEqual(steps, [{ uci: 'e2e4' }, { uci: 'g2g4' }, { fog: true }, { fog: true, uci: 'c2c4' }])
+  assert.deepEqual(steps, [{ uci: 'e2e4' }, { uci: 'g2g4' }, { fog: true }, { uci: 'c2c4' }])
 })
 
 test('the heap over a door leads all the way down to the loot, unless the door is shut', () => {
