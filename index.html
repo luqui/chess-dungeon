@@ -105,7 +105,15 @@
       <div id="held" role="img" hidden></div>
       <svg id="duel" role="img" aria-label="The evals of the refutation" hidden></svg>
       <svg id="tree" role="img" aria-label="Tree of the lines you have explored"></svg>
-      <figcaption><span id="caption"></span><span id="combo" role="img" hidden></span><span id="stake"></span></figcaption>
+      <figcaption>
+        <div id="pad" role="group" aria-label="Walk" title="Or use the arrow keys" hidden>
+          <button data-key="ArrowLeft" aria-label="Left" aria-keyshortcuts="ArrowLeft">&larr;</button>
+          <button data-key="ArrowUp" aria-label="Climb" aria-keyshortcuts="ArrowUp">&uarr;</button>
+          <button data-key="ArrowDown" aria-label="Go in" aria-keyshortcuts="ArrowDown">&darr;</button>
+          <button data-key="ArrowRight" aria-label="Right" aria-keyshortcuts="ArrowRight">&rarr;</button>
+        </div>
+        <span id="caption"></span><span id="combo" role="img" hidden></span><span id="stake"></span>
+      </figcaption>
     </figure>
   </section>
 </main>

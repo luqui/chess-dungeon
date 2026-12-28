@@ -314,7 +314,7 @@ async function follow(current, result) {
 function climbToTown() {
   drawSeal(sealed, null)
   say(pointing.home)
-  for (const id of ['back', 'yield', 'portal']) $(id).hidden = true
+  for (const id of ['back', 'yield', 'portal', 'pad']) $(id).hidden = true
   board.setPosition(START, true)
   place([])
   board.removeMarkers(MARKER_TYPE.square)
@@ -487,11 +487,15 @@ function renderTree() {
   else $('stake').textContent = captions.won(explorer.wins(color), color)
   $('map').hidden = !dungeon
   $('clearing').hidden = !dungeon || isRefuting
+  $('pad').hidden = !dungeon || isRefuting || !!outcome
   $('held').hidden = !isRefuting
   $('duel').toggleAttribute('hidden', !isRefuting)
   $('tree').toggleAttribute('hidden', !!dungeon || isRefuting)
   if (isRefuting) return renderDuel(game)
-  if (dungeon) return showHalls(line)
+  if (dungeon) {
+    showHalls(line)
+    return drawPad()
+  }
   drawTree($('tree'), {
     edges: explorer.edges(color), ends: explorer.ends(color), path, unfound: options.length - found,
     levels: explorer.levels(color),
@@ -651,7 +655,7 @@ $('guide').querySelector('.rules').replaceChildren(...rules.map(text => {
 }))
 $('show-guide').addEventListener('click', () => $('guide').showModal())
 
-// The arrow keys take the pawn through the dungeon, one step for each press.
+// The arrow keys, and those on the pad, take the pawn through the dungeon, one step for each press.
 const strides = {
   ArrowLeft: () => preview(hallsView.sidle(-1)),
   ArrowRight: () => preview(hallsView.sidle(1)),
@@ -663,6 +667,24 @@ const strides = {
     else if (mayYield()) letThemMove()
   },
 }
+const leadsNowhere = {
+  ArrowUp: () => !game.history.length,
+  ArrowDown: () => !hallsView.facing && !mayYield(),
+}
+
+function stride(key) {
+  if (!mayTravel() || leadsNowhere[key]?.()) return
+  strides[key]()
+  drawPad()
+}
+
+function drawPad() {
+  for (const button of $('pad').children) button.ariaDisabled = String(!!leadsNowhere[button.dataset.key]?.())
+}
+
+for (const button of $('pad').children) button.addEventListener('click', () => stride(button.dataset.key))
+// The pad does not take the focus from the keys.
+$('pad').addEventListener('mousedown', event => event.preventDefault())
 
 document.addEventListener('keydown', event => {
   if (!game || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return
@@ -671,7 +693,7 @@ document.addEventListener('keydown', event => {
   const press = {
     f: flip,
     ...(isShown('stepper') && { ArrowLeft: () => $('step-back').click(), ArrowRight: () => $('step-forward').click() }),
-    ...(mayTravel() && strides),
+    ...(mayTravel() && Object.fromEntries(Object.keys(strides).map(key => [key, () => stride(key)]))),
     Enter: () => (isShown('result') ? goOn() : isShown('go-back') && takeBack()),
   }[event.key]
   if (!press) return
