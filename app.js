@@ -4,7 +4,7 @@ import { MARKER_TYPE, Markers } from './vendor/cm-chessboard/src/extensions/mark
 import { PromotionDialog } from './vendor/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
 import { Analyst } from './analyst.js'
 import { Book, START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
-import { Castle, after } from './castle.js'
+import { Castle } from './castle.js'
 import { celebrate, prepareScene } from './ceremony.js'
 import { listenTo } from './cues.js'
 import { Dungeon } from './dungeon.js'
@@ -148,7 +148,7 @@ function renderGate({ element, color, map }) {
   const nodes = explored(castleOf(at))
   map.show({
     nodes, nameOf: key => book.name(key), way: journey?.line.length ? line(journey.line).at(-1).key : null,
-    graves: graves.map(grave => line(grave.line).at(-1).key), gems: [...nodes.keys()].filter(key => at.left(key) === BRILLIANT),
+    graves: graves.map(grave => line(grave.line).at(-1).key), gems: [...nodes.values()].filter(({ key, loot }) => turnOf(key) === color && loot === BRILLIANT).map(({ key }) => key),
   })
 }
 
@@ -403,13 +403,10 @@ function showHalls(history) {
   const line = history.map(h => h.uci)
   const id = line.join(' ')
   const castle = castleOf(dungeon, guessFrom)
-  const { merits, outcome } = game
   hallsView.show({
     line, castle: dungeon, focus: $('clearing'), isDanger: isInDanger(),
     hasGraveAbove: dungeon.graves.some(grave => grave.line.slice(0, line.length).join(' ') !== id),
-    doorsOf: (moves, taken) => castle.doors(moves.reduce((key, uci) => after(key, uci).key, START), {
-      line: moves, taken, merits: moves.join(' ') === id && !outcome ? merits : null,
-    }),
+    doorsOf: (moves, taken) => castle.doors(moves, taken),
   })
 }
 

@@ -17,7 +17,7 @@ const RISKY = 0.05
 //   is safe from then on.
 // - On the way back the opponent may choose other replies. One that leads to unstable
 //   ground that is not cleared is an ambush.
-// - A move that gives away `advantage` is a mistake, unless it is in the book. It
+// - A move that gives away `advantage` is a mistake, unless it is in the book or was graded as good. It
 //   costs a heart, and the trainee must refute it (`recovery`) to take it back. Each slip in
 //   the refutation costs another heart, and is taken back at once.
 // - The trainee dies when no hearts are left, or when the game is lost on the board.
@@ -25,16 +25,12 @@ const RISKY = 0.05
 // - The trainee earns elos by good moves, on any ground. `earned` tells the `merit` of the last
 //   move and the `count` of new elos. `reclaimed` tells how many were picked up from a lost trip.
 //
-// - `merits` tells what the moves from where they stand deserve, as { uci: merit }, or null while
-//   that is not known. `onAppraise` hears when it is.
+// - `onAppraise` hears when the dungeon knows what the moves from where they stand deserve.
 //
 // `outcome` is null, or what the dungeon made of the trip, with a `result` of 'home'
 // or 'died'. `lesson` compares a move that ended something with a better one.
 // `onEnter` hears of new moves, by the history and where they start in it.
 export class Expedition {
-  // What was last found out about the merits of moves, as { key, merits }.
-  #appraised = null
-
   constructor({
     analyst, dungeon, opponent, color, advantage, random = Math.random, onMove = () => {}, onEnter = () => {}, onAppraise = () => {},
   }) {
@@ -50,7 +46,6 @@ export class Expedition {
   get soundHistory() { return this.recovery ? this.history.slice(0, this.recovery.at) : this.history }
   get record() { return this.line.record }
   get key() { return this.line.key }
-  get merits() { return this.#appraised?.key === this.key ? this.#appraised.merits : null }
   get hearts() { return this.outcome?.result === 'died' ? 0 : this.dungeon.quest.hearts }
   get side() { return this.recovery ? other(this.color) : this.color }
   get paused() { return !this.outcome && !!this.recovery?.done }
@@ -78,7 +73,7 @@ export class Expedition {
     if (this.#isMistake(verdict)) verdict = await analyst.confirm(this.key, uci)
     const { best, cp } = verdict
     this.refuted = null
-    if (this.#isMistake(verdict)) {
+    if (this.#isMistake(verdict) && !await this.#isGood(uci)) {
       if (!this.dungeon.quest.hurt()) return this.#die(line.miss(uci, verdict))
       this.#save({ uci, best, cp })
       this.#err({ uci, best, cp })
@@ -146,20 +141,26 @@ export class Expedition {
 
   async #appraise() {
     const { key } = this
-    const merits = await this.#merits()
-    this.dungeon.appraise(key, Math.max(0, ...Object.values(merits)))
-    if (this.key !== key || this.recovery || this.outcome) return
-    this.#appraised = { key, merits }
-    this.onAppraise()
+    await this.#grade()
+    if (this.key === key && !this.recovery && !this.outcome) this.onAppraise()
   }
 
-  #merits() { return this.analyst.merits(this.history.map(h => h.uci), this.dungeon.quest.level.rating) }
+  // Has the moves from here graded, unless they were.
+  async #grade() {
+    const { key, dungeon, history } = this
+    if (!dungeon.merits(key)) dungeon.appraise(key, await this.analyst.merits(history.map(h => h.uci), dungeon.quest.level.rating))
+  }
+
+  async #isGood(uci) {
+    if (!this.dungeon.pays(this.history)) return false
+    await this.#grade()
+    return !!this.dungeon.merits(this.key)[uci]
+  }
 
   async #reward(uci) {
-    const { dungeon, history } = this
-    if (!dungeon.pays(history)) return null
-    const merit = (await this.#merits())[uci] ?? 0
-    return { merit, count: dungeon.earn(history, merit) }
+    if (!this.dungeon.pays(this.history)) return null
+    await this.#grade()
+    return this.dungeon.earn(this.history, uci)
   }
 
   async #survey(line, key, isOver) {

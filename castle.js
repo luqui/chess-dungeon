@@ -1,4 +1,4 @@
-import { applyUci, turnOf } from './book.js'
+import { START, applyUci, turnOf } from './book.js'
 import { chanceOf } from './chance.js'
 import { goodOptions } from './judgement.js'
 import { GOOD } from './merit.js'
@@ -16,6 +16,11 @@ export function after(key, uci) {
   return nexts.get(id)
 }
 
+const historyOf = line => {
+  let key = START
+  return line.map(uci => ({ from: key, uci, key: (key = after(key, uci).key) }))
+}
+
 // Where a door is among the others of its hall. It depends on nothing else, so it tells nothing about the move.
 const orderOf = (key, uci) => chanceOf(`${uci} ${key}`)
 
@@ -31,32 +36,27 @@ export class Castle {
 
   found(key) { return Object.keys(this.explorer.edges(this.color)[key] ?? {}) }
 
-  // The doors of a hall from left to right, as { uci, san, key, isOpen, isCleared, loot, hasGrave }.
-  // - `loot` is the greatest merit to be earned by the move, or by the next one of the trainee as far as they know.
+  // The doors of the hall at the end of a line, from left to right, as { uci, san, key, isOpen, isCleared, loot, hasGrave }.
+  // - `loot` is the merit that the move would be paid for now, or 0. For a reply it is the greatest one in the room behind it.
   // - `hasGrave` tells whether dropped loot lies that way.
-  // `merits` are those of the moves from there, if they are known, and `line` leads there. The `taken` moves are open
-  // too, even if they were not recorded yet.
-  doors(key, { merits = null, line = [], taken = [] } = {}) {
+  // The `taken` moves are open too, even if they were not recorded yet.
+  doors(line, taken = []) {
+    const history = historyOf(line)
+    const key = history.at(-1)?.key ?? START
     const found = [...new Set([...this.found(key), ...taken])]
     const isMine = turnOf(key) === this.color
-    const shut = isMine ? this.#good(key, merits) : this.book.theory(key).length ? this.#likely(key) : this.guess(line)
-    const isWorthwhile = isMine && !!this.dungeon.left(key)
+    const shut = isMine ? this.#good(key, this.dungeon.merits(key)) : this.book.theory(key).length ? this.#likely(key) : this.guess(line)
+    const offers = isMine ? this.dungeon.offers(history) : {}
     return [...new Set([...found, ...shut])].map(uci => {
       const { key: next, san } = after(key, uci)
       const isOpen = found.includes(uci)
-      const own = isWorthwhile ? merits?.[uci] ?? 0 : 0
-      return {
-        uci, san, key: next, isOpen, isCleared: isOpen && this.dungeon.isCleared(next),
-        loot: Math.max(own, isOpen ? this.#beyond(next) : 0), hasGrave: this.waysToGraves.has(next), order: orderOf(key, uci),
-      }
+      const loot = isMine ? offers[uci] ?? 0 : isOpen ? this.#mostOffered([...history, { from: key, uci, key: next }]) : 0
+      return { uci, san, key: next, isOpen, isCleared: isOpen && this.dungeon.isCleared(next), loot, hasGrave: this.waysToGraves.has(next), order: orderOf(key, uci) }
     }).sort((a, b) => a.order - b.order)
   }
 
-  // What is left to earn in the first rooms of the trainee from a position on.
-  #beyond(key) {
-    if (turnOf(key) === this.color) return this.dungeon.left(key)
-    return Math.max(0, ...this.found(key).map(uci => this.dungeon.left(after(key, uci).key)))
-  }
+  // The greatest merit that a move from a room would be paid for now.
+  #mostOffered(history) { return Math.max(0, ...Object.values(this.dungeon.offers(history))) }
 
   #good(key, merits) {
     const best = Object.entries(merits ?? {}).sort((a, b) => b[1] - a[1]).map(([uci]) => uci)

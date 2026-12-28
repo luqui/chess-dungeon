@@ -8,7 +8,7 @@ export const GOAL = 100
 // How many hearts the trainee sets out with.
 export const HEARTS = 5
 
-const untouched = () => ({ rooms: {}, fallen: [], replies: {} })
+const untouched = () => ({ rooms: {}, fallen: [], replies: {}, merits: {} })
 
 // What the trainee has achieved in the dungeon, by whichever gate they went in. There is
 // one of them, so they are on one trip at a time, and have one level.
@@ -26,13 +26,14 @@ export class Quest {
     // - `graves` are where trips were lost with loot that is still there, as
     //   { color, line, rooms, elos }.
     // - `sides` has what the trainee knows as each colour: `rooms` maps positions to
-    //   { cleared, moves, portal, worth }, with their moves there, whether a portal opened, and the
-    //   merit of the best move for players of this level, once it is known.
-    //   `fallen` lists where trips were lost, and `replies` caches predictions for this level.
+    //   { cleared, moves, portal }, with their moves there, and whether a portal opened. `fallen` lists
+    //   where trips were lost. For this level, `replies` caches predictions, and `merits` maps positions
+    //   to what the moves there deserve, as { uci: merit }.
     this.state = {
       level: 1, spent: 0, best: 0, away: null, trip: [], journey: null, hearts: HEARTS,
       hoard: [], purse: [], graves: [], sides: { w: untouched(), b: untouched() }, ...readSaved(storage),
     }
+    for (const side of Object.values(this.state.sides)) side.merits ??= {}
   }
 
   get level() { return levelInfo(this.state.level) }
@@ -91,10 +92,7 @@ export class Quest {
     const rose = this.progress.home >= this.goal
     if (rose) {
       Object.assign(this.state, { level: this.state.level + 1, spent: this.state.spent + this.goal })
-      for (const side of Object.values(this.state.sides)) {
-        side.replies = {}
-        for (const room of Object.values(side.rooms)) delete room.worth
-      }
+      for (const side of Object.values(this.state.sides)) Object.assign(side, { replies: {}, merits: {} })
     }
     this.save()
     return { banked, elos, isRecord, rose }

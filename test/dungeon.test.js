@@ -41,10 +41,15 @@ const roomsOn = line => history(line).filter(h => turnOf(h.key) === 'w').map(h =
 // The elos of the moves of one colour on a line, when each of them merits as many.
 const elosOn = (line, merit = 1, color = 'w') => history(line).filter(h => turnOf(h.from) === color)
   .flatMap(({ from }) => Array.from({ length: merit }, (_, i) => `${from} #${i + 1}`))
+// Earns by a move of some merit from a place. Returns how many elos are new.
+function earn(dungeon, way, merit) {
+  dungeon.appraise(way.at(-1)?.key ?? START, { move1: 1, move2: 2, move3: 3 })
+  return dungeon.earn(way, `move${merit}`).count
+}
 // Plays a line with moves of some merit, which ends on safe ground. Returns how much was regained.
 function travel(dungeon, line, merit = 1) {
   const way = history(line)
-  way.forEach(({ from }, i) => { if (turnOf(from) === dungeon.color) dungeon.earn(way.slice(0, i), merit) })
+  way.forEach(({ from }, i) => { if (turnOf(from) === dungeon.color) earn(dungeon, way.slice(0, i), merit) })
   return dungeon.clear(way)
 }
 
@@ -124,7 +129,7 @@ test('a position pays for the best move found there, wherever its elos are', asy
       let most = 0
       for (let visit = 0; visit < 4; visit++) {
         const merit = Math.floor(random() * 4)
-        assert.equal(dungeon.earn([], merit), Math.max(0, merit - most), `${merit} after ${most}`)
+        assert.equal(earn(dungeon, [], merit), Math.max(0, merit - most), `${merit} after ${most}`)
         most = Math.max(most, merit)
         const { hoard, purse, graves } = quest.state
         const all = [...hoard, ...purse, ...graves.flatMap(g => g.elos)]
@@ -208,26 +213,26 @@ test('a lost trip takes its rooms with it, but not those brought home before', a
   assert.ok(dungeon.side.rooms[roomsOn(second)[0]], 'the trainee still remembers them')
 })
 
-test('a room has something left until its best move is earned, wherever the elos are now', async () => {
+test('a room offers the moves that would earn more than was earned there, wherever the elos are now', async () => {
   const [line] = await apart()
-  for (const worth of [0, 1, 2, 3]) {
-    const dungeon = dungeonOf()
-    const [here, key] = [history(line.slice(0, 2)), after(line.slice(0, 2))]
-    assert.equal(dungeon.left(key), 0, 'nobody knows yet')
-    dungeon.clear(here)
-    dungeon.appraise(key, worth)
-    for (let earned = 0; earned <= worth; earned++) {
-      dungeon.earn(here, earned)
-      assert.equal(dungeon.left(key), earned < worth ? worth : 0, `${earned} of ${worth}`)
-    }
-    await dungeon.die(here)
-    assert.equal(dungeon.left(key), 0, 'dropped elos are not earned again')
+  const [here, key] = [history(line.slice(0, 2)), after(line.slice(0, 2))]
+  const merits = { bad: 0, good: 1, best: 2, brilliant: 3 }
+  const above = least => Object.fromEntries(Object.entries(merits).filter(([, merit]) => merit > least))
+  const dungeon = dungeonOf()
+  assert.deepEqual(dungeon.offers(here), {}, 'nobody knows yet')
+  dungeon.appraise(key, merits)
+  dungeon.appraise(key, { bad: 3 })
+  for (const [i, uci] of Object.keys(merits).entries()) {
+    assert.deepEqual(dungeon.earn(here, uci), { merit: i, count: Math.min(i, 1) })
+    assert.deepEqual(dungeon.offers(here), above(i), 'the first grades stay')
   }
+  dungeon.clear(here)
+  await dungeon.die(here)
+  assert.deepEqual(dungeon.offers(here), {}, 'dropped elos are not earned again')
   const { quest, white } = gatesOf(memoryStorage(), 1)
   travel(white, line)
-  white.appraise(after(line.slice(0, 2)), 3)
   assert.ok(quest.goHome().rose)
-  assert.equal(white.left(after(line.slice(0, 2))), 0, 'other players make other moves hard to find')
+  assert.equal(white.merits(key), null, 'other players make other moves hard to find')
 })
 
 test('loot lost by dying waits at the place of death until the trainee gets there', async () => {
@@ -285,7 +290,7 @@ test('loot is in one place at a time, and what was dropped is only picked up whe
         const merit = Math.floor(random() * 4)
         const deserved = elosOn(line.slice(0, 2 * i - 1), merit).slice((i - 1) * merit)
         const fresh = deserved.filter(elo => !found.has(elo))
-        assert.equal(dungeon.earn(place.slice(0, 2 * i - 2), merit), fresh.length, context)
+        assert.equal(earn(dungeon, place.slice(0, 2 * i - 2), merit), fresh.length, context)
         // Unstable ground is not cleared. The last room is where they get out.
         const isStable = i === depth || random() < 0.5
         const safe = place.filter(h => dungeon.isCleared(h.key)).length

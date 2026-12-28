@@ -1,9 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { START, turnOf } from '../book.js'
+import { START, boardAt, turnOf } from '../book.js'
+import { Castle } from '../castle.js'
+import { Dungeon } from '../dungeon.js'
+import { Expedition } from '../expedition.js'
+import { Explorer } from '../explorer.js'
 import { goodOptions } from '../judgement.js'
 import { BEST, BRILLIANT, GOOD } from '../merit.js'
-import { at } from './fixture.js'
+import { Quest } from '../quest.js'
+import { at, makeBook, memoryStorage, seeded } from './fixture.js'
 import { book, walker } from './walker.js'
 
 const uciOf = ({ uci }) => uci
@@ -14,7 +19,7 @@ test('a hall of the trainee has a door for each good move, and only those that t
     const { castle, explorer, dungeon, lines } = walker(seed, 12, { color, wander: 0.2 })
     for (const line of lines) for (let ply = 0; ply <= line.length; ply++) {
       const key = at(...line.slice(0, ply))
-      const doors = castle.doors(key)
+      const doors = castle.doors(line.slice(0, ply))
       const played = Object.keys(explorer.edges(color)[key] ?? {})
       assert.deepEqual(sorted(doors.filter(d => d.isOpen).map(uciOf)), sorted(played))
       for (const door of doors) assert.equal(door.isCleared, door.isOpen && dungeon.isCleared(door.key))
@@ -25,37 +30,99 @@ test('a hall of the trainee has a door for each good move, and only those that t
   }
 })
 
+// The first lines in the book, shortest first, to different places that fit and have moves in it.
+function linesOf(fits, count) {
+  const seen = new Set()
+  const lines = [[]]
+  for (const line of lines) {
+    if (lines.length > 4 * count) break
+    for (const { uci } of book.theory(at(...line))) {
+      const key = at(...line, uci)
+      if (seen.has(key) || !book.theory(key).length) continue
+      seen.add(key)
+      lines.push([...line, uci])
+    }
+  }
+  return lines.filter(fits).slice(0, count)
+}
+
 test('doors keep their order whatever the trainee learns, and it does not tell which moves are better', () => {
   const [novice, expert] = [walker(3, 1).castle, walker(3, 60).castle]
   let first = 0
-  const halls = Object.keys(book.positions).filter(key => turnOf(key) === 'w' && book.theory(key).length).slice(0, 800)
-  for (const key of halls) {
-    const [few, many] = [novice, expert].map(castle => castle.doors(key).map(uciOf))
+  const halls = linesOf(line => turnOf(at(...line)) === 'w' && goodOptions(book, at(...line), 150).length, 800)
+  for (const line of halls) {
+    const [few, many] = [novice, expert].map(castle => castle.doors(line).map(uciOf))
     assert.deepEqual(many.filter(uci => few.includes(uci)), few.filter(uci => many.includes(uci)))
-    const best = goodOptions(book, key, 150).reduce((a, b) => (b.cp > a.cp ? b : a)).uci
+    const best = goodOptions(book, at(...line), 150).reduce((a, b) => (b.cp > a.cp ? b : a)).uci
     first += (few.indexOf(best) + 0.5) / few.length
   }
   assert.ok(Math.abs(first / halls.length - 0.5) < 0.04, `the best move is at ${first / halls.length}`)
 })
 
-test('a door tells of the best that can be earned by its move, or in the next room behind it', () => {
+test('a door tells what its move would be paid for, and a reply what is left in the room behind it', () => {
   const { castle, dungeon, explorer } = walker(1, 0)
   const line = ['e2e4', 'e7e5', 'g1f3', 'b8c6']
   const history = line.map((uci, i) => ({ from: at(...line.slice(0, i)), uci, key: at(...line.slice(0, i + 1)) }))
   explorer.record('w', history)
   dungeon.clear(history)
-  const [first, second] = [at(...line.slice(0, 2)), at(...line)]
-  const lootAt = (key, uci, more) => castle.doors(key, more).find(d => d.uci === uci).loot
-  dungeon.appraise(second, BRILLIANT)
-  assert.equal(lootAt(at(...line.slice(0, 3)), 'b8c6'), BRILLIANT, 'behind the reply')
-  assert.equal(lootAt(first, 'g1f3'), BRILLIANT, 'and behind the move before it')
-  assert.equal(lootAt(at('e2e4'), 'e7e5'), 0, 'but not any further away')
-  const merits = { f1b5: GOOD, h2h3: BRILLIANT }
-  const doors = castle.doors(second, { merits })
-  assert.deepEqual([doors.find(d => d.uci === 'h2h3').isOpen, lootAt(second, 'h2h3', { merits })], [false, BRILLIANT], 'a move outside the book')
-  dungeon.earn(history, BRILLIANT)
-  assert.equal(lootAt(at(...line.slice(0, 3)), 'b8c6'), 0, 'until it is earned')
-  assert.equal(castle.doors(second, { merits }).find(d => d.uci === 'h2h3').loot, 0)
+  const doorAt = (plies, uci) => castle.doors(line.slice(0, plies)).find(d => d.uci === uci)
+  dungeon.appraise(at(...line), { f1b5: GOOD, d2d4: BEST, h2h3: BRILLIANT })
+  const loot = () => [['f1b5', 4], ['d2d4', 4], ['h2h3', 4], ['b8c6', 3], ['g1f3', 2]].map(([uci, plies]) => doorAt(plies, uci).loot)
+  assert.equal(doorAt(4, 'h2h3').isOpen, false, 'a good move outside the book has a door')
+  assert.deepEqual(loot(), [GOOD, BEST, BRILLIANT, BRILLIANT, 0], 'a move of the trainee is not paid for what comes after it')
+  dungeon.earn(history, 'd2d4')
+  assert.deepEqual(loot(), [0, 0, BRILLIANT, BRILLIANT, 0])
+  dungeon.earn(history, 'h2h3')
+  assert.deepEqual(loot(), [0, 0, 0, 0, 0])
+})
+
+test('a door is lit exactly if its move pays, by as much as it does, whatever happened before', async () => {
+  const legal = key => boardAt(key).moves({ verbose: true }).map(m => m.lan)
+  const few = key => legal(key).slice(0, 3)
+  const none = makeBook({})
+  const seen = { lit: 0, dark: 0, barred: 0 }
+  for (let seed = 1; seed <= 12; seed++) {
+    const random = seeded(seed * 7919)
+    const pick = list => list[Math.floor(random() * list.length)]
+    const color = 'wb'[seed % 2]
+    const storage = memoryStorage()
+    // It never gives the same answer twice.
+    const judge = async () => ({ best: 0, cp: pick([0, 0, 0, -250]) })
+    const analyst = {
+      judge, confirm: judge, best: async () => 300 * (random() < 0.25), slips: async () => 0, isStable: async () => true,
+      lines: async key => [{ uci: legal(key)[0], cp: 0 }],
+      merits: async line => Object.fromEntries(legal(at(...line)).map(uci => [uci, pick([0, 1, 2, 3])]).filter(([, merit]) => merit)),
+    }
+    for (let n = 0; n < 8; n++) {
+      const [dungeon, explorer] = [new Dungeon(new Quest(storage), color, async () => ({})), new Explorer(storage, none)]
+      const opponent = async history => pick(few(history.at(-1)?.key ?? START))
+      const trip = new Expedition({ analyst, dungeon, color, opponent, advantage: 200, random, onEnter: (history, start) => explorer.record(color, history, { start }) })
+      for (let i = 0; i < 24 && !trip.outcome; i++) {
+        await new Promise(setImmediate)
+        if (trip.paused) await trip.goBack()
+        else if (trip.free && random() < 0.35) await trip.back()
+        else if (!trip.myTurn) await trip.reply()
+        else if (trip.recovery) await trip.play(pick(few(trip.key)))
+        else {
+          const { key } = trip
+          const uci = pick(few(key))
+          const { quest } = dungeon
+          const [merits, isPaying, before] = [dungeon.merits(key), dungeon.pays(trip.history), quest.unearned(key, BRILLIANT).length]
+          const { loot } = new Castle({ book: none, dungeon, explorer, advantage: 200 }).doors(trip.history.map(h => h.uci), [uci]).find(d => d.uci === uci)
+          const result = await trip.play(uci)
+          if (isPaying && !merits) continue
+          const earned = trip.earned ?? { merit: 0, count: 0 }
+          const context = `seed ${seed}, trip ${n}, move ${i}`
+          assert.deepEqual([earned.merit, earned.count > 0], [loot, loot > 0], context)
+          assert.equal(earned.count, before - quest.unearned(key, BRILLIANT).length, context)
+          if (isPaying && merits[uci]) assert.equal(result, 'good', `${context}: what was graded as good is no mistake`)
+          seen[!isPaying ? 'barred' : loot ? 'lit' : 'dark']++
+        }
+      }
+      if (!trip.outcome) await dungeon.die(trip.soundHistory)
+    }
+  }
+  assert.ok(seen.lit > 50 && seen.dark > 50 && seen.barred > 20, JSON.stringify(seen))
 })
 
 test('dropped loot shows on each door that leads there, and on no other', async () => {
@@ -63,12 +130,13 @@ test('dropped loot shows on each door that leads there, and on no other', async 
   const line = ['e2e4', 'c7c5', 'g1f3', 'd7d6']
   const history = line.map((uci, i) => ({ from: at(...line.slice(0, i)), uci, key: at(...line.slice(0, i + 1)) }))
   explorer.record('w', history)
-  dungeon.earn([], BEST)
+  dungeon.appraise(START, { e2e4: BEST })
+  dungeon.earn([], 'e2e4')
   dungeon.reach(history)
   await dungeon.die(history)
   const castle = new before.constructor({ ...before, dungeon, explorer })
   for (let ply = 0; ply <= line.length; ply++) {
-    assert.deepEqual(castle.doors(at(...line.slice(0, ply))).filter(d => d.hasGrave).map(uciOf), line.slice(ply, ply + 1))
+    assert.deepEqual(castle.doors(line.slice(0, ply)).filter(d => d.hasGrave).map(uciOf), line.slice(ply, ply + 1))
   }
-  assert.ok(castle.doors(START).length > 1)
+  assert.ok(castle.doors([]).length > 1)
 })

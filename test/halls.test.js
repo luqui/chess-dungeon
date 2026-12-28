@@ -6,7 +6,7 @@ import { at, seeded } from './fixture.js'
 import { walker } from './walker.js'
 
 const WIDTH = 361
-const hallsOf = (castle, ways) => new Halls((line, taken) => castle.doors(at(...line), { line, taken }), ways)
+const hallsOf = (castle, ways) => new Halls((line, taken) => castle.doors(line, taken), ways)
 
 // Calls back for every hall on the lines of some people, as (halls, line).
 function everyHall(visit) {

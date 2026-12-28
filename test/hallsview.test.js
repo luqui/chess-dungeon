@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { HallsView } from '../hallsview.js'
-import { at } from './fixture.js'
 import { walker } from './walker.js'
 
 // A page without a browser. What is drawn is thrown away, but for the texts, whose places are kept.
@@ -60,7 +59,7 @@ test('the trainee may walk on by moves that nobody knew of, and back again', () 
   const view = new HallsView(page.element)
   const { castle } = walker(1, 0)
   const show = line => {
-    view.show({ line, castle, doorsOf: (moves, taken) => castle.doors(at(...moves), { line: moves, taken }), focus: { getBoundingClientRect: () => clearing }, isDanger: false, hasGraveAbove: false })
+    view.show({ line, castle, doorsOf: (moves, taken) => castle.doors(moves, taken), focus: { getBoundingClientRect: () => clearing }, isDanger: false, hasGraveAbove: false })
     return page.run(300).map(({ text }) => text)
   }
   show([])
@@ -76,7 +75,7 @@ test('on every screen each door is in the clear and does what its sign says, and
     const page = fakePage(panel)
     const view = new HallsView(page.element)
     const { castle, lines } = walker(6, 12, { wander: 0.1 })
-    const doorsOf = line => castle.doors(at(...line), { line })
+    const doorsOf = line => castle.doors(line)
     for (const whole of lines) for (let ply = 0; ply <= whole.length; ply++) {
       const line = whole.slice(0, ply)
       const context = `${name}, ${line.join(' ')}`

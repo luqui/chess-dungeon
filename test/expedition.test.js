@@ -7,7 +7,7 @@ import { START, applyUci, boardAt, turnOf } from '../book.js'
 import { at, memoryStorage, seeded } from './fixture.js'
 
 // Everything is level and calm, but for the evals of `moves` and the `sharp` positions.
-// In `winning` positions the trainee stands at +3. Every move merits 1, but for those in `merits`.
+// In `winning` positions the trainee stands at +3. Every move merits 1, but for those in `merits`, and bad ones.
 function scripted({ moves = {}, merits = {}, theory = [], sharp = [], winning = [], better = 'a2a3' } = {}) {
   async function judge(key, uci) {
     const best = await this.best(key)
@@ -19,7 +19,7 @@ function scripted({ moves = {}, merits = {}, theory = [], sharp = [], winning = 
     lines: async key => [{ uci: boardAt(key).moves({ verbose: true })[0].lan, cp: 0 }],
     slips: async line => (sharp.includes(at(...line)) ? 0.3 : 0.01),
     isStable: async () => true,
-    merits: async line => Object.fromEntries(boardAt(at(...line)).moves({ verbose: true }).map(({ lan }) => [lan, merits[lan] ?? 1])),
+    merits: async line => Object.fromEntries(boardAt(at(...line)).moves({ verbose: true }).map(({ lan }) => [lan, merits[lan] ?? (moves[lan] < 0 ? 0 : 1)])),
   }
 }
 function start({ replies = [], color = 'w', storage = memoryStorage(), hearts, random, onMove, ...script } = {}) {
@@ -54,31 +54,29 @@ test('moves earn what they merit, once', async () => {
   await trip.back()
   assert.deepEqual(await play('b1c3'), [{ merit: 3, count: 3 }, 5], 'a better move in the same room')
   await trip.back()
-  assert.deepEqual(await play('b1c3'), [{ merit: 3, count: 0 }, 5])
+  assert.deepEqual(await play('b1c3'), [{ merit: 0, count: 0 }, 5])
 })
 
 test('the trainee learns what their room is worth, but not in a room that they have left', async () => {
   const heard = []
-  const { trip, dungeon } = start({ replies: ['e7e5', 'b8c6', 'a7a6'], merits: { b1c3: 3 } })
+  const { trip, dungeon } = start({ replies: ['e7e5', 'b8c6'], merits: { b1c3: 3 } })
   const [first, second] = [at('e2e4', 'e7e5'), at('e2e4', 'e7e5', 'g1f3', 'b8c6')]
   trip.onAppraise = () => heard.push(trip.key)
-  trip.line.onMove = () => assert.ok(!trip.merits || Object.keys(trip.merits).every(uci => legal(trip.key).includes(uci)), 'they are those of this place')
   // What is known of the first room only comes once the trainee is in the second one.
   const { merits } = trip.analyst
   const late = []
   trip.analyst.merits = line => (line.length === 2 && !late.length ? new Promise(resolve => late.push(() => resolve(merits(line)))) : merits(line))
   await turn(trip, 'e2e4')
-  assert.deepEqual([trip.merits, dungeon.left(first)], [null, 0])
+  assert.deepEqual(dungeon.merits(first), null)
   await turn(trip, 'g1f3')
   late[0]()
   await new Promise(setImmediate)
-  assert.deepEqual([heard, trip.merits.b1c3], [[second], 3])
-  assert.equal(dungeon.left(first), 3, 'what was missed there is remembered')
-  await turn(trip, 'f1c4')
+  assert.deepEqual([heard, dungeon.merits(second).b1c3], [[second], 3])
+  assert.equal(dungeon.merits(first).b1c3, 3, 'what was missed there is remembered')
 })
 
 test('neither mistakes nor their refutations earn anything', async () => {
-  const { trip, dungeon } = start({ replies: ['e7e5'], moves: { g2g4: -250 }, merits: { g2g4: 3 } })
+  const { trip, dungeon } = start({ replies: ['e7e5'], moves: { g2g4: -250 } })
   await turn(trip, 'e2e4')
   await trip.play('g2g4')
   assert.deepEqual([trip.earned, dungeon.quest.carried], [null, 1])

@@ -83,23 +83,29 @@ export class Dungeon {
     this.quest.save()
   }
 
-  // Remembers the merit of the best move at a place.
-  appraise(key, worth) {
-    this.side.rooms[key].worth = worth
+  // What the moves from a place deserve at this level, as { uci: merit }, or null if nobody has graded them.
+  merits(key) { return this.side.merits[key] ?? null }
+
+  // Grades the moves from a place. The first grades stay for as long as the level does, so that
+  // a move is paid as it was announced.
+  appraise(key, merits) {
+    if (this.merits(key)) return
+    this.side.merits[key] = merits
     this.quest.save()
   }
 
-  // The merit of the best move at a place, if there is more to earn by it, or 0. It is also 0
-  // where the trainee has not been at this level.
-  left(key) {
-    const worth = this.side.rooms[key]?.worth ?? 0
-    return this.quest.unearned(key, worth).length ? worth : 0
+  // The moves from a place that would pay if they were played now, as { uci: merit }, as far as is known.
+  offers(history) {
+    if (!this.pays(history)) return {}
+    const key = keysOf(history).at(-1)
+    return Object.fromEntries(Object.entries(this.merits(key) ?? {}).filter(([, merit]) => this.quest.unearned(key, merit).length))
   }
 
-  // Gives the trainee the elos of a move from a place. Returns how many are new.
-  earn(history, merit) {
+  // Pays for a move from a place, if it is on offer. Returns { merit, count }, with how many elos are new.
+  earn(history, uci) {
     this.quest.setOut(this.color)
-    return this.quest.earn(keysOf(history).at(-1), merit)
+    const merit = this.offers(history)[uci] ?? 0
+    return { merit, count: this.quest.earn(keysOf(history).at(-1), merit) }
   }
 
   // Comes to a place, which may have a portal, and picks up the loot of the graves on the way.
