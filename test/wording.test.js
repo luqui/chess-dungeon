@@ -52,6 +52,11 @@ test('evals in what is said are for the right side', () => {
   assert.match(news({ result: 'home', via: 'portal', cp: 250, banked: 1 }, { color: 'b', level }).detail, /−2\.5/)
 })
 
+test('a refutation tells of the arrow only when there is one', () => {
+  assert.match(standing(refuting({ hint: 'd7d5' }), true).detail, /Play Black.* arrow/)
+  assert.doesNotMatch(standing(refuting(), true).detail, /arrow/)
+})
+
 test('a trainee who dies is told where the elos lie, and that they stay there', () => {
   assert.match(news({ result: 'died', lost: 3 }, { place }).detail, /3\. Bc4 in the Italian Game\. They stay there/)
   assert.match(gate.graves(8, [place]), /8 elos .* after 3\. Bc4$/)
@@ -61,6 +66,7 @@ test('a trainee who dies is told where the elos lie, and that they stay there', 
 test('all that is said is short, plain and in one style', () => {
   const said = [
     ...Object.values(standings).map(game => standing(game, true)),
+    ...[0, 1].map(held => standing(refuting({ held, hint: 'd7d5' }), true)),
     ...Object.values(standings).map(game => standing({ ...game, side: 'w', color: 'w' }, true)),
     remarks.ambush({ color: 'b', san: 'c5' }), remarks.reclaimed, remarks.repaired('Nf3', 'h3'), remarks.same('h3'), remarks.held('Nxe5'), remarks.hurt, remarks.slip('Nxe5'),
     pointing.back, pointing.fog, pointing.stuck, pointing.move('Nf3', true), pointing.move('Nf3', false),

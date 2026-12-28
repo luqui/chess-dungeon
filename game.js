@@ -11,7 +11,8 @@ const IMPROVEMENT = 1
 // centipawns' worth since the high point of the game. Book moves are never errors, and
 // each sets the high point anew.
 // - One move that loses it all is a mistake. The trainee takes the other side and
-//   must refute it (`recovery`) to take it back.
+//   must refute it (`recovery`) to take it back, with hints for moves that players rated
+//   `helper` would miss.
 // - Several moves are a slide. The trainee steps back through them (`review`) and
 //   must improve one, to continue from there.
 //
@@ -24,8 +25,8 @@ const IMPROVEMENT = 1
 export class Game {
   #high = { percent: 0, cp: null, at: 0 }
 
-  constructor({ analyst, opponent, color, advantage, random = Math.random, onMove = () => {} }) {
-    Object.assign(this, { analyst, opponent, color, advantage, random })
+  constructor({ analyst, opponent, color, advantage, helper, random = Math.random, onMove = () => {} }) {
+    Object.assign(this, { analyst, opponent, color, advantage, helper, random })
     this.onMove = onMove
     this.line = new Line({ onMove: () => this.onMove() })
     this.recovery = null
@@ -111,7 +112,7 @@ export class Game {
   #setHigh(cp, at) { this.#high = { percent: winPercent(cp), cp, at } }
 
   // The trainee's last move brought the eval down to `cp`.
-  #punish(cp) {
+  async #punish(cp) {
     const last = this.line.history.at(-1)
     last.reached = winPercent(cp)
     const alone = this.#high.at === this.line.history.length - 1 || givesAway(winPercent(last.best), cp, this.advantage)
@@ -125,8 +126,9 @@ export class Game {
       return 'slide'
     }
     this.recovery = new Refutation({
-      analyst: this.analyst, advantage: this.advantage, line: this.line, best: last.best, cp,
+      analyst: this.analyst, advantage: this.advantage, helper: this.helper, line: this.line, best: last.best, cp,
     })
+    await this.recovery.look()
     return 'mistake'
   }
 

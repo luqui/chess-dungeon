@@ -17,7 +17,7 @@ import { Explorer } from './explorer.js'
 import { Game } from './game.js'
 import { HallsView } from './hallsview.js'
 import { givesAway, goodOptions } from './judgement.js'
-import { levelInfo } from './levels.js'
+import { levelInfo, ratingAbove } from './levels.js'
 import { Line } from './line.js'
 import { DIAMOND, loadArt, lootIcon } from './loot.js'
 import { loadMasonry } from './masonry.js'
@@ -66,6 +66,7 @@ settings.elements.color.value = savedSettings.color ?? 'random'
 settings.elements.rating.value = savedSettings.rating ?? '1700'
 settings.elements.replay.value = savedSettings.replay ?? '0.25'
 settings.elements.advantage.value = savedSettings.advantage ?? '150'
+settings.elements.ahead.value = savedSettings.ahead ?? '200'
 settings.elements.sound.value = savedSettings.sound ?? 'on'
 
 const speaker = new Speaker()
@@ -191,6 +192,7 @@ const maybeTowardLosses = color =>
 function playersOf(color, opponent) {
   return {
     analyst, color, advantage: Number(settings.elements.advantage.value), opponent,
+    helper: ratingAbove(levelInfo(level).rating, Number(settings.elements.ahead.value)),
     onMove: () => { if (game?.color === color) render() },
   }
 }
@@ -350,6 +352,7 @@ function render() {
     drawArrow(ARROW_TYPE.danger, lesson.played)
     drawArrow(ARROW_TYPE.success, lesson.better)
   }
+  if (recovery?.hint && !outcome) drawArrow(ARROW_TYPE.success, { uci: recovery.hint })
   $('go-back').hidden = !game.paused
   $('stepper').hidden = !review || !!outcome
 

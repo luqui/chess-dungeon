@@ -28,6 +28,34 @@ test('a refutation may give back up to half of what the mistake gave, or keep a 
   }
 })
 
+test('each move of a refutation has its own hint, or none', async () => {
+  const line = new Line({ moves: ['g2g4'] })
+  const hints = { 1: 'd7d5', 5: 'g8f6' }
+  const asked = []
+  const analyst = {
+    judge: async (key, uci) => ({ cp: uci === 'a7a6' ? 0 : 400, best: 400, bestUci: 'd7d5' }),
+    confirm: (key, uci) => analyst.judge(key, uci),
+    best: async () => 400,
+    isStable: async () => false,
+    lines: async () => [{ uci: replies.shift() }],
+    hint: async (moves, hold, rating) => { asked.push([moves.length, hold, rating]); return hints[moves.length] ?? null },
+  }
+  const replies = ['a2a3', 'b2b3']
+  const refutation = new Refutation({ analyst, advantage: 150, helper: 1300, line, best: 0, cp: -400 })
+  await refutation.look()
+  assert.equal(refutation.hint, 'd7d5')
+  assert.equal(await refutation.play('a7a6'), 'slip')
+  assert.equal(refutation.hint, 'd7d5', 'it stays until a move holds')
+  await refutation.play('d7d5')
+  assert.equal(refutation.hint, null)
+  await refutation.reply()
+  assert.equal(refutation.hint, null, 'this one the trainee must find')
+  await refutation.play('e7e5')
+  await refutation.reply()
+  assert.equal(refutation.hint, 'g8f6')
+  assert.deepEqual(asked, [1, 3, 5].map(length => [length, refutation.hold, 1300]))
+})
+
 test('an inaccuracy does not undo the refutation of a large mistake', async () => {
   assert.equal(await refuteWith(-60, { best: 400, cp: 0, advantage: 100 }), 'good')
 })

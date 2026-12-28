@@ -6,6 +6,8 @@ const LINES = 6
 const ORDINARY_MOVES = 4
 // The share of what people play that is looked into.
 const LIKELY = 0.97
+// The share of players who must miss every move that holds for it to be hard to find.
+const HARD = 0.5
 
 const after = line => line.reduce((key, uci) => applyUci(key, uci).key, START)
 
@@ -104,7 +106,15 @@ export class Analyst {
   async slips(line, holds, rating) {
     const id = [rating, ...line].join(' ')
     if (!this.#likely.has(id)) this.#likely.set(id, this.#gradeLikely(line, rating))
-    return (await this.#likely.get(id)).reduce((sum, { cp, chance }) => sum + (holds(cp) ? 0 : chance), 0)
+    return (await this.#likely.get(id)).reduce((sum, { uci, cp, chance }) => sum + (holds(cp, uci) ? 0 : chance), 0)
+  }
+
+  // The best move, if it keeps at least `hold` and most players with a rating would find no move
+  // that does. Otherwise null.
+  async hint(line, hold, rating) {
+    const { uci, cp } = await this.#value(after(line))
+    if (cp < hold) return null
+    return await this.slips(line, (reached, move) => move === uci || reached >= hold, rating) > HARD ? uci : null
   }
 
   async #gradeLikely(line, rating) {

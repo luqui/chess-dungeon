@@ -9,6 +9,9 @@ const HUES = [50, 39, 27, 312, 290, 270, 248, 222, 192]
 
 export const LEVELS = NAMES.length
 
+// The rating of players who are `ahead` of others, as far as there are any.
+export const ratingAbove = (rating, ahead) => Math.min(rating + ahead, RATINGS.at(-1))
+
 // Levels go on forever. The opponent of each is stronger, up to the strongest there
 // is, and leads into lines down to a chance of `cutoff`.
 export function levelInfo(number) {

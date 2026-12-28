@@ -89,7 +89,7 @@ test('a door is lit exactly if its move pays, by as much as it does, whatever ha
     // It never gives the same answer twice.
     const judge = async () => ({ best: 0, cp: pick([0, 0, 0, -250]) })
     const analyst = {
-      judge, confirm: judge, best: async () => 300 * (random() < 0.25), slips: async () => 0, isStable: async () => true,
+      judge, confirm: judge, best: async () => 300 * (random() < 0.25), slips: async () => 0, isStable: async () => true, hint: async () => null,
       lines: async key => [{ uci: legal(key)[0], cp: 0 }],
       merits: async line => Object.fromEntries(legal(at(...line)).map(uci => [uci, pick([0, 1, 2, 3])]).filter(([, merit]) => merit)),
     }

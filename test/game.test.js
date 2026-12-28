@@ -8,7 +8,7 @@ import { at } from './fixture.js'
 
 // An analyst with a script: evals by move played, a fixed best move, and
 // chosen answers about stability. Unscripted moves and positions are level.
-function scripted({ evals = {}, theory = [], best = {}, stable = () => false, engine = [], refutation }) {
+function scripted({ evals = {}, theory = [], best = {}, stable = () => false, engine = [], refutation, hint = null }) {
   const bestAt = key => best[key] ?? 0
   const judge = async (key, uci) => {
     const cp = evals[uci] ?? bestAt(key)
@@ -20,6 +20,7 @@ function scripted({ evals = {}, theory = [], best = {}, stable = () => false, en
     best: async key => bestAt(key),
     isStable: async (key, cp) => stable(key, cp),
     lines: async () => [{ uci: engine.shift() }],
+    hint: async () => hint,
   }
 }
 const start = ({ replies = [], ...script }) =>
@@ -63,6 +64,12 @@ test('refuting your own mistake, for more than one move, returns you to where yo
   assert.deepEqual(game.refuted, { uci: 'g2g4', san: 'g4' })
   await game.play('e2e4')
   assert.equal(game.refuted, null, 'forgotten once the game moves on')
+})
+
+test('a mistake comes with a hint if its refutation is hard to find', async () => {
+  const game = start({ evals: { g2g4: -250 }, hint: 'd7d5' })
+  assert.equal(await game.play('g2g4'), 'mistake')
+  assert.equal(game.recovery.hint, 'd7d5')
 })
 
 test('failing to refute your own mistake loses, and shows the refutation', async () => {

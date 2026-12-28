@@ -8,7 +8,7 @@ import { at, memoryStorage, seeded } from './fixture.js'
 
 // Everything is level and calm, but for the evals of `moves` and the `sharp` positions.
 // In `winning` positions the trainee stands at +3. Every move merits 1, but for those in `merits`, and bad ones.
-function scripted({ moves = {}, merits = {}, theory = [], sharp = [], winning = [], better = 'a2a3' } = {}) {
+function scripted({ moves = {}, merits = {}, theory = [], sharp = [], winning = [], better = 'a2a3', hint = null } = {}) {
   async function judge(key, uci) {
     const best = await this.best(key)
     return { cp: moves[uci] ?? best, best, bestUci: better, isTheory: theory.includes(uci) }
@@ -19,6 +19,7 @@ function scripted({ moves = {}, merits = {}, theory = [], sharp = [], winning = 
     lines: async key => [{ uci: boardAt(key).moves({ verbose: true })[0].lan, cp: 0 }],
     slips: async line => (sharp.includes(at(...line)) ? 0.3 : 0.01),
     isStable: async () => true,
+    hint: async () => hint,
     merits: async line => Object.fromEntries(boardAt(at(...line)).moves({ verbose: true }).map(({ lan }) => [lan, merits[lan] ?? (moves[lan] < 0 ? 0 : 1)])),
   }
 }
@@ -267,6 +268,17 @@ test('leaving the page is no way out of a mistake', async () => {
   assert.equal(start({ storage }).trip.recovery, null)
 })
 
+test('a hint costs nothing beyond the mistake, and is there again after leaving the page', async () => {
+  const script = { replies: ['e7e5'], moves: { g2g4: -250 }, hint: 'd7d5' }
+  const { trip, storage } = start(script)
+  await turn(trip, 'e2e4')
+  await trip.play('g2g4')
+  assert.deepEqual([trip.recovery.hint, trip.hearts], ['d7d5', HEARTS - 1])
+  const { trip: resumed } = start({ ...script, storage })
+  await resumed.arrive()
+  assert.deepEqual([resumed.recovery.hint, resumed.hearts], ['d7d5', HEARTS - 1])
+})
+
 test('a mistake that ends the game cannot be refuted', async () => {
   const line = ['e2e3', 'a7a5', 'd1h5', 'a8a6', 'h5a5', 'h7h5', 'h2h4', 'a6h6', 'a5c7', 'f7f6', 'c7d7', 'e8f7',
     'd7b7', 'd8d3', 'b7b8', 'd3h7', 'b8c8', 'f7g6']
@@ -309,6 +321,7 @@ test('whatever happens on random trips, the rules hold', async () => {
       best: async key => (key.length % 11 === 0 ? 300 : 0),
       slips: async line => risks.get(at(...line)) ?? risks.set(at(...line), random() < 0.6 ? 0 : 1).get(at(...line)),
       isStable: async () => random() < 0.5,
+      hint: async () => null,
       lines: async key => [{ uci: pick(legal(key)), cp: 0 }],
       merits: async line => Object.fromEntries(legal(at(...line)).map(uci => [uci, pick([0, 1, 2, 3])])),
     }

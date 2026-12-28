@@ -72,6 +72,18 @@ test('merit tells how good a move is, and how hard to find', () => withEngine(as
   assert.equal(await merit(legal, 'f3e5'), 3)
 }))
 
+test('a hint is the best move where most players would miss all that hold, and only there', () => withEngine(async engine => {
+  const maia = await loadMaia(readFileSync(new URL('../vendor/maia/maia-1100.pb.gz', import.meta.url)))
+  const analyst = new Analyst(book, engine, { predict: async (rating, moves) => maia(moves) })
+  const hint = (line, hold) => analyst.hint(line.split(' '), hold, 1100)
+  const legal = 'e2e4 e7e5 g1f3 d7d6 f1c4 c8g4 b1c3 g7g6'
+  const reached = await analyst.best(at(...legal.split(' ')))
+  assert.equal(await hint(legal, reached - 20), 'f3e5')
+  assert.equal(await hint(legal, -500), null, 'almost any move holds')
+  assert.equal(await hint(legal, reached + 1), null, 'there is nothing to find')
+  assert.equal(await hint('e2e4 e7e5 d1h5 b8c6 f1c4 g8f6', 1000), null, 'most players see this mate')
+}))
+
 test('book moves earn one elo at most, and better moves that the book leaves out earn all of theirs', async () => {
   const next = {}
   const book = makeBook({
@@ -104,8 +116,8 @@ test('whole games keep their promises, whatever the trainee plays', { timeout: 1
   await Promise.all(Array.from({ length: 4 }, () => withEngine(async engine => {
     for (let seed; (seed = seeds.shift());) {
       const random = seeded(seed * 7919)
-      const analyst = new Analyst(book, engine, { nodes: 3000 })
-      const game = new Game({ analyst, opponent: human, color: 'wb'[seed % 2], advantage: 200, random })
+      const analyst = new Analyst(book, engine, { nodes: 3000, predict: async (rating, moves) => maia(moves) })
+      const game = new Game({ analyst, opponent: human, color: 'wb'[seed % 2], advantage: 200, helper: 1500, random })
       let mistakeAt = null
       let shown = null
       game.onMove = () => { shown = game.key }
@@ -124,6 +136,10 @@ test('whole games keep their promises, whatever the trainee plays', { timeout: 1
           if (result === 'repaired') assert.equal(game.history.length, worst.at + 1, context)
           if (result === 'same') result = await game.play(lines.find(m => m.uci !== worst.uci)?.uci ?? worst.uci)
           if (result === 'same') break
+        } else if (game.recovery?.hint) {
+          result = await game.play(game.recovery.hint)
+          assert.notEqual(result, 'over', `${context}: a hint can be trusted`)
+          seen.add('hint')
         } else if (game.myTurn) {
           const lines = await analyst.lines(game.key)
           const loss = m => winPercent(lines[0].cp) - winPercent(m.cp)
@@ -147,5 +163,5 @@ test('whole games keep their promises, whatever the trainee plays', { timeout: 1
       if (game.outcome) seen.add(game.outcome.result)
     }
   })))
-  for (const result of ['good', 'mistake', 'refuted', 'slide', 'repaired', 'won', 'lost']) assert.ok(seen.has(result), result)
+  for (const result of ['good', 'mistake', 'refuted', 'slide', 'repaired', 'won', 'lost', 'hint']) assert.ok(seen.has(result), result)
 })
