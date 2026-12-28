@@ -2,10 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { START, boardAt } from '../book.js'
 import { Castle } from '../castle.js'
-import { descend } from '../descent.js'
 import { Dungeon } from '../dungeon.js'
 import { Expedition } from '../expedition.js'
 import { Explorer } from '../explorer.js'
+import { ascend, descend } from '../longwalk.js'
 import { Quest } from '../quest.js'
 import { at, makeBook, memoryStorage, seeded } from './fixture.js'
 
@@ -35,8 +35,14 @@ async function seeker(drops, { color = 'w', replies = {}, sharp = [], bad = [] }
   const trip = new Expedition({ analyst, dungeon, opponent, color, advantage: 200 })
   const castle = () => new Castle({ book: none, dungeon, explorer, advantage: 200 })
   const visited = []
-  const go = uci => descend(trip, uci, { towardLoot: line => castle().towardLoot(line), rest: async () => { visited.push(lineOf(trip)) } })
-  return { trip, dungeon, castle, go, visited }
+  // They stop after so many halls, if they are told to.
+  const pace = most => {
+    visited.length = 0
+    return { rest: async () => { visited.push(lineOf(trip)) }, isStopped: () => visited.length >= most }
+  }
+  const go = (uci, most = Infinity) => descend(trip, uci, { towardLoot: line => castle().towardLoot(line), ...pace(most) })
+  const climb = (most = Infinity) => ascend(trip, pace(most))
+  return { trip, dungeon, castle, go, climb, visited }
 }
 
 const LINE = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5', 'a7a6']
@@ -98,4 +104,45 @@ test('wherever loot lies, they come to it or to the first hall with two ways', a
     seen[trip.reclaimed ? 'loot' : 'fork']++
   }
   assert.ok(seen.loot > 5 && seen.fork > 5, JSON.stringify(seen))
+})
+
+test('who climbs passes every hall on the way to town', async () => {
+  const { trip, go, climb, visited } = await seeker([LINE])
+  await go(LINE[0])
+  await climb()
+  assert.deepEqual(visited, [5, 4, 3, 2, 1].map(ply => LINE.slice(0, ply)))
+  assert.deepEqual([trip.outcome.result, trip.outcome.via], ['home', 'walk'])
+})
+
+test('an ambush stops who climbs where it leads', async () => {
+  const [place, ambush] = [LINE.slice(0, 3), [...LINE.slice(0, 3), 'd7d6']]
+  const replies = {}
+  const { trip, go, climb } = await seeker([LINE], { replies, sharp: [ambush] })
+  await go(LINE[0])
+  replies[place.join(' ')] = 'd7d6'
+  await climb()
+  assert.deepEqual([lineOf(trip), trip.ambushes, trip.isInDanger, trip.outcome], [ambush, 1, true, null])
+})
+
+test('who climbs back into danger stops there', async () => {
+  const { trip, climb } = await seeker([], { sharp: [LINE.slice(0, 2)] })
+  await trip.walk(LINE[0])
+  await trip.walk(LINE[1])
+  await trip.walk(LINE[2])
+  await climb()
+  assert.deepEqual([lineOf(trip), trip.isInDanger, trip.outcome], [LINE.slice(0, 2), true, null])
+})
+
+test('who is told to stop does so in the next hall, either way, and may go on from there', async () => {
+  for (let halls = 1; halls < LINE.length; halls++) {
+    const { trip, go, climb } = await seeker([LINE])
+    await go(LINE[0], halls)
+    assert.deepEqual(lineOf(trip), LINE.slice(0, halls))
+    await go(LINE[halls])
+    assert.deepEqual([lineOf(trip), trip.reclaimed], [LINE, 1])
+    await climb(halls)
+    assert.deepEqual([lineOf(trip), trip.outcome], [LINE.slice(0, -halls), null])
+    await climb()
+    assert.equal(trip.outcome.result, 'home')
+  }
 })

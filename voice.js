@@ -67,7 +67,7 @@ export const remarks = {
   failure: message => ({ title: 'Error', tone: 'bad', detail: message }),
 }
 
-export const climb = halls => `\u2191 Climb \u00b7 ${halls} to town`
+export const climb = halls => `Climb to town \u00b7 ${halls}`
 
 export const pointing = {
   home: { title: 'To town', detail: 'You climb the last stair.', tone: '' },

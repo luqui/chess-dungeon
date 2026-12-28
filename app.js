@@ -7,7 +7,6 @@ import { Book, START, applyUci, boardAt, other, turnOf, winPercent } from './boo
 import { Castle } from './castle.js'
 import { celebrate, prepareScene } from './ceremony.js'
 import { cueOfStep, listenTo } from './cues.js'
-import { descend } from './descent.js'
 import { Dungeon } from './dungeon.js'
 import { drawCombo, drawDungeon, drawStake } from './dungeonview.js'
 import { GOAL, Quest } from './quest.js'
@@ -20,6 +19,7 @@ import { HallsView, STEP_MS } from './hallsview.js'
 import { givesAway, goodOptions } from './judgement.js'
 import { LEVELS, RATINGS, levelInfo } from './levels.js'
 import { Line } from './line.js'
+import { ascend, descend } from './longwalk.js'
 import { DIAMOND, loadArt, lootIcon } from './loot.js'
 import { loadMasonry } from './masonry.js'
 import { BRILLIANT } from './merit.js'
@@ -314,7 +314,7 @@ async function follow(current, result) {
 function climbToTown() {
   drawSeal(sealed, null)
   say(pointing.home)
-  for (const id of ['back', 'yield', 'portal', 'pad']) $(id).hidden = true
+  for (const id of ['back', 'yield', 'portal', 'halt', 'pad']) $(id).hidden = true
   board.setPosition(START, true)
   place([])
   board.removeMarkers(MARKER_TYPE.square)
@@ -405,13 +405,22 @@ function render() {
 
   $('standing').hidden = !recovery || !!outcome
   $('standing').textContent = recovery ? evalFor(game.side, recovery.evals.at(-1)) : ''
-  $('back').hidden = !dungeon || !game.free
-  $('back').textContent = climb(history.length)
-  $('yield').hidden = !mayYield()
-  $('portal').hidden = !dungeon || !game.free || !game.footing?.portal
+  drawWays()
   $('result').hidden = !outcome
   if (outcome) renderOutcome()
   renderTree()
+}
+
+// Whoever is on a long walk can only stop.
+function drawWays() {
+  const isOnWay = isOnLongWalk()
+  const isFree = !!dungeon && game.free && !isOnWay
+  $('back').hidden = !isFree
+  $('back').textContent = climb(game.history.length)
+  $('yield').hidden = isOnWay || !mayYield()
+  $('portal').hidden = !isFree || !game.footing?.portal
+  $('halt').hidden = !isOnWay || !!game.outcome
+  $('halt').disabled = isOnWay && longWalk.isStopped
 }
 
 // The highest level at which the opponent's moves in a line were first met.
@@ -565,13 +574,36 @@ const takePortal = () => run(async () => follow(game, await game.takePortal()))
 const letThemMove = () => run(() => go(trip => trip.reply()))
 const walkThrough = uci => (game.myTurn ? attempt(uci, true) : go(trip => trip.walk(uci)))
 
-function goToLoot(uci) {
-  const current = game
-  return run(() => descend(current, uci, {
-    towardLoot: line => (game === current ? castleOf(dungeon, guessFrom).towardLoot(line) : null),
-    walk: walkThrough, rest: () => wait(STEP_MS),
-  }))
+// The walk of many halls that a `trip` is on, or null. It ends in the next hall after stop().
+let longWalk = null
+const isOnLongWalk = () => !!game && longWalk?.trip === game
+
+function walkFar(walk) {
+  if (!mayTravel()) return
+  if (previewed) render()
+  hallsView.highlight(null)
+  const trip = game
+  const { promise: stopped, resolve } = Promise.withResolvers()
+  const current = longWalk = {
+    trip, isStopped: false,
+    stop() {
+      this.isStopped = true
+      resolve()
+      drawWays()
+    },
+  }
+  drawWays()
+  return run(async () => {
+    try {
+      await walk(trip, { rest: () => Promise.race([wait(STEP_MS), stopped]), isStopped: () => current.isStopped || game !== trip })
+    } finally {
+      if (longWalk === current) longWalk = null
+    }
+  })
 }
+const climbHome = () => walkFar((trip, pace) => ascend(trip, { climb: () => go(() => trip.back()), ...pace }))
+const goToLoot = uci => walkFar((trip, pace) =>
+  descend(trip, uci, { towardLoot: line => castleOf(dungeon, guessFrom).towardLoot(line), walk: walkThrough, ...pace }))
 
 function travel(step) {
   if (!mayTravel() || step.fog) return
@@ -635,7 +667,14 @@ function takeBack() {
   render()
 }
 $('go-back').addEventListener('click', takeBack)
-$('back').addEventListener('click', goBack)
+$('back').addEventListener('click', climbHome)
+$('halt').addEventListener('click', () => longWalk?.stop())
+// A click on the map stops a long walk before it can mean anything else.
+$('explored').addEventListener('click', event => {
+  if (!isOnLongWalk()) return
+  event.stopPropagation()
+  longWalk.stop()
+}, { capture: true })
 $('yield').addEventListener('click', letThemMove)
 function flip() {
   isFlipped = !isFlipped
@@ -689,6 +728,11 @@ $('pad').addEventListener('mousedown', event => event.preventDefault())
 document.addEventListener('keydown', event => {
   if (!game || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return
   if (event.target.closest('button, a, select') && event.key === 'Enter') return
+  if (isOnLongWalk() && (event.key === 'Escape' || event.key in strides)) {
+    event.preventDefault()
+    if (!event.repeat) longWalk.stop()
+    return
+  }
   const isShown = id => !$(id).hidden
   const press = {
     f: flip,

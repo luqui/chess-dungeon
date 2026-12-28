@@ -115,7 +115,7 @@ body.over #words { min-height: 0; }
 #words.good h2 { color: var(--good); }
 #words.bad h2 { color: var(--bad); }
 #standing { font: 400 1.7rem/1.1 var(--serif); font-variant-numeric: tabular-nums; }
-body.thinking #talk button { opacity: 0.45; }
+body.thinking #talk button:not(#halt), #halt:disabled { opacity: 0.45; }
 figcaption { display: flex; justify-content: space-between; gap: 1rem; padding: 0.2rem 0 0.5rem; font-size: 0.8rem; color: var(--dim); }
 #combo { display: flex; align-items: center; gap: 0.2rem; margin-left: auto; white-space: nowrap; }
 #combo[hidden] { display: none; }
