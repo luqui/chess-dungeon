@@ -29,8 +29,8 @@ const keysOf = history => [START, ...history.map(h => h.key)]
 // Whoever reaches that place takes all of it. Until then it stays there, even if its moves are
 // played again, or the trainee dies elsewhere.
 //
-// A door is an opponent's reply. It is open when the opponent of the level leads
-// there with a chance of at least the level's cutoff, given the trainee's moves.
+// A door is an opponent's reply. It is open when the opponent leads
+// there with a chance of at least their cutoff, given the trainee's moves.
 //
 // A room that is not cleared gives its loot, if it holds any, unless there was a portal there or
 // on the way: nothing is learned by winning a won game.
@@ -65,7 +65,7 @@ export class Dungeon {
   // Whether moves from a place earn elos. They do not from a portal on.
   pays(history) { return !keysOf(history).some(key => this.hasPortal(key)) }
 
-  // The rooms of this level, nested as { uci, key, state, fallen, share, answers, final,
+  // The rooms that the opponent leads to, nested as { uci, key, state, fallen, share, answers, final,
   // rooms }, each entered by the move `uci`.
   // - A room with `rooms` beyond it is a wing. They are the trainee's `answers` there,
   //   or the opponent's open doors.
@@ -90,15 +90,19 @@ export class Dungeon {
     this.quest.save()
   }
 
-  // What the moves from a place deserve at this level, as { uci: merit }, or null if nobody has graded them.
+  // What the moves from a place deserve, as { uci: merit }, or null if nobody has graded them.
   merits(key) { return this.side.merits[key] ?? null }
 
-  // Grades the moves from a place. The first grades stay for as long as the level does, so that
-  // a move is paid as it was announced.
-  appraise(key, { merits, best = [] }) {
-    if (this.merits(key)) return
+  // Whether the moves from a place were graded for the trainee's strength now.
+  isGraded(key) { return !!this.merits(key) && this.side.gradedFor[key] === this.quest.strength }
+
+  // Grades the moves from a place for a strength. The first grades for it stay, so that a move
+  // is paid as it was announced.
+  appraise(key, { merits, best = [] }, strength = this.quest.strength) {
+    if (this.merits(key) && this.side.gradedFor[key] === strength) return
     this.side.merits[key] = merits
     this.side.best[key] = best
+    this.side.gradedFor[key] = strength
     this.quest.save()
   }
 
@@ -187,14 +191,14 @@ export class Dungeon {
     return { lost, elos: purse }
   }
 
-  // The opponent of this level, as a style.
+  // The opponent, as a style.
   style = async history => {
     const line = history.map(h => h.uci)
     const key = keysOf(history).at(-1)
     const reach = await this.#reach(history)
     const doors = await this.#doors(line, key, reach)
     if (!doors.length) {
-      const moves = await this.predict(this.quest.level.rating, line)
+      const moves = await this.predict(this.quest.strength, line)
       return Object.entries(moves).map(([uci, weight]) => ({ uci, weight }))
     }
     return Promise.all(doors.map(async ([uci, p]) => {
@@ -228,15 +232,16 @@ export class Dungeon {
   }
 
   async #doors(line, key, reach) {
-    const { cutoff } = this.quest.level
+    const { cutoff } = this.quest.opponent
     return reach < cutoff ? [] : (await this.#replies(line, key)).filter(([, p]) => p * reach >= cutoff)
   }
 
-  // The replies that could ever be open at this level, as [uci, probability].
+  // The replies that this opponent could ever open, as [uci, probability].
   async #replies(line, key) {
+    const { rating, cutoff } = this.quest.opponent
+    if (this.side.repliesFor !== rating) Object.assign(this.side, { replies: {}, repliesFor: rating })
     const { replies } = this.side
     if (!replies[key]) {
-      const { rating, cutoff } = this.quest.level
       const moves = Object.entries(await this.predict(rating, line))
       replies[key] = moves.filter(([, p]) => p >= cutoff).map(([uci, p]) => [uci, Number(p.toFixed(4))])
     }

@@ -25,11 +25,11 @@ function scripted({ moves = {}, merits = {}, theory = [], sharp = [], winning = 
     grades: async line => ({ merits: Object.fromEntries(boardAt(at(...line)).moves({ verbose: true }).map(({ lan }) => [lan, merits[lan] ?? (moves[lan] < 0 ? 0 : 1)])), best: [better] }),
   }
 }
-function start({ replies = [], color = 'w', storage = memoryStorage(), hearts, random, onMove, ...script } = {}) {
+function start({ replies = [], color = 'w', storage = memoryStorage(), hearts, random, onMove, ahead, ...script } = {}) {
   const dungeon = new Dungeon(new Quest(storage), color, async () => ({}))
   if (hearts) dungeon.quest.state.hearts = hearts
   const opponent = Array.isArray(replies) ? async () => replies.shift() : replies
-  const trip = new Expedition({ analyst: scripted(script), dungeon, opponent, color, advantage: 200, random, onMove })
+  const trip = new Expedition({ analyst: scripted(script), dungeon, opponent, color, advantage: 200, ahead, random, onMove })
   return { trip, dungeon, storage }
 }
 const turn = async (trip, uci) => { const result = await trip.play(uci); return result === 'good' ? trip.reply() : result }
@@ -66,16 +66,20 @@ test('moves earn what they merit, once', async () => {
   assert.deepEqual(await play('b1c3'), [{ merit: 0, isBest: false, times: 2, count: 0 }, 5])
 })
 
-test('moves are graded for players rated as the trainee would be with all that they carry', async () => {
-  const storage = memoryStorage({ 'openings-dungeon': JSON.stringify({ level: 3, spent: 0, currency: 'elos', hoard: Array.from({ length: 40 }, (_, i) => `old ${i}`) }) })
-  const { trip, dungeon } = start({ storage, replies: ['e7e5', 'b8c6'], merits: { e2e4: 2, g1f3: 1 } })
-  const asked = []
-  const { grades } = trip.analyst
-  trip.analyst.grades = (line, rating) => { asked.push(rating); return grades(line) }
+test('moves, ground and hints are judged for the rating with all that is carried', async () => {
+  const storage = memoryStorage({ 'openings-dungeon': JSON.stringify({ level: 3, spent: 0, currency: 'elos', hoard: Array.from({ length: 50 }, (_, i) => `old ${i}`), points: 28 }) })
+  const { trip } = start({ storage, replies: ['e7e5', 'b8c6'], merits: { e2e4: 3, g1f3: 3 }, moves: { g2g4: -250 }, ahead: 200 })
+  const asked = { grades: [], slips: [], hint: [] }
+  for (const [name, seen] of Object.entries(asked)) {
+    const answer = trip.analyst[name]
+    trip.analyst[name] = (line, given, rating) => { seen.push(name === 'grades' ? given : rating); return answer(line) }
+  }
   await turn(trip, 'e2e4')
   await turn(trip, 'g1f3')
   await new Promise(setImmediate)
-  assert.deepEqual(asked, [0, 2, 3].map(carried => dungeon.quest.level.rating + 40 + carried))
+  await trip.play('g2g4')
+  // Three elos, eight times over, are 24.
+  assert.deepEqual(asked, { grades: [1150, 1175, 1200], slips: [1175, 1200], hint: [1400] })
 })
 
 test('the trainee learns what their room is worth, but not in a room that they have left', async () => {
@@ -160,7 +164,7 @@ test('nothing is said of the ground while a mistake is played', async () => {
   assert.deepEqual(said, [null])
 })
 
-test('ground is judged for players at the level of the dungeon', async () => {
+test('ground that is dangerous to weak players can be safe for strong ones', async () => {
   for (const [level, free] of [[1, false], [8, true]]) {
     const storage = memoryStorage({ 'openings-dungeon': JSON.stringify({ level }) })
     const { trip, dungeon } = start({ replies: ['e7e5'], storage })

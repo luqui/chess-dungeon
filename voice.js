@@ -1,6 +1,6 @@
 import { boardAt, other } from './book.js'
 import { MOST, STEP } from './combo.js'
-import { LEVELS, levelInfo } from './levels.js'
+import { levelInfo } from './levels.js'
 import { BRILLIANT, GOOD, GREAT } from './merit.js'
 import { evalFor, limitFor, plural, colorName } from './wording.js'
 
@@ -132,12 +132,12 @@ export function news({ result, via, cp, banked, isRecord, lost, rose }, { color,
 // What is said when a level opens, as { depth, name, detail }.
 export const ceremony = ({ number, name, rating }) => ({
   depth: `Level ${number}`, name,
-  detail: number > LEVELS ? '' : `Your opponent is now rated ${rating}.`,
+  detail: `You have passed a rating of ${rating}.`,
 })
 
 export const achieved = {
-  rating: rating => `You: ${rating}`,
-  level: ({ number, name, rating }) => `Level ${number} \u00b7 ${name} \u00b7 opponent ${rating}`,
+  rating: (rating, carried) => `You: ${rating}${carried ? ` \u00b7 effective ${rating + carried}` : ''}`,
+  level: ({ number, name }) => `Level ${number} \u00b7 ${name}`,
   progress: ({ home, goal }, level) => `${home} of ${goal} elos for level ${level + 1}`,
   haul: ({ best, carried }) => (carried ? `Carrying ${elos(carried)}` : best ? `Best haul ${best}` : 'No haul yet'),
 }
@@ -152,15 +152,16 @@ export const gate = {
 export const rules = (goal, hearts) => [
   ['Goal', 'Clear rooms and bring elos back to town. A room is a position where it is your move.'],
   ['Gates', 'You go in as White or as Black. Elos and levels count for both.'],
-  ['Elos', `A good move earns 1 elo, a great move 2, and a brilliant move 3 elos. That depends on how many players of your rating would do as well. The elos you carry count towards it. For a good move it is at most 70%, and for a great one 40%. A brilliant move is the best there is, and at most 10% find one as good. It leaves a diamond among your elos. A move that most players find earns nothing. A book move earns 1 at most. A seal on the board tells what a move was: bronze for good, silver for great, and blue for brilliant. A gold seal marks the best move, which earns as a good or great one. A book move has a seal with a book. A seal is dull if you earn nothing for it. Each position pays for the best move you have found there. You start with a rating of ${levelInfo(1).rating}, and each elo you bring home adds 1.`],
+  ['Elos', `A good move earns 1 elo, a great move 2, and a brilliant move 3 elos. That depends on how many players of your effective elo would do as well. For a good move it is at most 70%, and for a great one 40%. A brilliant move is the best there is, and at most 10% find one as good. It leaves a diamond among your elos. A move that most players find earns nothing. A book move earns 1 at most. A seal on the board tells what a move was: bronze for good, silver for great, and blue for brilliant. A gold seal marks the best move, which earns as a good or great one. A book move has a seal with a book. A seal is dull if you earn nothing for it. Each position pays for the best move you have found there. You start with a rating of ${levelInfo(1).rating}, and each elo you bring home adds 1.`],
+  ['Effective elo', 'Your rating plus the elos you carry. Your opponent plays at that strength. Danger, hints and what your moves earn go by it too. It falls back when you drop your elos.'],
   ['Multiplier', `Each good, great or brilliant move also fills a bar, by 1, 2 or 3 points. Every ${STEP} points raise your multiplier by one, up to ${times(MOST)} at most. A move that pays earns that many times its elos. A mistake lowers the multiplier by two, and empties the bar. It stays with you from run to run.`],
-  ['Safe', 'Few players at your level would go wrong here. Reaching safe ground clears the rooms behind you, but they only stay cleared if you get home. You may climb or go deeper.'],
-  ['Danger', 'Players at your level often fall behind here. A chance to win is no danger. You must play on until it is safe. You keep the elos you earn there only if you get out.'],
+  ['Safe', 'Few players of your effective elo would go wrong here. Reaching safe ground clears the rooms behind you, but they only stay cleared if you get home. You may climb or go deeper.'],
+  ['Danger', 'Players of your effective elo often fall behind here. A chance to win is no danger. You must play on until it is safe. You keep the elos you earn there only if you get out.'],
   ['Ambush', 'You pass through halls where the opponent is to move. When you leave one, up or down, they may choose another reply. If it leads into danger, you are caught in it.'],
   ['Portal', 'A big advantage on safe ground opens a portal straight to town, at the end of the hall. Click it to step through. No move earns elos in that room, or beyond it.'],
   ['Mistake', 'A move that gives away a big advantage. It costs a heart, and lowers your multiplier. Then you switch sides and must refute it. An arrow shows you any move that most somewhat stronger players would miss. You may go back to try another move at any time. Book moves never count.'],
   ['Hearts', `You set out with ${hearts}. Each mistake costs one, and so does each move that fails in a refutation. Losing the advantage there by several weak moves costs one too. You get them all back in town.`],
   ['Death', 'You die when you run out of hearts, or are checkmated. You drop your elos where you fell, and the rooms of that run go dark. Reach that position to pick them up. They stay there until you do.'],
-  ['Levels', `Bring home ${goal} elos to reach the next level. The opponent there is stronger. Ratings are those of rapid on Chess.com.`],
+  ['Levels', `Bring home ${goal} elos to reach the next level. Ratings are those of rapid on Chess.com.`],
   ['Map', 'You are in the lowest hall. Each door is a move, and one with a question mark is a good move you have not found. The opponent has shut doors for likely replies you have not met. The arches are pale for the moves of White, and dark for those of Black. A boarded-up one is a mistake you have refuted. A candle marks a room that is still clear. A gold line leads to a great move, and a diamond to a brilliant one. An arrow and a heap of gold point to elos you dropped, and tell how many levels down they are. Click the heap to go all the way, until the way parts or you are caught. Click a door to go there, or anywhere above to climb one hall. On a touch screen, tap twice. The arrow keys do the same: left and right go along the doors, down goes in, and up climbs. While you walk, the opponent waits. Press down at the stair to let them move. They answer at once when you play on the board.'],
 ]

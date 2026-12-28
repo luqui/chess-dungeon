@@ -4,13 +4,13 @@ import { endangers, givesAway } from './judgement.js'
 import { Line } from './line.js'
 import { Refutation } from './refutation.js'
 
-// The chance that players at the level of the dungeon go wrong, from which ground is unstable.
+// The chance that players of the trainee's strength go wrong, from which ground is unstable.
 const RISKY = 0.05
 
 // One trip into a dungeon, from the town at the opening position until the trainee is
 // back there, or dead.
 //
-// - Ground is stable when players at the level of the dungeon would rarely fall
+// - Ground is stable when players of the trainee's strength would rarely fall
 //   behind by `advantage` there. To miss a chance is not to fall behind.
 //   The trainee is then `free` to go back. Elsewhere they must play on.
 // - Unstable ground that is not cleared is danger. The trainee `isInDanger` until they are known to stand elsewhere.
@@ -22,7 +22,7 @@ const RISKY = 0.05
 // - A move that gives away `advantage` is a mistake, unless it is in the book or was graded as good. It
 //   costs a heart, and the trainee must refute it (`recovery`) to take it back. Each slip in
 //   the refutation costs another heart, and is taken back at once. So does losing the edge by weak moves, which the trainee takes back.
-//   They get hints for moves that players rated `helper` would miss.
+//   They get hints for moves that players rated `ahead` of the trainee's strength would miss.
 // - A mistake also lowers the multiplier of what moves earn. `hasDropped` tells whether the last move did.
 // - The trainee dies when no hearts are left, or when the game is lost on the board.
 // - A stable advantage opens a portal to town.
@@ -40,9 +40,9 @@ export class Expedition {
   #wasInDanger = false
 
   constructor({
-    analyst, dungeon, opponent, color, advantage, helper, random = Math.random, onMove = () => {}, onEnter = () => {}, onAppraise = () => {},
+    analyst, dungeon, opponent, color, advantage, ahead = 0, random = Math.random, onMove = () => {}, onEnter = () => {}, onAppraise = () => {},
   }) {
-    Object.assign(this, { analyst, dungeon, opponent, color, advantage, helper, random, onEnter, onAppraise })
+    Object.assign(this, { analyst, dungeon, opponent, color, advantage, ahead, random, onEnter, onAppraise })
     const { line, mistake } = dungeon.journey ?? { line: [] }
     this.line = new Line({ moves: line })
     Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, earned: null, hasDropped: false, reclaimed: 0, ambushes: 0 })
@@ -183,7 +183,8 @@ export class Expedition {
   // Has the moves from here graded, unless they were.
   async #grade() {
     const { key, dungeon, history } = this
-    if (!dungeon.merits(key)) dungeon.appraise(key, await this.analyst.grades(history.map(h => h.uci), dungeon.quest.promise, this.advantage))
+    const { strength } = dungeon.quest
+    if (!dungeon.isGraded(key)) dungeon.appraise(key, await this.analyst.grades(history.map(h => h.uci), strength, this.advantage), strength)
   }
 
   async #isGood(uci) {
@@ -202,8 +203,7 @@ export class Expedition {
     if (isOver) return { stable: true, portal: boardAt(key).isCheckmate(), cp: boardAt(key).isCheckmate() ? MATE_CP : 0 }
     const { analyst, advantage } = this
     const best = await analyst.best(key)
-    const { rating } = this.dungeon.quest.level
-    const stable = await analyst.slips(line, cp => !endangers(best, cp, advantage), rating) < RISKY
+    const stable = await analyst.slips(line, cp => !endangers(best, cp, advantage), this.dungeon.quest.strength) < RISKY
     return { stable, cp: best, portal: stable && best >= advantage && await analyst.isStable(key, advantage) }
   }
 
@@ -248,7 +248,8 @@ export class Expedition {
 
   // Plays a mistake, and has the trainee refute it.
   #err({ uci, best, cp }) {
-    const { analyst, advantage, helper, line } = this
+    const { analyst, advantage, line } = this
+    const helper = this.dungeon.quest.strength + this.ahead
     this.footing = null
     line.play(uci)
     this.recovery = new Refutation({ analyst, advantage, helper, line, best, cp })

@@ -1,16 +1,19 @@
 import { other } from './book.js'
 import { dropped, multiplierOf, raised } from './combo.js'
-import { levelInfo } from './levels.js'
+import { levelInfo, opponentAt } from './levels.js'
 import { RULES, elosFor, timesOver } from './merit.js'
 import { KEY, KEYS, readSaved } from './saved.js'
 
-// How many elos, brought home, open the next level. The opponents of levels are as far apart.
+// How many elos, brought home, open the next level. The ratings of levels are as far apart.
 export const GOAL = 100
+// Strength goes in steps of so many elos, so that what is known for one lasts for some moves.
+// People who are rated so close play nearly alike.
+const STRENGTH_STEP = 25
 // How many hearts the trainee sets out with.
 export const HEARTS = 5
 
-// What is only known for one level, and by one number of the rules.
-const ungraded = () => ({ replies: {}, merits: {}, best: {} })
+// What is only known by one number of the rules.
+const ungraded = () => ({ replies: {}, repliesFor: null, merits: {}, best: {}, gradedFor: {} })
 const untouched = () => ({ rooms: {}, fallen: [], refuted: {}, ...ungraded() })
 
 // What the trainee has achieved in the dungeon, by whichever gate they went in. There is
@@ -31,9 +34,10 @@ export class Quest {
     //   { color, line, rooms, elos }.
     // - `sides` has what the trainee knows as each colour: `rooms` maps positions to
     //   { cleared, moves, portal }, with their moves there, and whether a portal opened. `fallen` lists
-    //   where trips were lost, and `refuted` maps positions to the moves that were refuted there. For
-    //   this level, and by the `rules` with that number, `replies` caches predictions, and `merits`
-    //   maps positions to what the moves there deserve, as { uci: merit }, and `best` to those tied for best.
+    //   where trips were lost, and `refuted` maps positions to the moves that were refuted there. By
+    //   the `rules` with that number, `replies` caches predictions for the strength `repliesFor`. `merits`
+    //   maps positions to what the moves there deserve, as { uci: merit }, `best` to those tied for best,
+    //   and `gradedFor` to the strength that this holds for.
     this.state = {
       level: 1, spent: 0, best: 0, away: null, trip: [], journey: null, hearts: HEARTS, points: 0,
       hoard: [], purse: [], graves: [], sides: { w: untouched(), b: untouched() }, ...readSaved(storage),
@@ -61,6 +65,11 @@ export class Quest {
 
   // What they would be rated with all that they carry.
   get promise() { return this.rating + this.carried }
+
+  // The rating that all in the dungeon goes by: how the opponent plays, which ground is
+  // dangerous, what moves merit, and which of them are hinted at.
+  get strength() { return Math.round(this.promise / STRENGTH_STEP) * STRENGTH_STEP }
+  get opponent() { return opponentAt(this.strength) }
 
   side(color) { return this.state.sides[color] }
 
@@ -125,7 +134,6 @@ export class Quest {
   // Puts the trainee on a level, whatever they have earned. They keep all that they have.
   putOn(level) {
     this.state.level = level
-    for (const side of Object.values(this.state.sides)) Object.assign(side, ungraded())
     this.save()
   }
 

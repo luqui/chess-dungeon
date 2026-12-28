@@ -103,7 +103,7 @@ let hear = () => []
 let placed = null
 // The dungeon of the expedition, by the gate it went in, if it is one.
 let dungeon
-// The level of the opponent.
+// The level that the halls take their colour from.
 let level
 let saved
 let busy = false
@@ -175,7 +175,7 @@ function setOut(color) {
   level = quest.level.number
   const steering = dungeon.graves.length ? [dungeon.waysToGraves, GRAVE_PULL] : [maybeTowardLosses(color)]
   start(new Expedition({
-    ...playersOf(color, opponent(dungeon.style, ...steering)), dungeon,
+    ...playersOf(color, opponent(dungeon.style, ...steering)), dungeon, ahead: aheadOfTrainee(),
     onEnter: (history, start) => explorer.record(color, history, { start, level }),
     onAppraise: () => { if (game?.color === color && dungeon) renderTree() },
   }))
@@ -189,9 +189,14 @@ function practise() {
   level = levelNamed(chosen.value)
   saved = 0
   const side = pick(colors)
-  start(new Game(playersOf(side, opponent(styleNamed(chosen.value), maybeTowardLosses(side)))))
+  start(new Game({
+    ...playersOf(side, opponent(styleNamed(chosen.value), maybeTowardLosses(side))),
+    helper: levelInfo(level).rating + aheadOfTrainee(),
+  }))
   run(() => {})
 }
+
+const aheadOfTrainee = () => Number(settings.elements.ahead.value)
 
 const maybeTowardLosses = color =>
   Math.random() < Number(settings.elements.replay.value) ? explorer.towardLosses(color) : new Set()
@@ -199,7 +204,6 @@ const maybeTowardLosses = color =>
 function playersOf(color, opponent) {
   return {
     analyst, color, advantage: Number(settings.elements.advantage.value), opponent,
-    helper: levelInfo(level).rating + Number(settings.elements.ahead.value),
     onMove: () => { if (game?.color === color) render() },
   }
 }
@@ -410,7 +414,7 @@ function render() {
   renderTree()
 }
 
-// The highest level of the opponents who first played the moves of a line.
+// The highest level at which the opponent's moves in a line were first met.
 function levelReached(history) {
   const levels = explorer.levels(game.color)
   const replies = history.filter(h => turnOf(h.from) !== game.color)

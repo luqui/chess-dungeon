@@ -9,7 +9,7 @@ const setter = element => (name, text) => { element.querySelector(`.${name}`).te
 export function drawQuest(element, { level, rating, progress, best, carried, hoard }) {
   const set = setter(element)
   drawProgress(element, { progress, hue: level.hue })
-  set('rating', achieved.rating(rating))
+  set('rating', achieved.rating(rating, carried))
   set('depth', achieved.level(level))
   set('progress', achieved.progress(progress, level.number))
   set('best', achieved.haul({ best, carried }))
