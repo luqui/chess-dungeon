@@ -29,6 +29,7 @@ import { watchPointer } from './pointer.js'
 import { analysisUrl } from './record.js'
 import { RECOVERY_MOVES } from './refutation.js'
 import { connect } from './remote.js'
+import { drawSeal, sealFor } from './seal.js'
 import { Speaker } from './speaker.js'
 import { drawGate, drawNews, drawQuest } from './townview.js'
 import { drawTree } from './treeview.js'
@@ -86,6 +87,9 @@ const board = new Chessboard($('board'), {
   style: { borderType: BORDER_TYPE.none, pieces: { file: 'pieces/staunty.svg' }, animationDuration: 200 },
   extensions: [{ class: Markers, props: { autoMarkers: MARKER_TYPE.frame } }, { class: Arrows }, { class: PromotionDialog }],
 })
+
+const sealed = Object.assign(document.createElement('div'), { id: 'seal', ariaHidden: 'true' })
+$('board').append(sealed)
 
 const hallsView = new HallsView($('map'))
 const gates = [...document.querySelectorAll('.gate')].map(element => ({
@@ -258,6 +262,7 @@ async function attempt(uci, isWalking = false) {
   if (result === 'good') remark = current.recovery ? remarks.held(san) : {
     note: noteOnMove(current.color, { ...judged(from, uci, san, seen), earned: current.earned }),
     isBrilliant: !!current.earned?.count && current.earned.merit === BRILLIANT,
+    seal: dungeon && sealFor(uci, dungeon.merits(from), current.earned),
   }
   if (result === 'slip') remark = remarks.slip(san)
   if (result === 'same') remark = remarks.same(san)
@@ -283,9 +288,9 @@ async function follow(current, result) {
   if (result === 'mistake' && dungeon) remark = remarks.hurt
   if (result === 'ambush') {
     const { from, san } = current.history.at(-1)
-    remark = remarks.ambush({ color: turnOf(from), san })
+    remark = { ...remarks.ambush({ color: turnOf(from), san }), seal: remark.seal }
   }
-  if (current.reclaimed) remark = remarks.reclaimed
+  if (current.reclaimed) remark = { ...remarks.reclaimed, seal: remark.seal }
   if (result === 'over') {
     await conclude(current)
     if (current.outcome.result === 'home') {
@@ -298,6 +303,7 @@ async function follow(current, result) {
 
 // Shows the last climb of a trip that is over, up the stair from the first hall.
 function climbToTown() {
+  drawSeal(sealed, null)
   say(pointing.home)
   for (const id of ['back', 'yield', 'portal']) $(id).hidden = true
   board.setPosition(START, true)
@@ -358,6 +364,7 @@ function render() {
   const facing = isFlipped ? other(game.color) : game.color
   if (board.getOrientation() !== facing) board.setOrientation(facing)
   board.setPosition(key, !wasPreviewed)
+  drawSeal(sealed, remark.seal ?? null, facing)
   board.removeMarkers(MARKER_TYPE.square)
   const last = history.at(-1)
   if (last) markMove(last.uci, MARKER_TYPE.square)

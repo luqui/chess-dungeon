@@ -279,6 +279,18 @@ body.dungeon .cm-chessboard.default .board .square.white { fill: hsl(var(--hue) 
 body.dungeon .cm-chessboard.default .board .square.black { fill: hsl(var(--hue) 13% 46%); }
 #board .marker.marker-square { fill: var(--accent); opacity: 0.6; }
 body.preview #board .pieces { opacity: 0.6; }
+#seal { position: absolute; inset: 0; pointer-events: none; }
+#seal svg { position: absolute; filter: drop-shadow(0 0.1rem 0.25rem rgb(0 0 0 / 0.7)); animation: stamp 0.35s 0.15s cubic-bezier(0.3, 1.5, 0.6, 1) backwards; }
+#seal circle { fill: var(--seal); stroke: var(--sign); stroke-width: 1.6; }
+#seal .solid { fill: var(--sign); }
+#seal .line { fill: none; stroke: var(--sign); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+#seal .facet { fill: none; stroke: var(--seal); stroke-width: 0.9; stroke-linejoin: round; }
+#seal .good { --seal: #8a4f24; --sign: #ffdcb5; }
+#seal .best { --seal: #f2b824; --sign: #4a2c00; }
+#seal .brilliant { --seal: #1673c9; --sign: #e4f8ff; }
+#seal .dull { filter: grayscale(0.75) brightness(0.75); }
+body.preview #seal { display: none; }
+@keyframes stamp { from { opacity: 0; transform: scale(2.6); } }
 body.dungeon #board::after {
   content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0.25; transition: opacity 1s;
   background: radial-gradient(circle, transparent 45%, #000 110%);
