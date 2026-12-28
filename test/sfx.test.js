@@ -17,7 +17,7 @@ const lengthOf = sound => {
 }
 
 test('every sound is loud enough, does not clip, and ends in silence', () => {
-  const cues = [{ kind: 'mistake' }, { kind: 'death' }, { kind: 'portal' }, ...[1, 2, 5, 6, 40, 500, 5000].map(count => ({ kind: 'loot', count }))]
+  const cues = [{ kind: 'mistake' }, { kind: 'ambush' }, { kind: 'death' }, { kind: 'portal' }, ...[1, 2, 5, 6, 40, 500, 5000].map(count => ({ kind: 'loot', count }))]
   for (const cue of cues) {
     const sound = soundOf(cue, recordings, seeded(7919))
     const name = JSON.stringify(cue)

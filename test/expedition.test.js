@@ -284,6 +284,22 @@ test('each mistake is heard once, however often the trip is looked at while it h
   assert.deepEqual(await after(refute(trip)), [])
 })
 
+test('an ambush is heard on every way into it, and no other reply is', async () => {
+  const sharp = [at('e2e4', 'c7c5')]
+  const heardOn = async (reply, leave) => {
+    const { trip } = start({ replies: ['e7e5', reply], sharp })
+    await turn(trip, 'e2e4')
+    await trip.back()
+    const hear = listenTo(trip)
+    await leave(trip)
+    return hear().map(({ kind }) => kind).filter(kind => kind !== 'loot')
+  }
+  for (const leave of [trip => trip.back(), trip => trip.walk('e7e5')]) {
+    assert.deepEqual(await heardOn('c7c5', leave), ['ambush'])
+    assert.deepEqual(await heardOn('d7d5', leave), [])
+  }
+})
+
 test('a mistake with the last heart is death, and shows a better move', async () => {
   const { trip, storage } = start({ hearts: 1, replies: ['e7e5'], moves: { g2g4: -250 }, better: 'g1f3' })
   await turn(trip, 'e2e4')

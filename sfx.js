@@ -88,6 +88,28 @@ function stab() {
   return master(hall(mix([{ sound: blare }, { sound: drum(55, 0.9), gain: 1.4 }]), { seconds: 1.3, wet: 0.3 }), 0.8)
 }
 
+// A blade that slides out of its sheath for `seconds`, and then rings.
+function blade(seconds) {
+  const random = randomFrom('blade')
+  const hiss = make(seconds + 0.08, () => 2 * random() - 1)
+  const dull = muffle(hiss, t => 1500 + 5500 * t / seconds)
+  const scrape = hiss.map((x, i) => {
+    const t = i / RATE
+    return (x - dull[i]) * (t < seconds ? (t / seconds) ** 1.5 : Math.exp(-(t - seconds) / 0.015))
+  })
+  const ring = make(1.3, t => Math.min(1, t / 0.002) * [1240, 1253, 2170, 3390, 4730, 6180].reduce((sum, pitch, i) =>
+    sum + Math.sin(TAU * pitch * t) * Math.exp(-(3 + 1.2 * i) * t) / (1 + 0.4 * i), 0))
+  return mix([{ sound: master(scrape, 0.7) }, { sound: master(ring, 0.6), at: seconds }])
+}
+
+// Steel is drawn in the dark, and two drums beat.
+function ambush() {
+  const drawn = 0.24
+  return master(hall(mix([
+    { sound: blade(drawn) }, { sound: drum(62, 0.5), at: drawn, gain: 0.9 }, { sound: drum(48, 0.9), at: drawn + 0.17, gain: 1.2 },
+  ]), { seconds: 1.4, wet: 0.35 }), 0.75)
+}
+
 // Chords, as [semitones, at, seconds], by low strings.
 const strings = (chords, cutoff) => muffle(mix(chords.flatMap(([notes, at, seconds]) =>
   notes.map(n => ({ sound: section(note(n), seconds, { attack: 0.35, release: 0.7, vibrato: 0.004 }), at })))), () => cutoff)
@@ -145,5 +167,5 @@ function loot(count, { coins }, random) {
 // first two `coins` are small and the others larger.
 export function soundOf({ kind, count }, recordings, random = Math.random) {
   const portal = (_, recordings) => master(recordings.portal, 0.6)
-  return { loot, portal, mistake: stab, death: dirge }[kind](count, recordings, random)
+  return { loot, portal, mistake: stab, ambush, death: dirge }[kind](count, recordings, random)
 }

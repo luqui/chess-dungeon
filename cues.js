@@ -1,17 +1,17 @@
 // The key events of a game, as cues for sounds: { kind: 'loot', count }, or a `kind` of 'portal',
-// 'mistake' or 'death' alone.
+// 'mistake', 'ambush' or 'death' alone.
 
 // Whether a portal is open is null while that is not known.
 const portalIn = ({ footing, free }) => (footing ? !!free && !!footing.portal : null)
 
 const stateOf = game => ({
-  recovery: game.recovery, hearts: game.hearts, outcome: game.outcome, portal: portalIn(game),
+  recovery: game.recovery, hearts: game.hearts, ambushes: game.ambushes, outcome: game.outcome, portal: portalIn(game),
   carried: game.dungeon?.quest.carried ?? 0, goal: game.dungeon?.quest.goal,
 })
 
 const loot = count => (count > 0 ? [{ kind: 'loot', count }] : [])
 
-function cuesBetween(before, { recovery, hearts, outcome, portal, carried, goal }) {
+function cuesBetween(before, { recovery, hearts, ambushes, outcome, portal, carried, goal }) {
   if (outcome) {
     if (before.outcome) return []
     if (outcome.result === 'died') return [{ kind: 'death' }]
@@ -21,7 +21,7 @@ function cuesBetween(before, { recovery, hearts, outcome, portal, carried, goal 
   const isMistake = hearts === undefined ? recovery && recovery !== before.recovery : hearts < before.hearts
   if (isMistake) return [{ kind: 'mistake' }]
   const hasOpened = portal && before.portal === false
-  return [...(hasOpened ? [{ kind: 'portal' }] : []), ...loot(carried - before.carried)]
+  return [...(ambushes > before.ambushes ? [{ kind: 'ambush' }] : []), ...(hasOpened ? [{ kind: 'portal' }] : []), ...loot(carried - before.carried)]
 }
 
 // Listens to a game, or an expedition, from now on. The result tells what has happened since

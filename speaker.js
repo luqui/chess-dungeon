@@ -19,7 +19,7 @@ export class Speaker {
   #make = connect(new Worker('sfxworker.js', { type: 'module' }))
   #recordings = Promise.all([PORTAL, ...COINS].map(record)).then(([portal, ...coins]) => ({ portal, coins }))
   // Sounds that are always the same are made ahead.
-  #made = new Map(['mistake', 'death'].map(kind => [kind, this.#make({ kind })]))
+  #made = new Map(['mistake', 'ambush', 'death'].map(kind => [kind, this.#make({ kind })]))
 
   constructor() {
     for (const sounds of [this.#recordings, ...this.#made.values()]) sounds.catch(console.error)

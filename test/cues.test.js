@@ -24,6 +24,11 @@ test('each key event is heard once, as what it is', () => {
   assert.deepEqual(heard(trip({ carried: 3 }), trip({ outcome: { result: 'home', banked: 3 } })), [{ kind: 'loot', count: 3 }])
 })
 
+test('each ambush is heard once, with the loot that lies there', () => {
+  const ambush = { kind: 'ambush' }
+  assert.deepEqual(heard(trip({ ambushes: 0 }), trip({ ambushes: 1 }), trip({ ambushes: 2, carried: 4 })), [ambush, ambush, { kind: 'loot', count: 4 }])
+})
+
 test('a portal is heard when it opens, and again only if there was none in between', () => {
   const open = { footing: { portal: true }, free: true, history: [1, 2] }
   const calm = { footing: { portal: false }, free: true, history: [1, 2] }

@@ -29,6 +29,7 @@ const RISKY = 0.05
 //
 // - `onAppraise` hears when the dungeon knows what the moves from where they stand deserve.
 //
+// `ambushes` counts those that the trainee was caught in and survived.
 // `outcome` is null, or what the dungeon made of the trip, with a `result` of 'home'
 // or 'died'. `lesson` compares a move that ended something with a better one.
 // `onEnter` hears of new moves, by the history and where they start in it.
@@ -39,7 +40,7 @@ export class Expedition {
     Object.assign(this, { analyst, dungeon, opponent, color, advantage, helper, random, onEnter, onAppraise })
     const { line, mistake } = dungeon.journey ?? { line: [] }
     this.line = new Line({ moves: line })
-    Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, earned: null, reclaimed: 0 })
+    Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, earned: null, reclaimed: 0, ambushes: 0 })
     this.isWalking = !!line.length && !mistake
     if (mistake) this.#err(mistake)
     this.line.onMove = onMove
@@ -128,7 +129,9 @@ export class Expedition {
     if (!this.theirTurn) return null
     const reply = await this.opponent(this.history, this.random)
     if (reply === uci || !await this.#isDangerous([...this.history.map(h => h.uci), reply], applyUci(this.key, reply).key)) return null
-    return await this.#meet(reply) === 'over' ? 'over' : 'ambush'
+    if (await this.#meet(reply) === 'over') return 'over'
+    this.ambushes++
+    return 'ambush'
   }
 
   async takePortal() {
