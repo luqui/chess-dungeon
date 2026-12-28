@@ -66,6 +66,18 @@ test('moves earn what they merit, once', async () => {
   assert.deepEqual(await play('b1c3'), [{ merit: 0, isBest: false, count: 0 }, 5])
 })
 
+test('moves are graded for players rated as the trainee would be with all that they carry', async () => {
+  const storage = memoryStorage({ 'openings-dungeon': JSON.stringify({ level: 3, spent: 0, currency: 'elos', hoard: Array.from({ length: 40 }, (_, i) => `old ${i}`) }) })
+  const { trip, dungeon } = start({ storage, replies: ['e7e5', 'b8c6'], merits: { e2e4: 2, g1f3: 1 } })
+  const asked = []
+  const { grades } = trip.analyst
+  trip.analyst.grades = (line, rating) => { asked.push(rating); return grades(line) }
+  await turn(trip, 'e2e4')
+  await turn(trip, 'g1f3')
+  await new Promise(setImmediate)
+  assert.deepEqual(asked, [0, 2, 3].map(carried => dungeon.quest.level.rating + 40 + carried))
+})
+
 test('the trainee learns what their room is worth, but not in a room that they have left', async () => {
   const heard = []
   const { trip, dungeon } = start({ replies: ['e7e5', 'b8c6'], merits: { b1c3: 3 } })

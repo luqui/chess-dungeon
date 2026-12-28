@@ -175,7 +175,7 @@ export class Expedition {
   // Has the moves from here graded, unless they were.
   async #grade() {
     const { key, dungeon, history } = this
-    if (!dungeon.merits(key)) dungeon.appraise(key, await this.analyst.grades(history.map(h => h.uci), dungeon.quest.level.rating, this.advantage))
+    if (!dungeon.merits(key)) dungeon.appraise(key, await this.analyst.grades(history.map(h => h.uci), dungeon.quest.promise, this.advantage))
   }
 
   async #isGood(uci) {

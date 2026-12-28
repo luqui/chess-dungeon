@@ -55,6 +55,9 @@ export class Quest {
   // What the trainee is rated: as the first opponent, and one more for each elo brought home.
   get rating() { return levelInfo(1).rating + (this.state.level - 1) * this.goal + this.progress.home }
 
+  // What they would be rated with all that they carry.
+  get promise() { return this.rating + this.carried }
+
   side(color) { return this.state.sides[color] }
 
   setOut(color) {
