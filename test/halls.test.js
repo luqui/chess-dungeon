@@ -6,13 +6,13 @@ import { at, seeded } from './fixture.js'
 import { walker } from './walker.js'
 
 const WIDTH = 361
-const hallsOf = castle => new Halls(line => castle.doors(at(...line), { line }))
+const hallsOf = (castle, ways) => new Halls((line, taken) => castle.doors(at(...line), { line, taken }), ways)
 
 // Calls back for every hall on the lines of some people, as (halls, line).
 function everyHall(visit) {
   for (const color of ['w', 'b']) for (let seed = 1; seed <= 6; seed++) {
     const { castle, lines } = walker(seed, 14, { color, wander: 0.15 })
-    const halls = hallsOf(castle)
+    const halls = hallsOf(castle, lines)
     for (const line of lines) for (let ply = 0; ply <= line.length; ply++) visit(halls, line.slice(0, ply))
   }
 }
@@ -70,7 +70,7 @@ test('nobody ever jumps while they walk, wherever they are told to go next, and 
   const random = seeded(11)
   const { castle, lines: whole } = walker(4, 20)
   const lines = whole.map(line => line.slice(0, 3))
-  const halls = hallsOf(castle)
+  const halls = hallsOf(castle, lines)
   const ease = t => t * t * (3 - 2 * t)
   const walk = new Walk(700)
   const middle = () => {

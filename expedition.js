@@ -32,13 +32,16 @@ const RISKY = 0.05
 // or 'died'. `lesson` compares a move that ended something with a better one.
 // `onEnter` hears of new moves, by the history and where they start in it.
 export class Expedition {
+  // What was last found out about the merits of moves, as { key, merits }.
+  #appraised = null
+
   constructor({
     analyst, dungeon, opponent, color, advantage, random = Math.random, onMove = () => {}, onEnter = () => {}, onAppraise = () => {},
   }) {
     Object.assign(this, { analyst, dungeon, opponent, color, advantage, random, onEnter, onAppraise })
     const { line, mistake } = dungeon.journey ?? { line: [] }
     this.line = new Line({ moves: line })
-    Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, earned: null, merits: null, reclaimed: 0 })
+    Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, earned: null, reclaimed: 0 })
     if (mistake) this.#err(mistake)
     this.line.onMove = onMove
   }
@@ -47,6 +50,7 @@ export class Expedition {
   get soundHistory() { return this.recovery ? this.history.slice(0, this.recovery.at) : this.history }
   get record() { return this.line.record }
   get key() { return this.line.key }
+  get merits() { return this.#appraised?.key === this.key ? this.#appraised.merits : null }
   get hearts() { return this.outcome?.result === 'died' ? 0 : this.dungeon.quest.hearts }
   get side() { return this.recovery ? other(this.color) : this.color }
   get paused() { return !this.outcome && !!this.recovery?.done }
@@ -131,7 +135,6 @@ export class Expedition {
   // Takes stock of the ground where the trainee stands.
   async arrive() {
     this.reclaimed = 0
-    this.merits = null
     if (this.recovery || !this.line.length || (this.theirTurn && !this.line.isOver)) return
     this.footing = await this.#survey(this.history.map(h => h.uci), this.key, this.line.isOver)
     const { stable, portal } = this.footing
@@ -146,7 +149,7 @@ export class Expedition {
     const merits = await this.#merits()
     this.dungeon.appraise(key, Math.max(0, ...Object.values(merits)))
     if (this.key !== key || this.recovery || this.outcome) return
-    this.merits = merits
+    this.#appraised = { key, merits }
     this.onAppraise()
   }
 

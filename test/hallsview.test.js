@@ -54,6 +54,23 @@ const SCREENS = {
   desktop: [boxAt(800, 124, 460, 675), boxAt(815, 210, 430, 560)],
 }
 
+test('the trainee may walk on by moves that nobody knew of, and back again', () => {
+  const [panel, clearing] = SCREENS.phone
+  const page = fakePage(panel)
+  const view = new HallsView(page.element)
+  const { castle } = walker(1, 0)
+  const show = line => {
+    view.show({ line, castle, doorsOf: (moves, taken) => castle.doors(at(...moves), { line: moves, taken }), focus: { getBoundingClientRect: () => clearing }, isDanger: false, hasGraveAbove: false })
+    return page.run(300).map(({ text }) => text)
+  }
+  show([])
+  assert.ok(show(['a2a4']).includes('a4'))
+  assert.ok(show(['a2a4', 'h7h5']).includes('h5'))
+  assert.ok(show(['a2a4']).includes('a4'))
+  show(['h2h4'])
+  assert.ok(show(['h2h4']).includes('h4'))
+})
+
 test('on every screen each door is in the clear and does what its sign says, and all that is above leads one step back', () => {
   for (const [name, [panel, clearing]] of Object.entries(SCREENS)) {
     const page = fakePage(panel)

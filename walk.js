@@ -21,6 +21,9 @@ export class Walk {
 
   get isDone() { return !this.#stops || this.#stops.length === 1 }
 
+  // The halls that they still pass, from the one that they left.
+  get stops() { return this.#stops }
+
   // The hall that they left, the one they come to next, and how much of the way there is behind them, from 0 to 1.
   get place() { return { from: this.#stops[0], to: this.#stops[1] ?? this.#stops[0], part: this.#part } }
 

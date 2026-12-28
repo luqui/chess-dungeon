@@ -22,12 +22,13 @@ const chance = (name, line) => chanceOf(`${name} ${line.join(' ')}`)
 // Where the halls along lines of moves are. A line stands for the hall that it leads to. Each hall is one level below
 // the one before, and is dug from its stair back under that one. Halls were built on in sections of a few doors.
 //
-// `doorsOf(line)` gives the doors of a hall, which have a `uci` each, from left to right. The origin is the middle of
+// `doorsOf(line, taken)` gives the doors of a hall, which have a `uci` each, from left to right. The `taken` moves from
+// there are those of the `ways`, which are lines, and must be among them. Only halls on these ways exist. The origin is the middle of
 // the first hall, at the foot of its wall, and `y` grows downwards.
 export class Halls {
   #known = new Map()
 
-  constructor(doorsOf) { this.doorsOf = doorsOf }
+  constructor(doorsOf, ways) { Object.assign(this, { doorsOf, ways }) }
 
   // A hall, as { line, x, y, half, doors, sections, bay, stair }.
   // - `x` is its middle, and `half` is half its width.
@@ -40,7 +41,8 @@ export class Halls {
   }
 
   #build(line) {
-    const doors = this.doorsOf(line)
+    const isAlong = way => way.length > line.length && line.every((move, i) => move === way[i])
+    const doors = this.doorsOf(line, [...new Set(this.ways.filter(isAlong).map(way => way[line.length]))])
     const step = Math.min(DOORWAY, (WIDEST - BAY) / Math.max(1, doors.length))
     const half = (BAY + doors.length * step) / 2
     const above = line.length ? this.at(line.slice(0, -1)) : null

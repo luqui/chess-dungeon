@@ -403,14 +403,12 @@ function showHalls(history) {
   const line = history.map(h => h.uci)
   const id = line.join(' ')
   const castle = castleOf(dungeon, guessFrom)
-  const keyOf = moves => (moves.length ? history[moves.length - 1]?.key : START)
   const { merits, outcome } = game
   hallsView.show({
     line, castle: dungeon, focus: $('clearing'), isDanger: isInDanger(),
     hasGraveAbove: dungeon.graves.some(grave => grave.line.slice(0, line.length).join(' ') !== id),
-    // The hall that the trainee just left is still in view.
-    doorsOf: moves => castle.doors(keyOf(moves) ?? moves.reduce((key, uci) => after(key, uci).key, START), {
-      line: moves, merits: moves.join(' ') === id && !outcome ? merits : null,
+    doorsOf: (moves, taken) => castle.doors(moves.reduce((key, uci) => after(key, uci).key, START), {
+      line: moves, taken, merits: moves.join(' ') === id && !outcome ? merits : null,
     }),
   })
 }

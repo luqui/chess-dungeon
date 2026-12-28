@@ -34,9 +34,10 @@ export class Castle {
   // The doors of a hall from left to right, as { uci, san, key, isOpen, isCleared, loot, hasGrave }.
   // - `loot` is the greatest merit to be earned by the move, or by the next one of the trainee as far as they know.
   // - `hasGrave` tells whether dropped loot lies that way.
-  // `merits` are those of the moves from there, if they are known, and `line` leads there.
-  doors(key, { merits = null, line = [] } = {}) {
-    const found = this.found(key)
+  // `merits` are those of the moves from there, if they are known, and `line` leads there. The `taken` moves are open
+  // too, even if they were not recorded yet.
+  doors(key, { merits = null, line = [], taken = [] } = {}) {
+    const found = [...new Set([...this.found(key), ...taken])]
     const isMine = turnOf(key) === this.color
     const shut = isMine ? this.#good(key, merits) : this.book.theory(key).length ? this.#likely(key) : this.guess(line)
     const isWorthwhile = isMine && !!this.dungeon.left(key)

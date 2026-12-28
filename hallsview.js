@@ -48,16 +48,16 @@ export class HallsView {
     new ResizeObserver(() => this.#shown && this.show(this.#shown)).observe(element)
   }
 
-  // - `line` leads to the hall where the trainee is, and `doorsOf(line)` gives the doors of a hall, as in castle.js.
+  // - `line` leads to the hall where the trainee is, and `doorsOf(line, taken)` gives the doors of a hall, as in halls.js and castle.js.
   // - `focus` is the element whose place on the page is clear.
   // - `isDanger` tells whether the way back is barred, and `hasGraveAbove` whether dropped loot lies elsewhere.
   show(shown) {
     const isElsewhere = this.#shown?.castle !== shown.castle
     if (idOf(this.#shown?.line ?? []) !== idOf(shown.line)) this.#highlight = null
     this.#shown = shown
-    this.halls = new Halls(shown.doorsOf)
     this.#fit()
     this.#walk.go(shown.line, isElsewhere || matchMedia('(prefers-reduced-motion: reduce)').matches)
+    this.halls = new Halls(shown.doorsOf, this.#walk.stops)
     this.#request()
   }
 
