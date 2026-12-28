@@ -25,14 +25,20 @@ const RISKY = 0.05
 // - The trainee earns elos by good moves, on any ground. `earned` tells the `merit` of the last
 //   move and the `count` of new elos. `reclaimed` tells how many were picked up from a lost trip.
 //
+// - `merits` tells what the moves from where they stand deserve, as { uci: merit }, or null while
+//   that is not known. `onAppraise` hears when it is.
+//
 // `outcome` is null, or what the dungeon made of the trip, with a `result` of 'home'
 // or 'died'. `lesson` compares a move that ended something with a better one.
 // `onEnter` hears of new moves, by the history and where they start in it.
 export class Expedition {
+  // What was last found out about the merits of moves, as { key, merits }.
+  #appraised = null
+
   constructor({
-    analyst, dungeon, opponent, color, advantage, random = Math.random, onMove = () => {}, onEnter = () => {},
+    analyst, dungeon, opponent, color, advantage, random = Math.random, onMove = () => {}, onEnter = () => {}, onAppraise = () => {},
   }) {
-    Object.assign(this, { analyst, dungeon, opponent, color, advantage, random, onEnter })
+    Object.assign(this, { analyst, dungeon, opponent, color, advantage, random, onEnter, onAppraise })
     const { line, mistake } = dungeon.journey ?? { line: [] }
     this.line = new Line({ moves: line })
     Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, earned: null, reclaimed: 0 })
@@ -44,6 +50,7 @@ export class Expedition {
   get soundHistory() { return this.recovery ? this.history.slice(0, this.recovery.at) : this.history }
   get record() { return this.line.record }
   get key() { return this.line.key }
+  get merits() { return this.#appraised?.key === this.key ? this.#appraised.merits : null }
   get hearts() { return this.outcome?.result === 'died' ? 0 : this.dungeon.quest.hearts }
   get side() { return this.recovery ? other(this.color) : this.color }
   get paused() { return !this.outcome && !!this.recovery?.done }
@@ -133,14 +140,25 @@ export class Expedition {
     const { stable, portal } = this.footing
     this.reclaimed = stable ? this.dungeon.clear(this.history, portal) : this.dungeon.reach(this.history)
     this.#save()
-    // A failure shows once the merit is asked for.
-    if (this.myTurn && this.dungeon.pays(this.history)) this.analyst.prepare(this.history.map(h => h.uci)).catch(() => {})
+    // A failure shows once a move is played.
+    if (this.myTurn && this.dungeon.pays(this.history)) this.#appraise().catch(() => {})
   }
 
+  async #appraise() {
+    const { key } = this
+    const merits = await this.#merits()
+    this.dungeon.appraise(key, Math.max(0, ...Object.values(merits)))
+    if (this.key !== key || this.recovery || this.outcome) return
+    this.#appraised = { key, merits }
+    this.onAppraise()
+  }
+
+  #merits() { return this.analyst.merits(this.history.map(h => h.uci), this.dungeon.quest.level.rating) }
+
   async #reward(uci) {
-    const { analyst, dungeon, history } = this
+    const { dungeon, history } = this
     if (!dungeon.pays(history)) return null
-    const merit = await analyst.merit(history.map(h => h.uci), uci, dungeon.quest.level.rating)
+    const merit = (await this.#merits())[uci] ?? 0
     return { merit, count: dungeon.earn(history, merit) }
   }
 

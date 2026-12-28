@@ -1,0 +1,73 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { arrange, explored, layoutWarren } from '../warren.js'
+import { at, seeded } from './fixture.js'
+import { book, walker } from './walker.js'
+
+const widthOf = (text, size) => 0.45 * size * text.length
+const nameOf = key => book.name(key)
+const warrens = []
+for (const width of [330, 520]) for (const color of ['w', 'b']) for (const games of [0, 1, 8, 60, 250]) {
+  const { castle, line } = walker(games + 3, games, { color, wander: 0.1, longest: 16 })
+  const nodes = explored(castle)
+  const way = games ? at(...line) : null
+  warrens.push({ name: `${games} games, ${color}, ${width}`, nodes, way, width, ...layoutWarren(nodes, { width, way, nameOf, widthOf }) })
+}
+
+test('every hall that was found is in the picture once, and lower the deeper it is', () => {
+  for (const { name, nodes, rooms, width, height, placeOf } of warrens) {
+    assert.deepEqual(rooms.flatMap(room => room.nodes.map(n => n.key)).sort(), [...nodes.keys()].sort(), name)
+    for (const room of rooms) {
+      assert.ok(room.x - room.width / 2 >= 0 && room.x + room.width / 2 <= width + 1e-6 && room.foot < height, name)
+      for (const node of room.nodes) if (node.parent) assert.ok(placeOf(node.parent.key).foot < room.top, `${name}: a stair leads down`)
+      for (const door of room.doors) assert.ok(Math.abs(door.x - room.x) + door.width / 2 <= room.width / 2 + 1e-6, `${name}: doors are in the wall`)
+    }
+  }
+})
+
+test('rooms do not overlap, and stairs do not cross', () => {
+  for (const { name, rooms } of warrens) {
+    for (const row of Map.groupBy(rooms, room => room.depth).values()) {
+      row.forEach((room, i) => {
+        const last = row[i - 1]
+        if (!last) return
+        assert.ok(room.x - last.x >= (room.width + last.width) / 2 - 1e-6, `${name}, depth ${room.depth}`)
+        assert.ok(room.stairs[0].x >= last.stairs.at(-1).x, name)
+      })
+    }
+  }
+})
+
+test('the way to a hall is marked all along, and signs fit and are there once', () => {
+  let signs = 0
+  for (const { name, nodes, way, rooms, placeOf } of warrens) {
+    const marked = new Set(rooms.filter(room => room.isOnWay))
+    const onWay = new Set()
+    for (let node = nodes.get(way); node; node = node.parent) onWay.add(placeOf(node.key))
+    assert.deepEqual(marked, onWay, name)
+    const named = rooms.filter(room => room.sign)
+    assert.equal(new Set(named.map(room => room.sign)).size, named.length, name)
+    for (const room of named) if (!room.isHall) assert.ok(widthOf(room.sign, 11) <= room.width)
+    signs = Math.max(signs, named.length)
+  }
+  assert.ok(signs >= 6)
+})
+
+test('numbers are arranged in order and apart, and none could be nearer to its place', () => {
+  const random = seeded(5)
+  const cost = (xs, wanted) => xs.reduce((total, x, i) => total + (x - wanted[i]) ** 2, 0)
+  for (let round = 0; round < 200; round++) {
+    const wanted = Array.from({ length: 1 + Math.floor(random() * 12) }, () => random() * 100)
+    const gaps = wanted.slice(1).map(() => random() * 8)
+    const xs = arrange(wanted, gaps, 0, 100)
+    const isValid = list => list.every((x, i) => x >= -1e-9 && x <= 100 + 1e-9 && (!i || x - list[i - 1] >= gaps[i - 1] - 1e-9))
+    assert.ok(isValid(xs))
+    for (let i = 0; i < 40; i++) {
+      const from = Math.floor(random() * xs.length)
+      const to = from + 1 + Math.floor(random() * (xs.length - from))
+      const shift = random() - 0.5
+      const other = xs.map((x, k) => (k >= from && k < to ? x + shift : x))
+      if (isValid(other)) assert.ok(cost(other, wanted) >= cost(xs, wanted) - 1e-9)
+    }
+  }
+})

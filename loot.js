@@ -1,11 +1,13 @@
 import { randomFrom } from './chance.js'
+import { isBrilliant } from './merit.js'
 
 // Gold chess pieces, as many of each as in a chess set, without the king. They only differ
-// in looks.
+// in looks. What a brilliant move earns on top of the best one is a diamond.
 const COUNTS = { queen: 1, rook: 2, bishop: 2, knight: 2, pawn: 8 }
 const KINDS = Object.keys(COUNTS)
 const SET = KINDS.flatMap(kind => Array(COUNTS[kind]).fill(kind))
 const HEAP = 'heap'
+export const DIAMOND = 'diamond'
 const sourceOf = kind => `loot/${kind}.webp`
 
 const art = new Map()
@@ -19,12 +21,9 @@ async function fetchArt(kind) {
 
 // Gets the pictures ready for canvases. Those that fail to load are not drawn.
 export const loadArt = (load = fetchArt) =>
-  Promise.allSettled([...KINDS, HEAP].map(async kind => art.set(kind, await load(kind))))
+  Promise.allSettled([...KINDS, HEAP, DIAMOND].map(async kind => art.set(kind, await load(kind))))
 
 export const pickLoot = random => SET[Math.floor(random() * SET.length)]
-
-// The piece that stands for something with a name, such as the position of a room.
-export const lootOf = key => pickLoot(randomFrom(key))
 
 // The height of a queen in a pile, and how far apart pieces lie there.
 const PIECE = 64
@@ -43,23 +42,23 @@ function* mound() {
   }
 }
 
-// A pile of `count` pieces, as { width, height, pieces }. The `pieces` are { kind, x, y, turn },
+// A pile with a piece for each of some elos, as { width, height, pieces }. The `pieces` are { kind, x, y, turn },
 // with `x` from the middle and `y` up from the ground. More loot is added on top of what is there.
-export function pileOf(count) {
+export function pileOf(elos) {
   const random = randomFrom('pile')
   const stray = size => (random() - 0.5) * size
-  const pieces = mound().take(count).map(({ row, column }) => ({
+  const pieces = mound().take(elos.length).map(({ row, column }) => ({
     kind: pickLoot(random), turn: stray(2.2),
     x: column * APART.x + stray(0.5 * APART.x), y: row * APART.y + stray(0.5 * APART.y),
-  })).toArray()
-  if (!count) return { width: 0, height: 0, pieces }
+  })).toArray().map((piece, i) => (isBrilliant(elos[i]) ? { ...piece, kind: DIAMOND, turn: piece.turn / 4 } : piece))
+  if (!elos.length) return { width: 0, height: 0, pieces }
   const reach = Math.max(...pieces.map(({ x }) => Math.abs(x)))
   return { width: 2 * (reach + MARGIN), height: Math.max(...pieces.map(({ y }) => y)) + 2 * MARGIN, pieces }
 }
 
 // A picture of a pile, on a scale where a queen is 1em high.
-export function lootPile(count) {
-  const { width, height, pieces } = pileOf(count)
+export function lootPile(elos) {
+  const { width, height, pieces } = pileOf(elos)
   const canvas = document.createElement('canvas')
   Object.assign(canvas, { width: Math.ceil(width), height: Math.ceil(height), className: 'pile' })
   canvas.style.width = `${width / PIECE}em`

@@ -60,15 +60,14 @@ export class Analyst {
     return this.#moves.get(key)
   }
 
-  // What a move deserves among players with a rating, as meritOf() tells. Book moves are known
-  // and not found, so they are good at most.
-  async merit(line, uci, rating) {
-    const [moves, chances] = await Promise.all([this.#allMoves(after(line)), this.predict(rating, line)])
-    return Math.min(meritOf(uci, moves, chances), this.#isTheory(after(line), uci) ? GOOD : Infinity)
+  // What the moves from a place deserve among players with a rating, as meritOf() tells, by their
+  // names. Those left out deserve nothing. Book moves are known and not found, so they are good at most.
+  async merits(line, rating) {
+    const key = after(line)
+    const [moves, chances] = await Promise.all([this.#allMoves(key), this.predict(rating, line)])
+    const merits = moves.map(({ uci }) => [uci, Math.min(meritOf(uci, moves, chances), this.#isTheory(key, uci) ? GOOD : Infinity)])
+    return Object.fromEntries(merits.filter(([, merit]) => merit))
   }
-
-  // Gets ready to tell the merit of a move from a place, while there is time.
-  async prepare(line) { await this.#allMoves(after(line)) }
 
   async best(key) { return (await this.#value(key)).cp }
 

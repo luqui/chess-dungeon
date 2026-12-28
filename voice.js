@@ -66,7 +66,7 @@ export const climb = rooms => `\u2191 Climb \u00b7 ${rooms} to town`
 export const pointing = {
   back: { title: 'Climb', detail: 'One room closer to town.', tone: '' },
   move: (san, isCleared) => ({ title: `Play ${san}`, detail: isCleared ? 'You have cleared this room.' : 'You have not cleared this room.', tone: '' }),
-  fog: { title: 'Unexplored', detail: 'Find the move on the board.', tone: '' },
+  fog: { title: 'Shut door', detail: 'Find the move on the board.', tone: '' },
   stuck: { title: 'Danger', detail: 'The way home is barred until it is safe.', tone: 'bad' },
 }
 
@@ -136,7 +136,7 @@ export const gate = {
 export const rules = (goal, hearts) => [
   ['Goal', 'Clear rooms and bring elos back to town. A room is a position where it is your move.'],
   ['Gates', 'You go in as White or as Black. Elos and levels count for both.'],
-  ['Elos', `A good move earns 1 elo, the best move 2, and a brilliant move 3 elos. A move is brilliant when few players at your level would find it, and most would go wrong. The best move earns only 1 where it is obvious or in the book. Each position pays for the best move you have found there. You start with a rating of ${levelInfo(1).rating}, and each elo you bring home adds 1.`],
+  ['Elos', `A good move earns 1 elo, the best move 2, and a brilliant move 3 elos. A move is brilliant when few players at your level would find it, and most would go wrong. It leaves a diamond among your elos. The best move earns only 1 where it is obvious or in the book. Each position pays for the best move you have found there. You start with a rating of ${levelInfo(1).rating}, and each elo you bring home adds 1.`],
   ['Safe', 'Few players at your level would go wrong here. Reaching safe ground clears the rooms behind you, but they only stay cleared if you get home. You may climb or go deeper.'],
   ['Danger', 'Players at your level often go wrong here. You must play on until it is safe. You keep the elos you earn there only if you get out.'],
   ['Ambush', 'On the way back, the opponent may choose another reply that leads into danger.'],
@@ -145,5 +145,5 @@ export const rules = (goal, hearts) => [
   ['Hearts', `You set out with ${hearts}. Each mistake costs one, and so does each move that fails in a refutation. You get them all back in town.`],
   ['Death', 'You die when you run out of hearts, or are checkmated. You drop your elos where you fell, and the rooms of that run go dark. Reach that position to pick them up. They stay there until you do.'],
   ['Levels', `Bring home ${goal} elos to reach the next level. The opponent there is stronger.`],
-  ['Map', 'Your way from town is the bright thread. Gold roots are cleared, and dark ones are not explored. Click a root to go there. On a touch screen, tap twice.'],
+  ['Map', 'You are in the lowest hall. Each door is a move, and a shut one is a good move you have not found. A candle marks a room that is still clear. A gold line leads to a best move, and a diamond to a brilliant one. An arrow and a heap of gold point to elos you dropped. Click a door to go there, or anywhere above to climb one room. On a touch screen, tap twice.'],
 ]

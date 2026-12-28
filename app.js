@@ -4,7 +4,7 @@ import { MARKER_TYPE, Markers } from './vendor/cm-chessboard/src/extensions/mark
 import { PromotionDialog } from './vendor/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
 import { Analyst } from './analyst.js'
 import { Book, START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
-import { Atlas } from './atlas.js'
+import { Castle, after } from './castle.js'
 import { celebrate, prepareScene } from './ceremony.js'
 import { listenTo } from './cues.js'
 import { Dungeon } from './dungeon.js'
@@ -13,27 +13,27 @@ import { GOAL, HEARTS, Quest } from './quest.js'
 import { drawDuel, drawHeld } from './duelview.js'
 import { Engine } from './engine.js'
 import { Expedition } from './expedition.js'
-import { fogImage } from './fog.js'
 import { Explorer } from './explorer.js'
 import { Game } from './game.js'
+import { HallsView } from './hallsview.js'
 import { givesAway, goodOptions } from './judgement.js'
 import { levelInfo } from './levels.js'
 import { Line } from './line.js'
-import { loadArt } from './loot.js'
-import { MapView } from './mapview.js'
+import { DIAMOND, loadArt, lootIcon } from './loot.js'
+import { loadMasonry } from './masonry.js'
 import { RATINGS } from './maia.js'
+import { BRILLIANT } from './merit.js'
 import { humanStyle, opponent, perfectStyle } from './opponent.js'
 import { watchPointer } from './pointer.js'
 import { analysisUrl } from './record.js'
 import { RECOVERY_MOVES } from './refutation.js'
-import { Ways } from './roots.js'
-import { RootsView } from './rootsview.js'
 import { connect } from './remote.js'
 import { Speaker } from './speaker.js'
 import { drawGate, drawNews, drawQuest } from './townview.js'
-import { layoutTree } from './treelayout.js'
 import { drawTree } from './treeview.js'
 import { captions, climb, ending, news, noteOnMove, pointing, remarks, rules, standing } from './voice.js'
+import { explored } from './warren.js'
+import { WarrenView } from './warrenview.js'
 import { evalFor, moveText } from './wording.js'
 
 const REPLY_DELAY_MS = 250
@@ -71,7 +71,7 @@ settings.elements.sound.value = savedSettings.sound ?? 'on'
 const speaker = new Speaker()
 speaker.isOn = settings.elements.sound.value === 'on'
 
-const [bookData] = await Promise.all([fetch('book.json').then(response => response.json()), loadArt()])
+const [bookData] = await Promise.all([fetch('book.json').then(response => response.json()), loadArt(), loadMasonry()])
 const book = new Book(bookData)
 const analyst = new Analyst(book, startEngine(), { predict })
 const explorer = new Explorer(localStorage, book)
@@ -85,11 +85,9 @@ const board = new Chessboard($('board'), {
   extensions: [{ class: Markers, props: { autoMarkers: MARKER_TYPE.frame } }, { class: Arrows }, { class: PromotionDialog }],
 })
 
-document.documentElement.style.setProperty('--fog', fogImage())
-const atlas = new Atlas(book, moves => predict(MAP_RATING, moves))
-const rootsView = new RootsView($('map'), new Ways(book))
+const hallsView = new HallsView($('map'))
 const gates = [...document.querySelectorAll('.gate')].map(element => ({
-  element, color: element.dataset.color, map: new MapView(element.querySelector('.chart'), atlas, book),
+  element, color: element.dataset.color, map: new WarrenView(element.querySelector('.view')),
 }))
 
 // A Game in practice, an Expedition into a dungeon, or null in town.
@@ -123,7 +121,7 @@ function enterTown(trip = null) {
   show('town')
   drawNews($('news'), trip && news(trip.outcome, {
     color: trip.color, level: quest.level, place: placeOf(trip.soundHistory),
-  }), trip?.outcome.banked ?? trip?.outcome.lost)
+  }), trip?.outcome.elos)
   if (trip) $('news').querySelector('.analysis').href = analysisOf(trip)
   drawTown()
   if (trip?.outcome.rose) openLevel(quest)
@@ -136,21 +134,22 @@ async function openLevel({ level }) {
 
 function drawTown() {
   drawQuest($('quest'), quest)
-  for (const gate of gates) {
-    renderGate(gate).catch(error => { if (!game) drawNews($('news'), { ...remarks.failure(error.message), badges: [] }) })
-  }
+  gates.forEach(renderGate)
 }
 
-async function renderGate({ element, color, map }) {
+function renderGate({ element, color, map }) {
   const at = dungeons[color]
-  const { graves } = at
+  const { graves, journey } = at
+  const line = moves => new Line({ moves }).history
   drawGate(element, {
     color, level: quest.level, away: quest.away, dropped: graves.reduce((sum, { count }) => sum + count, 0),
-    places: graves.map(({ line }) => placeOf(new Line({ moves: line }).history)),
+    places: graves.map(grave => placeOf(line(grave.line))),
   })
-  const surveyed = await at.plan()
-  if (game) return
-  map.show(surveyed, [], { ...knowledgeOf(color), focus: element, namesIn: element.querySelector('.view'), share: 1, graves })
+  const nodes = explored(castleOf(at))
+  map.show({
+    nodes, nameOf: key => book.name(key), way: journey?.line.length ? line(journey.line).at(-1).key : null,
+    graves: graves.map(grave => line(grave.line).at(-1).key), gems: [...nodes.keys()].filter(key => at.left(key) === BRILLIANT),
+  })
 }
 
 function start(created) {
@@ -170,6 +169,7 @@ function setOut(color) {
   start(new Expedition({
     ...playersOf(color, opponent(dungeon.style, ...steering)), dungeon,
     onEnter: (history, start) => explorer.record(color, history, { start, level }),
+    onAppraise: () => { if (game?.color === color && dungeon) renderTree() },
   }))
   run(() => game.arrive())
 }
@@ -251,7 +251,10 @@ const attempt = uci => run(async () => {
   remark = {}
   const result = await current.play(uci)
   if (game !== current) return
-  if (result === 'good') remark = current.recovery ? remarks.held(san) : { note: noteOnMove(current.color, { ...judged(from, uci, san, seen), earned: current.earned }) }
+  if (result === 'good') remark = current.recovery ? remarks.held(san) : {
+    note: noteOnMove(current.color, { ...judged(from, uci, san, seen), earned: current.earned }),
+    isBrilliant: !!current.earned?.count && current.earned.merit === BRILLIANT,
+  }
   if (result === 'slip') remark = remarks.slip(san)
   if (result === 'same') remark = remarks.same(san)
   if (result === 'repaired') {
@@ -294,10 +297,10 @@ function save(current, line, result) {
 // What there is to add to where the game stands, until the next move.
 let remark = {}
 
-function say({ title, detail = '', note = '', tone = '' }) {
+function say({ title, detail = '', note = '', tone = '', isBrilliant = false }) {
   $('state').textContent = title ?? $('state').textContent
   $('detail').textContent = detail
-  $('note').textContent = note
+  $('note').replaceChildren(note, ...(isBrilliant ? [lootIcon(DIAMOND)] : []))
   $('words').className = tone
 }
 
@@ -393,33 +396,21 @@ function guessFrom(line) {
   return likely.get(id) ?? []
 }
 
-function showRoots(history, options) {
-  const { color, key } = game
-  const line = history.map(h => h.uci)
-  const isFirst = color === 'w'
-  const isAsking = options.length > 0
-  const end = history.at(-1)?.key ?? START
-  rootsView.show({
-    line, sans: history.map(h => h.san), graves: dungeon.graves, focus: $('clearing'), isDanger: isInDanger(), isAsking,
-    isRoom: ply => (ply % 2 === 0) === isFirst,
-    movesFrom: from => Object.keys(explorer.edges(color)[from] ?? {}),
-    isCleared: room => dungeon.isCleared(room),
-    doors: isAsking ? options.map(m => m.uci) : book.has(end) || end !== key ? null : guessFrom(line),
-  })
-}
+const castleOf = (dungeon, guess) =>
+  new Castle({ book, dungeon, explorer, advantage: Number(settings.elements.advantage.value), guess })
 
-// What the maps show of a trainee's knowledge.
-function knowledgeOf(color) {
-  let nodes
-  return {
-    // The level of the opponents who lead to a position. Doors never opened belong to the present one.
-    levelOf: key => {
-      nodes ??= layoutTree(explorer.edges(color), START, explorer.levels(color)).nodes
-      return nodes.get(key)?.level || quest.level.number
-    },
-    isExplored: ({ parent, uci }) => explorer.count(color, parent.key, uci) > 0,
-    isCleared: ({ parent, uci }) => dungeons[color].isCleared(applyUci(parent.key, uci).key),
-  }
+function showHalls(history) {
+  const line = history.map(h => h.uci)
+  const id = line.join(' ')
+  const castle = castleOf(dungeon, guessFrom)
+  const { merits, outcome } = game
+  hallsView.show({
+    line, castle: dungeon, focus: $('clearing'), isDanger: isInDanger(),
+    hasGraveAbove: dungeon.graves.some(grave => grave.line.slice(0, line.length).join(' ') !== id),
+    doorsOf: (moves, taken) => castle.doors(moves.reduce((key, uci) => after(key, uci).key, START), {
+      line: moves, taken, merits: moves.join(' ') === id && !outcome ? merits : null,
+    }),
+  })
 }
 
 const drawArrow = (type, { uci }) => board.addArrow(type, uci.slice(0, 2), uci.slice(2, 4))
@@ -445,10 +436,10 @@ function renderTree() {
   document.body.classList.toggle('duel', isRefuting)
   $('caption').textContent =
     isRefuting ? ''
-    : options.length ? captions.found(found, options.length)
+    : options.length ? (dungeon ? '' : captions.found(found, options.length))
     : outcome || book.has(here) ? '' : captions.outside
   $('stake').hidden = !!outcome
-  if (dungeon) drawStake($('stake'), quest.carried)
+  if (dungeon) drawStake($('stake'), quest.purse)
   else $('stake').textContent = captions.won(explorer.wins(color), color)
   $('map').hidden = !dungeon
   $('clearing').hidden = !dungeon || isRefuting
@@ -456,9 +447,7 @@ function renderTree() {
   $('duel').toggleAttribute('hidden', !isRefuting)
   $('tree').toggleAttribute('hidden', !!dungeon || isRefuting)
   if (isRefuting) return renderDuel(game)
-  if (dungeon) {
-    return showRoots(line, options)
-  }
+  if (dungeon) return showHalls(line)
   drawTree($('tree'), {
     edges: explorer.edges(color), ends: explorer.ends(color), path, unfound: options.length - found,
     levels: explorer.levels(color),
@@ -492,7 +481,7 @@ function preview(step) {
   if (!mayTravel()) return
   const isPlace = !!step && !step.fog && (!step.back || game.free)
   if (!isPlace) render()
-  rootsView.highlight(step)
+  hallsView.highlight(step)
   if (step?.fog) say(pointing.fog)
   else if (step && !isPlace) say(pointing.stuck)
   if (!isPlace) return
@@ -522,7 +511,7 @@ function travel(step) {
 }
 
 const pointer = watchPointer($('explored'), {
-  targetAt: (x, y) => (mayTravel() ? rootsView.stepAt(x, y) : null),
+  targetAt: (x, y) => (mayTravel() ? hallsView.stepAt(x, y) : null),
   same: (a, b) => a?.uci === b?.uci && a?.back === b?.back && a?.fog === b?.fog,
   preview, act: travel,
 })

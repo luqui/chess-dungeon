@@ -1,0 +1,357 @@
+import { randomFrom } from './chance.js'
+import { BAY, DOOR, FLOOR, Halls, PITCH, STAIR, WALL } from './halls.js'
+import { DIAMOND, drawHeap, drawLoot } from './loot.js'
+import {
+  COLD, GOLD, Light, archway, arrow, box, candle, candlelight, dangerlight, flicker, glow, lanternlight, openDoor, pawn, shade, shutDoor, steps,
+  styleAt, textured, write,
+} from './masonry.js'
+import { BEST, BRILLIANT } from './merit.js'
+import { Walk } from './walk.js'
+
+const STEP_MS = 700
+// How long to wait between frames while nothing moves but the flames.
+const REST_MS = 70
+const LONGEST_FRAME_MS = 50
+// How wide and how high a view is at its usual scale, and how high it is at least.
+const VIEW = { width: 361, height: 250, least: WALL + FLOOR + 8 }
+const LARGEST = 1.6
+// How far the foot of the wall of the present hall is from the lower edge of the view.
+const BELOW = { least: FLOOR + 6, most: 76 }
+const SHARPEST = 2
+const DUSK = '#45465e'
+const COLORS = { here: '#f3dcae', past: '#b09a74', way: '#ffe7b4', shut: '#a9a2b8', shutPast: '#6f6a7e' }
+
+const ease = t => t * t * (3 - 2 * t)
+const mix = (a, b, t) => a + (b - a) * t
+const clamp = (x, low, high) => Math.min(high, Math.max(low, x))
+const idOf = line => line.join(' ')
+
+// Shows the halls of a castle around the trainee, who walks from one to the next. They see the hall where they are, and
+// those that they came through above it.
+//
+// - An open door has the name of its move, and a candle if the room behind it is cleared. A shut door has a question mark.
+// - Light comes from behind doors that lead to loot: cold with a diamond for a brilliant move, and a line of gold for a best one.
+// - A heap with an arrow lies on the way to loot that was dropped.
+export class HallsView {
+  #walk = new Walk(STEP_MS)
+  #light = new Light()
+  #shown = null
+  #highlight = null
+  #frame = null
+  #timer = null
+  #clock = 0
+  #lastFrame = null
+
+  constructor(element) {
+    this.element = element
+    this.context = element.querySelector('canvas').getContext('2d')
+    new ResizeObserver(() => this.#shown && this.show(this.#shown)).observe(element)
+  }
+
+  // - `line` leads to the hall where the trainee is, and `doorsOf(line, taken)` gives the doors of a hall, as in halls.js and castle.js.
+  // - `focus` is the element whose place on the page is clear.
+  // - `isDanger` tells whether the way back is barred, and `hasGraveAbove` whether dropped loot lies elsewhere.
+  show(shown) {
+    const isElsewhere = this.#shown?.castle !== shown.castle
+    if (idOf(this.#shown?.line ?? []) !== idOf(shown.line)) this.#highlight = null
+    this.#shown = shown
+    this.#fit()
+    this.#walk.go(shown.line, isElsewhere || matchMedia('(prefers-reduced-motion: reduce)').matches)
+    this.halls = new Halls(shown.doorsOf, this.#walk.stops)
+    this.#request()
+  }
+
+  // The step that a place on the page stands for, as in halls.js.
+  stepAt(clientX, clientY) {
+    if (!this.view || !this.#walk.isDone) return null
+    const { left, top } = this.element.getBoundingClientRect()
+    const { line } = this.#shown
+    const { x, y } = this.halls.aim(line, this.view.width)
+    const { scale, middle, foot } = this.view
+    return this.halls.stepAt(line, { x: (clientX - left) / scale - middle + x, y: (clientY - top) / scale - foot + y })
+  }
+
+  highlight(step) {
+    this.#highlight = step
+    this.#request()
+  }
+
+  // Finds the scale at which the view fits its place. `middle` and `foot` are where the hall is on the panel, which is
+  // `panel` large, all of them at that scale.
+  #fit() {
+    const { width, height, left, top } = this.element.getBoundingClientRect()
+    if (!width || !height) {
+      this.view = null
+      return
+    }
+    const place = this.#shown.focus.getBoundingClientRect()
+    const scale = Math.min(LARGEST, place.width / VIEW.width, place.height / VIEW.least)
+    const high = place.height / scale
+    const density = Math.min(SHARPEST, window.devicePixelRatio || 1)
+    const { canvas } = this.context
+    const size = [width, height].map(side => Math.round(side * density))
+    if (canvas.width !== size[0] || canvas.height !== size[1]) [canvas.width, canvas.height] = size
+    this.view = {
+      scale, density, width: place.width / scale, middle: (place.x - left + place.width / 2) / scale,
+      foot: (place.y - top) / scale + high - clamp(high - WALL - 14, BELOW.least, BELOW.most),
+      panel: { width: width / scale, height: height / scale },
+    }
+  }
+
+  #request() {
+    if (this.#timer) clearTimeout(this.#timer)
+    this.#timer = null
+    this.#frame ??= requestAnimationFrame(now => {
+      this.#frame = null
+      const passed = Math.min(LONGEST_FRAME_MS, now - (this.#lastFrame ?? now))
+      this.#lastFrame = now
+      this.#walk.advance(passed)
+      if (!this.view || !this.element.getClientRects().length) {
+        this.#lastFrame = null
+        return
+      }
+      this.#clock = now / 1000
+      this.#draw()
+      if (!this.#walk.isDone) return this.#request()
+      this.#lastFrame = null
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.#timer = setTimeout(() => this.#request(), REST_MS)
+    })
+  }
+
+  #draw() {
+    const { context, halls, view: { scale, density, width, middle, foot, panel } } = this
+    const { from, to, part } = this.#walk.place
+    const t = ease(part)
+    const [a, b] = [halls.aim(from, width), halls.aim(to, width)]
+    const origin = { x: middle - mix(a.x, b.x, t), y: foot - mix(a.y, b.y, t) }
+    const deepest = from.length > to.length ? from : to
+    const isLeaving = deepest === from && from !== to
+    const here = part < 0.5 ? from : to
+    // The deepest hall comes up as they walk there. The others are those that are in view above it.
+    const rows = Math.ceil(foot / PITCH) + 1
+    const shown = Array.from({ length: Math.min(rows, deepest.length) + 1 }, (_, i) => deepest.slice(0, deepest.length - i)).reverse()
+      .map(line => {
+        const hall = halls.at(line)
+        const strength = line.length < deepest.length || from === to ? 1 : isLeaving ? 1 - t : t
+        const isWay = uci => line.length < here.length && here[line.length] === uci && line.every((move, i) => move === here[i])
+        return { hall, strength, isHere: line.length === here.length, style: styleAt(line.length), isWay }
+      }).filter(({ strength }) => strength > 0.01)
+    const scene = { shown, here, origin, deepest, panel, trainee: this.#place(from, to, t) }
+
+    context.setTransform(scale * density, 0, 0, scale * density, 0, 0)
+    box(context, 0, 0, panel.width, panel.height, textured(context, 'mud', 120, origin.x, origin.y))
+    box(context, 0, 0, panel.width, panel.height, 'rgba(14,12,18,.72)')
+    context.save()
+    context.translate(origin.x, origin.y)
+    for (const item of shown) this.#drawStairs(item, scene)
+    if (!shown[0].hall.line.length) this.#drawWayToTown(shown[0], origin)
+    for (const item of shown) this.#drawHall(item)
+    context.restore()
+    this.#light.cast(context, { ...panel, scale: scale * density }, DUSK, layer => {
+      layer.translate(origin.x, origin.y)
+      this.#shine(layer, scene)
+    })
+    context.save()
+    context.translate(origin.x, origin.y)
+    for (const item of shown) this.#drawSigns(item, scene)
+    pawn(context, scene.trainee.x, scene.trainee.y, 1.15)
+    context.restore()
+  }
+
+  // Where the trainee is between two halls. They cross the upper one to its door, and take the stair into the bay below.
+  #place(from, to, t) {
+    const spot = ({ bay }) => ({ x: bay.x, y: bay.foot + FLOOR - 5 })
+    const { halls } = this
+    if (from === to) return spot(halls.at(to))
+    const isDown = to.length > from.length
+    const [upper, lower] = (isDown ? [from, to] : [to, from]).map(line => halls.at(line))
+    const way = isDown ? t : 1 - t
+    const [start, end] = [spot(upper), spot(lower)]
+    const { stair } = lower
+    if (way < 0.4) {
+      const x = mix(start.x, stair.x, way / 0.4)
+      return { x, y: upper.sections.find(({ from, to }) => x >= from && x <= to).foot + FLOOR - 5 }
+    }
+    const top = lower.y - WALL
+    if (way < 0.7) return { x: mix(stair.x, end.x, (way - 0.4) / 0.3), y: mix(stair.foot + FLOOR - 5, top, (way - 0.4) / 0.3) }
+    return { x: end.x, y: mix(top, end.y, (way - 0.7) / 0.3) }
+  }
+
+  // The stairs that leave a hall. One that leads to no hall in view fades into the dark.
+  #drawStairs({ hall, strength, style }, { shown }) {
+    const { context } = this
+    for (const { uci, x, foot, isOpen } of hall.doors) {
+      if (!isOpen) continue
+      const next = shown.find(({ hall: { line } }) => line.length === hall.line.length + 1 && line.at(-1) === uci)
+      const top = { x, y: foot + FLOOR, width: 18 }
+      const seen = next?.strength ?? 0
+      context.globalAlpha = Math.min(1, strength * 1.6) * (1 - seen)
+      if (seen < 1) steps(context, top, { x, y: top.y + STAIR / 2, width: 18 }, { ...style, fade: 1 })
+      context.globalAlpha = Math.min(1, strength * 1.6) * seen
+      if (seen) steps(context, top, { x: next.hall.bay.x, y: next.hall.y - WALL, width: 18 }, style)
+    }
+    context.globalAlpha = 1
+  }
+
+  // The stair from town ends in the first hall.
+  #drawWayToTown({ hall: { bay, y }, style }, origin) {
+    const top = Math.min(-origin.y, y - WALL - STAIR)
+    steps(this.context, { x: bay.x, y: top, width: 18 }, { x: bay.x, y: y - WALL, width: 18 }, style)
+  }
+
+  #drawHall({ hall, strength, style, isWay }) {
+    const { context } = this
+    const { sections, bay, doors, x: middle, side } = hall
+    context.globalAlpha = Math.min(1, strength * 1.6)
+    for (const { from, to, foot } of sections) {
+      const frame = [from - 5, foot - WALL - 5, to - from + 10, WALL + FLOOR + 10]
+      box(context, ...frame, textured(context, 'brick', 46, middle, foot))
+      box(context, ...frame, 'rgba(8,6,10,.12)')
+    }
+    sections.forEach(({ from, to, foot, stone }, i) => {
+      const [width, top] = [to - from, foot - WALL]
+      box(context, from, top, width, WALL, textured(context, style.stones[stone], style.size, middle, foot))
+      box(context, from, foot, width, FLOOR, textured(context, style.floor, style.tile, middle, foot, 0.62))
+      shade(context, from, top, width, WALL, [[0, 'rgba(4,3,8,.7)'], [0.3, 'rgba(4,3,8,.25)'], [0.75, 'rgba(4,3,8,.1)'], [1, 'rgba(4,3,8,.6)']])
+      shade(context, from, foot, width, FLOOR, [[0, 'rgba(0,0,0,.7)'], [0.45, 'rgba(0,0,0,.05)'], [1, 'rgba(0,0,0,.45)']])
+      if (!i) return
+      // A pier stands where two sections meet.
+      const joint = side > 0 ? from : to
+      const high = Math.min(foot, sections[i - 1].foot) - WALL
+      const pier = [joint - 2.6, high, 5.2, WALL + Math.abs(foot - sections[i - 1].foot)]
+      box(context, ...pier, textured(context, 'brick', 40, joint, foot))
+      box(context, ...pier, 'rgba(20,14,14,.45)')
+    })
+    box(context, bay.x - 11, bay.foot - WALL, 22, WALL, '#050306')
+    steps(context, { x: bay.x, y: bay.foot - WALL, width: 18 }, { x: bay.x, y: bay.foot + 6, width: 18 }, style)
+    shade(context, bay.x - 11, bay.foot - WALL, 22, WALL, [[0, 'rgba(0,0,0,.75)'], [1, 'rgba(0,0,0,.1)']])
+    for (const { uci, x, foot, width, isOpen } of doors) {
+      archway(context, x, foot, width + 5, DOOR.height + 3)
+      context.fillStyle = textured(context, 'brick', 34, x, foot)
+      context.fill()
+      context.fillStyle = isOpen ? 'rgba(60,44,30,.35)' : 'rgba(6,4,8,.6)'
+      context.fill()
+      if (!isOpen) shutDoor(context, style.door, x, foot, width, DOOR.height)
+      else if (isWay(uci)) openDoor(context, x, foot, width, DOOR.height, '#a85a1e', '#ffcf82')
+      else openDoor(context, x, foot, width, DOOR.height, '#040305', '#24150c')
+    }
+    context.globalAlpha = 1
+  }
+
+  // Where the candle of a door is: beside it, towards the stair.
+  #candleOf({ side, doors }, { x, foot }) {
+    const step = doors.length > 1 ? Math.abs(doors[1].x - doors[0].x) : DOOR.width + 8
+    return { x: x - side * step / 2, y: foot - 27 }
+  }
+
+  #shine(layer, { shown, trainee }) {
+    const { isDanger } = this.#shown
+    lanternlight(layer, trainee.x, trainee.y - 14, 130, 0.95 * flicker(this.#clock, 0), 0.75)
+    for (const { hall, strength, isHere, isWay } of shown) {
+      if (isHere) glow(layer, hall.x, hall.y - 12, 250, '214,164,124', 0.62 * strength, 0.4)
+      if (!hall.line.length) for (let y = hall.y - WALL; y > hall.y - 260; y -= 40) lanternlight(layer, hall.bay.x, y, 46, 0.4)
+      if (isHere && isDanger) dangerlight(layer, hall.bay.x, hall.y - 20, 80, 0.8 * strength)
+      for (const door of hall.doors) {
+        if (door.isCleared) {
+          const { x, y } = this.#candleOf(hall, door)
+          candlelight(layer, x, y, 38, 0.8 * strength * flicker(this.#clock, x))
+        }
+        if (isWay(door.uci)) {
+          candlelight(layer, door.x, door.foot - 4, 60, 0.95 * strength)
+          candlelight(layer, door.x, door.foot + FLOOR + STAIR / 2, 40, 0.9 * strength)
+        }
+        if (door.loot === BRILLIANT) glow(layer, door.x, door.foot + 4, 40, COLD, 0.95 * strength, 0.75)
+      }
+    }
+  }
+
+  // What gives light itself, and what has to be read.
+  #drawSigns({ hall, strength, isHere, isWay }, { here }) {
+    const { context } = this
+    const { isDanger, hasGraveAbove } = this.#shown
+    const isPlace = isHere && idOf(here) === idOf(this.#shown.line)
+    context.save()
+    context.globalAlpha = strength * strength
+    this.#drawMist(hall)
+    for (const door of hall.doors) {
+      if (door.isCleared) {
+        const { x, y } = this.#candleOf(hall, door)
+        candle(context, x, y, 1, this.#clock)
+      }
+      this.#drawLoot(door)
+      const y = door.foot - (door.loot === BRILLIANT ? 22 : 18)
+      if (door.isOpen) write(context, door.san, door.x, y, { size: 18, room: door.width - 1, color: isWay(door.uci) ? COLORS.way : isHere ? COLORS.here : COLORS.past })
+      else write(context, '?', door.x, y, { size: 19, color: isHere ? COLORS.shut : COLORS.shutPast })
+      if (door.hasGrave) this.#drawGrave(door.x, door.foot + 9, 1)
+      if (isPlace && this.#highlight?.uci === door.uci) this.#outline(door.x, door.foot, door.width)
+    }
+    if (isPlace && isDanger) this.#drawBars(hall.bay)
+    if (isPlace && hasGraveAbove) this.#drawGrave(hall.bay.x, hall.bay.foot - WALL + 12, -1)
+    if (isPlace && this.#highlight?.back) this.#outline(hall.bay.x, hall.bay.foot, BAY - 6)
+    context.restore()
+  }
+
+  #outline(x, foot, width) {
+    const { context } = this
+    archway(context, x, foot, width + 3, DOOR.height + 2)
+    Object.assign(context, { strokeStyle: '#fff3d2', lineWidth: 1.8 })
+    context.stroke()
+  }
+
+  #drawLoot({ loot, x, foot, width }) {
+    if (loot < BEST) return
+    const { context } = this
+    const isBrilliant = loot === BRILLIANT
+    const rgb = isBrilliant ? COLD : GOLD
+    const pulse = 0.82 + 0.18 * Math.sin(this.#clock * 2.2 + x)
+    context.save()
+    context.globalCompositeOperation = 'lighter'
+    if (!isBrilliant) {
+      glow(context, x, foot, width * 0.62, rgb, 0.7 * pulse, 0.28)
+      box(context, x - width / 2 + 2, foot - 1.1, width - 4, 1.3, `rgba(${rgb},${0.8 * pulse})`)
+      return context.restore()
+    }
+    archway(context, x, foot, width - 0.5, DOOR.height - 0.5)
+    Object.assign(context, { strokeStyle: `rgba(${rgb},${0.62 * pulse})`, lineWidth: 1.2 })
+    context.stroke()
+    context.beginPath()
+    for (const [dx, dy] of [[-0.5, 0], [0.5, 0], [0.85, FLOOR], [-0.85, FLOOR]]) context.lineTo(x + dx * width, foot + dy)
+    const beam = context.createLinearGradient(0, foot, 0, foot + FLOOR)
+    beam.addColorStop(0, `rgba(${rgb},${0.55 * pulse})`)
+    beam.addColorStop(1, `rgba(${rgb},0)`)
+    context.fillStyle = beam
+    context.fill()
+    context.restore()
+    drawLoot(context, DIAMOND, x, foot - 7, 13, context.globalAlpha)
+  }
+
+  // Marks the way to dropped loot: `turn` is 1 for down, and -1 for up.
+  #drawGrave(x, y, turn) {
+    const { context } = this
+    const bob = 1.5 * Math.sin(this.#clock * 4)
+    context.save()
+    context.globalCompositeOperation = 'lighter'
+    glow(context, x, y, 22, GOLD, 0.6)
+    context.restore()
+    drawHeap(context, x, y, 20)
+    arrow(context, x, y + turn * (17 + bob), 5, turn)
+  }
+
+  #drawBars({ x, foot }) {
+    const { context } = this
+    for (let i = 0; i < 4; i++) box(context, x - 10 + i * 6, foot - WALL + 2, 2, WALL - 2, '#3a2b2a')
+    for (const y of [12, 32]) box(context, x - 11, foot - WALL + y, 22, 2.2, '#4d3936')
+  }
+
+  #drawMist({ line, x, y, half }) {
+    const { context } = this
+    const random = randomFrom(`mist ${idOf(line)}`)
+    context.save()
+    context.globalCompositeOperation = 'screen'
+    for (let i = 0; i < 4; i++) {
+      const at = (((random() + this.#clock * 0.012 * (i % 2 ? 1 : -1)) % 1) + 1) % 1
+      glow(context, x - half + 2 * half * at, y + FLOOR - 1, 46, '92,104,130', 0.26 * Math.sin(Math.PI * at), 0.2)
+    }
+    context.restore()
+  }
+}

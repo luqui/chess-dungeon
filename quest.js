@@ -1,5 +1,6 @@
 import { other } from './book.js'
 import { levelInfo } from './levels.js'
+import { elosFor } from './merit.js'
 import { KEY, KEYS, readSaved } from './saved.js'
 
 // How many elos, brought home, open the next level. The opponents of levels are as far apart.
@@ -8,10 +9,6 @@ export const GOAL = 100
 export const HEARTS = 5
 
 const untouched = () => ({ rooms: {}, fallen: [], replies: {} })
-
-// The elos that a move deserves which merits `merit`. Each position has a first, a second and so
-// on, so that all the moves found there are worth as much as the best of them.
-const elosFor = (key, merit) => Array.from({ length: merit }, (_, i) => `${key} #${i + 1}`)
 
 // What the trainee has achieved in the dungeon, by whichever gate they went in. There is
 // one of them, so they are on one trip at a time, and have one level.
@@ -29,7 +26,8 @@ export class Quest {
     // - `graves` are where trips were lost with loot that is still there, as
     //   { color, line, rooms, elos }.
     // - `sides` has what the trainee knows as each colour: `rooms` maps positions to
-    //   { cleared, moves, portal }, with their moves there and whether a portal opened.
+    //   { cleared, moves, portal, worth }, with their moves there, whether a portal opened, and the
+    //   merit of the best move for players of this level, once it is known.
     //   `fallen` lists where trips were lost, and `replies` caches predictions for this level.
     this.state = {
       level: 1, spent: 0, best: 0, away: null, trip: [], journey: null, hearts: HEARTS,
@@ -41,9 +39,12 @@ export class Quest {
   get best() { return this.state.best }
   get hearts() { return this.state.hearts }
   get away() { return this.state.away }
-  get carried() { return this.state.purse.length }
+  // The elos on the way home, and those at home that count for this level.
+  get purse() { return this.state.purse }
+  get hoard() { return this.state.hoard.slice(this.state.spent) }
+  get carried() { return this.purse.length }
   // The loot of this level: how much is home, how much is on the way, and how much it takes.
-  get progress() { return { home: this.state.hoard.length - this.state.spent, carried: this.carried, goal: this.goal } }
+  get progress() { return { home: this.hoard.length, carried: this.carried, goal: this.goal } }
 
   // What the trainee is rated: as the first opponent, and one more for each elo brought home.
   get rating() { return levelInfo(1).rating + (this.state.level - 1) * this.goal + this.progress.home }
@@ -62,33 +63,41 @@ export class Quest {
     return this.hearts
   }
 
+  // Which elos of a merit at a position were never earned.
+  unearned(key, merit) {
+    const { hoard, purse, graves } = this.state
+    const isIn = elo => hoard.includes(elo) || purse.includes(elo) || graves.some(({ elos }) => elos.includes(elo))
+    return elosFor(key, merit).filter(elo => !isIn(elo))
+  }
+
   // Puts the elos of a move from a position in the purse, unless they were earned before, wherever
   // they are now. Returns how many are new.
   earn(key, merit) {
-    const { hoard, purse, graves } = this.state
-    const earned = new Set([...hoard, ...purse, ...graves.flatMap(({ elos }) => elos)])
-    const fresh = elosFor(key, merit).filter(elo => !earned.has(elo))
-    purse.push(...fresh)
+    const fresh = this.unearned(key, merit)
+    this.state.purse.push(...fresh)
     this.save()
     return fresh.length
   }
 
-  // Ends a trip in town. Returns { banked, isRecord, rose }: how much loot came
-  // home, whether that is the most so far, and whether it opened the next level.
+  // Ends a trip in town. Returns { banked, elos, isRecord, rose }: how much loot came
+  // home, which elos, whether that is the most so far, and whether it opened the next level.
   goHome() {
-    const { carried: banked } = this
+    const { carried: banked, purse: elos } = this
     const isRecord = banked > this.best
     this.state.best = Math.max(banked, this.best)
-    this.state.hoard.push(...this.state.purse)
+    this.state.hoard.push(...elos)
     for (const key of this.state.trip) this.side(this.away).rooms[key].cleared = true
     this.endTrip()
     const rose = this.progress.home >= this.goal
     if (rose) {
       Object.assign(this.state, { level: this.state.level + 1, spent: this.state.spent + this.goal })
-      for (const side of Object.values(this.state.sides)) side.replies = {}
+      for (const side of Object.values(this.state.sides)) {
+        side.replies = {}
+        for (const room of Object.values(side.rooms)) delete room.worth
+      }
     }
     this.save()
-    return { banked, isRecord, rose }
+    return { banked, elos, isRecord, rose }
   }
 
   endTrip() { Object.assign(this.state, { away: null, trip: [], purse: [], journey: null, hearts: HEARTS }) }

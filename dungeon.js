@@ -14,14 +14,6 @@ export function clearanceOf({ key, state, answers, final, rooms }) {
 
 const isCleared = ({ state, rooms }) => !rooms.length && state === 'cleared'
 
-// The final rooms of a plan that are cleared, and were not part of a cleared room in
-// an earlier one.
-export function newlyCleared(before, after) {
-  if (before && isCleared(before)) return []
-  if (!after.rooms.length) return isCleared(after) ? [after] : []
-  return after.rooms.flatMap(room => newlyCleared(before?.rooms.find(r => r.uci === room.uci), room))
-}
-
 const keysAlong = line => {
   let key = START
   return line.map(uci => (key = applyUci(key, uci).key))
@@ -91,6 +83,19 @@ export class Dungeon {
     this.quest.save()
   }
 
+  // Remembers the merit of the best move at a place.
+  appraise(key, worth) {
+    this.side.rooms[key].worth = worth
+    this.quest.save()
+  }
+
+  // The merit of the best move at a place, if there is more to earn by it, or 0. It is also 0
+  // where the trainee has not been at this level.
+  left(key) {
+    const worth = this.side.rooms[key]?.worth ?? 0
+    return this.quest.unearned(key, worth).length ? worth : 0
+  }
+
   // Gives the trainee the elos of a move from a place. Returns how many are new.
   earn(history, merit) {
     this.quest.setOut(this.color)
@@ -135,7 +140,8 @@ export class Dungeon {
     this.quest.save()
   }
 
-  // Loses a trip at the end of a line. Resolves to { lost }: how much loot went with it.
+  // Loses a trip at the end of a line. Resolves to { lost, elos }: how much loot went with
+  // it, and which elos.
   async die(history) {
     const { quest, side } = this
     const { carried: lost } = quest
@@ -146,7 +152,7 @@ export class Dungeon {
     if (place !== START && !side.fallen.includes(place)) side.fallen.push(place)
     quest.endTrip()
     quest.save()
-    return { lost }
+    return { lost, elos: purse }
   }
 
   // The opponent of this level, as a style.

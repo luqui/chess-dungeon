@@ -27,11 +27,12 @@ export function drawDungeon(element, { level, progress, hearts }) {
   element.querySelector('#progress').textContent = captions.progress(progress)
 }
 
-// Shows how much loot the trainee carries, and marks when there is more of it.
-export function drawStake(element, count) {
+// Shows the elos that the trainee carries, and marks when there are more of them.
+export function drawStake(element, elos) {
+  const { length: count } = elos
   const before = Number(element.dataset.count ?? 0)
   element.dataset.count = count
-  element.replaceChildren(lootPile(count), captions.stake(count))
+  element.replaceChildren(lootPile(elos), captions.stake(count))
   if (count <= before) return
   element.classList.remove('more')
   void element.offsetWidth
