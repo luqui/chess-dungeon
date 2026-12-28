@@ -25,9 +25,6 @@ export const loadArt = (load = fetchArt) =>
 
 export const pickLoot = random => SET[Math.floor(random() * SET.length)]
 
-// The piece that stands for something with a name, such as the position of a room.
-export const lootOf = key => pickLoot(randomFrom(key))
-
 // The height of a queen in a pile, and how far apart pieces lie there.
 const PIECE = 64
 const APART = { x: 20, y: 13 }

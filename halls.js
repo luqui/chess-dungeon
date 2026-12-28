@@ -1,4 +1,4 @@
-import { randomFrom } from './chance.js'
+import { chanceOf, randomFrom } from './chance.js'
 
 // The sizes of a hall seen from the front: its wall, its floor, and the stair down to the next one.
 export const WALL = 54, FLOOR = 25, STAIR = 35, PITCH = WALL + FLOOR + STAIR
@@ -17,8 +17,7 @@ const REACH = 6
 const EDGE = 18
 
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x))
-const chance = (name, line) => randomFrom(`${name} ${line.join(' ')}`)
-const drawn = random => { random(); return random() }
+const chance = (name, line) => chanceOf(`${name} ${line.join(' ')}`)
 
 // Where the halls along lines of moves are. A line stands for the hall that it leads to. Each hall is one level below
 // the one before, and is dug from its stair back under that one. Halls were built on in sections of a few doors.
@@ -46,8 +45,8 @@ export class Halls {
     const half = (BAY + doors.length * step) / 2
     const above = line.length ? this.at(line.slice(0, -1)) : null
     const stair = above?.doors.find(({ uci }) => uci === line.at(-1)) ?? null
-    const side = !above ? 1 : Math.sign(above.x - stair.x) || (drawn(chance('side', line)) < 0.5 ? -1 : 1)
-    const landing = !above ? 0 : stair.x + (half < WIDEST / 2 - 30 && drawn(chance('jog', line)) < 0.65 ? side * JOG : 0)
+    const side = !above ? 1 : Math.sign(above.x - stair.x) || (chance('side', line) < 0.5 ? -1 : 1)
+    const landing = !above ? 0 : stair.x + (half < WIDEST / 2 - 30 && chance('jog', line) < 0.65 ? side * JOG : 0)
     const x = above ? landing + side * (half - BAY / 2) : 0
     const y = line.length * PITCH
     const sections = this.#sections(line, doors.length, step).map(({ from, to, rise, stone }) => {
@@ -68,7 +67,7 @@ export class Halls {
 
   // From the bay on: how far each section reaches, how much lower it is, and which stone it has.
   #sections(line, count, step) {
-    const random = chance('sections', line)
+    const random = randomFrom(`sections ${line.join(' ')}`)
     random()
     const sections = []
     for (let i = 0, rise = 0; i < count || !sections.length;) {

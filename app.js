@@ -4,7 +4,6 @@ import { MARKER_TYPE, Markers } from './vendor/cm-chessboard/src/extensions/mark
 import { PromotionDialog } from './vendor/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
 import { Analyst } from './analyst.js'
 import { Book, START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
-import { Atlas } from './atlas.js'
 import { Castle, after } from './castle.js'
 import { celebrate, prepareScene } from './ceremony.js'
 import { listenTo } from './cues.js'
@@ -14,7 +13,6 @@ import { GOAL, HEARTS, Quest } from './quest.js'
 import { drawDuel, drawHeld } from './duelview.js'
 import { Engine } from './engine.js'
 import { Expedition } from './expedition.js'
-import { fogImage } from './fog.js'
 import { Explorer } from './explorer.js'
 import { Game } from './game.js'
 import { HallsView } from './hallsview.js'
@@ -22,7 +20,6 @@ import { givesAway, goodOptions } from './judgement.js'
 import { levelInfo } from './levels.js'
 import { Line } from './line.js'
 import { DIAMOND, loadArt, lootIcon } from './loot.js'
-import { MapView } from './mapview.js'
 import { loadMasonry } from './masonry.js'
 import { RATINGS } from './maia.js'
 import { BRILLIANT } from './merit.js'
@@ -33,9 +30,10 @@ import { RECOVERY_MOVES } from './refutation.js'
 import { connect } from './remote.js'
 import { Speaker } from './speaker.js'
 import { drawGate, drawNews, drawQuest } from './townview.js'
-import { layoutTree } from './treelayout.js'
 import { drawTree } from './treeview.js'
 import { captions, climb, ending, news, noteOnMove, pointing, remarks, rules, standing } from './voice.js'
+import { explored } from './warren.js'
+import { WarrenView } from './warrenview.js'
 import { evalFor, moveText } from './wording.js'
 
 const REPLY_DELAY_MS = 250
@@ -87,11 +85,9 @@ const board = new Chessboard($('board'), {
   extensions: [{ class: Markers, props: { autoMarkers: MARKER_TYPE.frame } }, { class: Arrows }, { class: PromotionDialog }],
 })
 
-document.documentElement.style.setProperty('--fog', fogImage())
-const atlas = new Atlas(book, moves => predict(MAP_RATING, moves))
 const hallsView = new HallsView($('map'))
 const gates = [...document.querySelectorAll('.gate')].map(element => ({
-  element, color: element.dataset.color, map: new MapView(element.querySelector('.chart'), atlas, book),
+  element, color: element.dataset.color, map: new WarrenView(element.querySelector('.view')),
 }))
 
 // A Game in practice, an Expedition into a dungeon, or null in town.
@@ -138,21 +134,22 @@ async function openLevel({ level }) {
 
 function drawTown() {
   drawQuest($('quest'), quest)
-  for (const gate of gates) {
-    renderGate(gate).catch(error => { if (!game) drawNews($('news'), { ...remarks.failure(error.message), badges: [] }) })
-  }
+  gates.forEach(renderGate)
 }
 
-async function renderGate({ element, color, map }) {
+function renderGate({ element, color, map }) {
   const at = dungeons[color]
-  const { graves } = at
+  const { graves, journey } = at
+  const line = moves => new Line({ moves }).history
   drawGate(element, {
     color, level: quest.level, away: quest.away, dropped: graves.reduce((sum, { count }) => sum + count, 0),
-    places: graves.map(({ line }) => placeOf(new Line({ moves: line }).history)),
+    places: graves.map(grave => placeOf(line(grave.line))),
   })
-  const surveyed = await at.plan()
-  if (game) return
-  map.show(surveyed, [], { ...knowledgeOf(color), focus: element, namesIn: element.querySelector('.view'), share: 1, graves })
+  const nodes = explored(castleOf(at))
+  map.show({
+    nodes, nameOf: key => book.name(key), way: journey?.line.length ? line(journey.line).at(-1).key : null,
+    graves: graves.map(grave => line(grave.line).at(-1).key), gems: [...nodes.keys()].filter(key => at.left(key) === BRILLIANT),
+  })
 }
 
 function start(created) {
@@ -399,10 +396,13 @@ function guessFrom(line) {
   return likely.get(id) ?? []
 }
 
+const castleOf = (dungeon, guess) =>
+  new Castle({ book, dungeon, explorer, advantage: Number(settings.elements.advantage.value), guess })
+
 function showHalls(history) {
   const line = history.map(h => h.uci)
   const id = line.join(' ')
-  const castle = new Castle({ book, dungeon, explorer, advantage: game.advantage, guess: guessFrom })
+  const castle = castleOf(dungeon, guessFrom)
   const keyOf = moves => (moves.length ? history[moves.length - 1]?.key : START)
   const { merits, outcome } = game
   hallsView.show({
@@ -413,20 +413,6 @@ function showHalls(history) {
       line: moves, merits: moves.join(' ') === id && !outcome ? merits : null,
     }),
   })
-}
-
-// What the maps show of a trainee's knowledge.
-function knowledgeOf(color) {
-  let nodes
-  return {
-    // The level of the opponents who lead to a position. Doors never opened belong to the present one.
-    levelOf: key => {
-      nodes ??= layoutTree(explorer.edges(color), START, explorer.levels(color)).nodes
-      return nodes.get(key)?.level || quest.level.number
-    },
-    isExplored: ({ parent, uci }) => explorer.count(color, parent.key, uci) > 0,
-    isCleared: ({ parent, uci }) => dungeons[color].isCleared(applyUci(parent.key, uci).key),
-  }
 }
 
 const drawArrow = (type, { uci }) => board.addArrow(type, uci.slice(0, 2), uci.slice(2, 4))

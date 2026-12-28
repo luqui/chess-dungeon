@@ -14,14 +14,6 @@ export function clearanceOf({ key, state, answers, final, rooms }) {
 
 const isCleared = ({ state, rooms }) => !rooms.length && state === 'cleared'
 
-// The final rooms of a plan that are cleared, and were not part of a cleared room in
-// an earlier one.
-export function newlyCleared(before, after) {
-  if (before && isCleared(before)) return []
-  if (!after.rooms.length) return isCleared(after) ? [after] : []
-  return after.rooms.flatMap(room => newlyCleared(before?.rooms.find(r => r.uci === room.uci), room))
-}
-
 const keysAlong = line => {
   let key = START
   return line.map(uci => (key = applyUci(key, uci).key))

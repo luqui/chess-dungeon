@@ -1,5 +1,5 @@
 import { applyUci, turnOf } from './book.js'
-import { randomFrom } from './chance.js'
+import { chanceOf } from './chance.js'
 import { goodOptions } from './judgement.js'
 import { GOOD } from './merit.js'
 
@@ -17,11 +17,7 @@ export function after(key, uci) {
 }
 
 // Where a door is among the others of its hall. It depends on nothing else, so it tells nothing about the move.
-const orderOf = (key, uci) => {
-  const random = randomFrom(`${uci} ${key}`)
-  random()
-  return random()
-}
+const orderOf = (key, uci) => chanceOf(`${uci} ${key}`)
 
 // The dungeon of one colour as a building. Every position is a hall, and the moves from there are its doors. The
 // doors of moves that were played stand open. Those of other good moves are shut, and so are those of likely replies.

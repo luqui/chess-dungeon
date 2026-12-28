@@ -5,3 +5,10 @@ export function randomFrom(text) {
   state ||= 1
   return () => (state = (state * 48271) % 2147483647) / 2147483647
 }
+
+// One such number. Names that are alike have numbers that are not.
+export function chanceOf(name) {
+  const random = randomFrom(name)
+  random()
+  return random()
+}

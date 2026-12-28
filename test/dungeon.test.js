@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Dungeon, clearanceOf, newlyCleared } from '../dungeon.js'
+import { Dungeon, clearanceOf } from '../dungeon.js'
 import { Quest } from '../quest.js'
 import { levelInfo } from '../levels.js'
 import { randomFrom } from '../chance.js'
@@ -469,17 +469,6 @@ test('the plan tells cleared, entered and dark rooms apart, and marks where trip
   assert.deepEqual([roomOf(first.line).state, roomOf(first.line).fallen], ['cleared', false])
   assert.deepEqual([roomOf(second.line).state, roomOf(second.line).fallen], ['entered', true])
   assert.ok(all(plan).some(r => r.state === 'dark'))
-})
-
-test('only rooms won since are newly cleared, not the parts of a room that was', () => {
-  const room = (uci, state, ...rooms) => ({ uci, state, rooms })
-  const before = room(null, 'cleared', room('old', 'cleared'), room('lost', 'entered'), room('wing', 'cleared', room('x', 'dark')))
-  const after = room(null, 'cleared',
-    room('old', 'cleared', room('part', 'cleared'), room('unseen', 'dark')),
-    room('lost', 'cleared'),
-    room('wing', 'cleared', room('x', 'dark'), room('added', 'cleared')))
-  assert.deepEqual(newlyCleared(before, after).map(r => r.uci), ['lost', 'added'])
-  assert.deepEqual(newlyCleared(after, after), [])
 })
 
 test('as Black, the first doors show before any are opened', async () => {

@@ -2,7 +2,7 @@
 
 const TEXTURES = ['limestone', 'relics', 'plaster', 'brick', 'checker', 'flags', 'mud', 'door_oak', 'door_rot']
 const TEXTURE_SIZE = 320
-export const FONT = '"Grenze Gotisch", Georgia, serif'
+const FONT = '"Grenze Gotisch", Georgia, serif'
 export const GOLD = '255,176,70'
 export const COLD = '130,205,240'
 const FLAME = '255,160,74'

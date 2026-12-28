@@ -144,6 +144,7 @@ export class HallsView {
     context.save()
     context.translate(origin.x, origin.y)
     for (const item of shown) this.#drawStairs(item, scene)
+    if (!shown[0].hall.line.length) this.#drawWayToTown(shown[0], origin)
     for (const item of shown) this.#drawHall(item)
     context.restore()
     this.#light.cast(context, { ...panel, scale: scale * density }, DUSK, layer => {
@@ -190,6 +191,12 @@ export class HallsView {
       if (seen) steps(context, top, { x: next.hall.bay.x, y: next.hall.y - WALL, width: 18 }, style)
     }
     context.globalAlpha = 1
+  }
+
+  // The stair from town ends in the first hall.
+  #drawWayToTown({ hall: { bay, y }, style }, origin) {
+    const top = Math.min(-origin.y, y - WALL - STAIR)
+    steps(this.context, { x: bay.x, y: top, width: 18 }, { x: bay.x, y: y - WALL, width: 18 }, style)
   }
 
   #drawHall({ hall, strength, style, isWay }) {
@@ -242,6 +249,7 @@ export class HallsView {
     lanternlight(layer, trainee.x, trainee.y - 14, 130, 0.95 * flicker(this.#clock, 0), 0.75)
     for (const { hall, strength, isHere, isWay } of shown) {
       if (isHere) glow(layer, hall.x, hall.y - 12, 250, '214,164,124', 0.62 * strength, 0.4)
+      if (!hall.line.length) for (let y = hall.y - WALL; y > hall.y - 260; y -= 40) lanternlight(layer, hall.bay.x, y, 46, 0.4)
       if (isHere && isDanger) dangerlight(layer, hall.bay.x, hall.y - 20, 80, 0.8 * strength)
       for (const door of hall.doors) {
         if (door.isCleared) {
