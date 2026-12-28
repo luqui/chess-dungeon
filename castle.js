@@ -37,7 +37,8 @@ export class Castle {
 
   found(key) { return Object.keys(this.explorer.edges(this.color)[key] ?? {}) }
 
-  // The doors of the hall at the end of a line, from left to right, as { uci, san, key, isOpen, isRefuted, isCleared, loot, hasGrave }.
+  // The doors of the hall at the end of a line, from left to right, as { uci, san, key, isOpen, isRefuted, isHidden, isCleared, loot, hasGrave }.
+  // - `isHidden` marks a move that the trainee is to find.
   // - `loot` is the merit that the move would be paid for now, or 0. Replies are never paid for.
   // - `hasGrave` tells whether dropped loot lies that way.
   // The `taken` moves are open too, even if they were not recorded yet.
@@ -52,7 +53,8 @@ export class Castle {
     return [...new Set([...found, ...shut, ...refuted])].map(uci => {
       const { key: next, san } = after(key, uci)
       const isOpen = found.includes(uci)
-      return { uci, san, key: next, isOpen, isRefuted: refuted.includes(uci), isCleared: isOpen && this.dungeon.isCleared(next), loot: offers[uci] ?? 0, hasGrave: this.waysToGraves.has(next), order: orderOf(key, uci) }
+      const isRefuted = refuted.includes(uci)
+      return { uci, san, key: next, isOpen, isRefuted, isHidden: isMine && !isOpen && !isRefuted, isCleared: isOpen && this.dungeon.isCleared(next), loot: offers[uci] ?? 0, hasGrave: this.waysToGraves.has(next), order: orderOf(key, uci) }
     }).sort((a, b) => a.order - b.order)
   }
 

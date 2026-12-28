@@ -23,6 +23,7 @@ test('a hall of the trainee has a door for each good move, and only those that t
       const doors = castle.doors(line.slice(0, ply))
       const played = Object.keys(explorer.edges(color)[key] ?? {})
       assert.deepEqual(sorted(doors.filter(d => d.isOpen).map(uciOf)), sorted(played))
+      for (const door of doors) assert.equal(door.isHidden, turnOf(key) === color && !door.isOpen, 'only what the trainee is to find is hidden')
       for (const door of doors) assert.equal(door.isCleared, door.isOpen && dungeon.isCleared(door.key))
       if (turnOf(key) !== color || !book.has(key)) continue
       const good = goodOptions(book, key, 150).map(uciOf)
@@ -142,8 +143,8 @@ test('each refuted move has a door that is marked, and refuting changes nothing 
       const doors = castle.doors(line)
       assert.deepEqual(sorted(doors.filter(d => d.isRefuted).map(uciOf)), sorted(dungeon.refuted(at(...line))))
       const known = before.get(line)
-      assert.deepEqual(doors.filter(d => known.some(({ uci }) => uci === d.uci)).map(d => ({ ...d, isRefuted: false })), known)
-      for (const door of doors) if (!known.some(({ uci }) => uci === door.uci)) assert.deepEqual([door.isRefuted, door.isOpen, door.loot], [true, false, 0])
+      assert.deepEqual(doors.filter(d => known.some(({ uci }) => uci === d.uci)).map(d => ({ ...d, isRefuted: false, isHidden: !d.isOpen })), known)
+      for (const door of doors) if (!known.some(({ uci }) => uci === door.uci)) assert.deepEqual([door.isRefuted, door.isOpen, door.isHidden, door.loot], [true, false, false, 0])
     }
   }
 })

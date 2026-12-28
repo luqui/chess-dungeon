@@ -476,10 +476,10 @@ const mayTravel = () => !!game && !!dungeon && !busy && !game.outcome && !game.r
 
 function preview(step) {
   if (!mayTravel()) return
-  const isPlace = !!step && !step.fog && (!step.back || game.free)
+  const isPlace = !!step && (!!step.uci || (!!step.back && game.free))
   if (!isPlace) render()
   hallsView.highlight(step)
-  if (step?.fog) say(game.myTurn ? pointing.fog : pointing.theirs)
+  if (step?.fog) say(pointing.fog)
   else if (step && !isPlace) say(pointing.stuck)
   if (!isPlace) return
   const { history, key } = game
@@ -493,6 +493,7 @@ function preview(step) {
   $('opening').textContent = keys.length ? nameOf(keys) : 'Town gate'
   if (step.back) return say(pointing.back)
   const { san } = applyUci(key, step.uci)
+  if (step.fog) return say(pointing.unmet(san))
   if (dungeon.refuted(key).includes(step.uci)) return say(pointing.refuted(san))
   const isCleared = dungeon.isCleared(keys.at(-1))
   say(game.myTurn ? pointing.move(san, isCleared) : pointing.reply(san, isCleared))

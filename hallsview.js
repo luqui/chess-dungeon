@@ -31,7 +31,7 @@ const idOf = line => line.join(' ')
 // Shows the halls of a castle around the trainee, who walks from one to the next. They see the hall where they are, and
 // those that they came through above it.
 //
-// - An open door has the name of its move, and a candle if the room behind it is cleared. A shut door has a question mark.
+// - An open door has the name of its move, and a candle if the room behind it is cleared. A shut door has a question mark if its move is hidden, and else a dim name.
 // - The door of a refuted move is boarded up, and has its name.
 // - Light comes from behind the doors of moves that pay: cold with a diamond for a brilliant move, and a line of gold for a best one.
 // - A heap with an arrow lies on the way to loot that was dropped.
@@ -324,7 +324,7 @@ export class HallsView {
       const y = door.foot - (door.loot === BRILLIANT ? 22 : 18)
       if (door.isRefuted) write(context, door.san, door.x, y, { size: 18, room: door.width - 1, color: isHere ? COLORS.refuted : COLORS.refutedPast })
       else if (door.isOpen) write(context, door.san, door.x, y, { size: 18, room: door.width - 1, color: isWay(door.uci) ? COLORS.way : isHere ? COLORS.here : COLORS.past })
-      else write(context, '?', door.x, y, { size: 19, color: isHere ? COLORS.shut : COLORS.shutPast })
+      else write(context, door.isHidden ? '?' : door.san, door.x, y, { size: door.isHidden ? 19 : 18, room: door.width - 1, color: isHere ? COLORS.shut : COLORS.shutPast })
       if (door.hasGrave) this.#drawGrave(door.x, door.foot + 9)
       if (isPlace && this.#highlight?.uci === door.uci) this.#outline(door.x, door.foot, door.width)
     }

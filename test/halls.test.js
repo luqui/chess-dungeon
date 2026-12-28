@@ -50,7 +50,7 @@ test('pointing at a door means that door, and pointing anywhere above means one 
     const { x, y, half, doors, bay } = halls.at(line)
     for (const door of doors) {
       for (const height of [-WALL + 8, -10, FLOOR - 2, FLOOR + STAIR / 2]) {
-        assert.deepEqual(halls.stepAt(line, { x: door.x, y: y + height }), door.isOpen ? { uci: door.uci } : { fog: true })
+        assert.deepEqual(halls.stepAt(line, { x: door.x, y: y + height }), door.isOpen ? { uci: door.uci } : door.isHidden ? { fog: true } : { fog: true, uci: door.uci })
       }
     }
     const back = line.length ? { back: true } : null
@@ -62,10 +62,10 @@ test('pointing at a door means that door, and pointing anywhere above means one 
 })
 
 test('a boarded-up door can be entered, though nothing behind it is open', () => {
-  const doorsOf = () => [{ uci: 'e2e4', isOpen: true }, { uci: 'g2g4', isRefuted: true }, { uci: 'd2d4' }]
+  const doorsOf = () => [{ uci: 'e2e4', isOpen: true }, { uci: 'g2g4', isRefuted: true }, { uci: 'd2d4', isHidden: true }, { uci: 'c2c4' }]
   const halls = new Halls(doorsOf, [])
   const steps = halls.at([]).doors.map(({ x }) => halls.stepAt([], { x, y: -10 }))
-  assert.deepEqual(steps, [{ uci: 'e2e4' }, { uci: 'g2g4' }, { fog: true }])
+  assert.deepEqual(steps, [{ uci: 'e2e4' }, { uci: 'g2g4' }, { fog: true }, { fog: true, uci: 'c2c4' }])
 })
 
 test('a route goes one move at a time, by the hall where two lines part', () => {

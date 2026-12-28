@@ -87,7 +87,7 @@ test('the trainee walks along the doors of a hall, and comes back up by the one 
     const doors = view.halls.at(here).doors
     const isStairLeft = view.halls.at(here).bay.x < doors[0].x
     const [away, back] = isStairLeft ? [1, -1] : [-1, 1]
-    const steps = (isStairLeft ? doors : doors.toReversed()).map(d => (d.isOpen ? { uci: d.uci } : { fog: true }))
+    const steps = (isStairLeft ? doors : doors.toReversed()).map(d => view.halls.stepBy(d))
     assert.deepEqual(doors.map(() => view.sidle(away)), steps)
     assert.deepEqual([view.sidle(away), view.facing], [steps.at(-1), steps.at(-1)], 'the wall stops them')
     doors.forEach(() => view.sidle(back))
@@ -111,11 +111,11 @@ test('on every screen each door is in the clear and does what its sign says, and
       const texts = page.run(15000)
       const doors = doorsOf(line)
       const signs = doors.length ? texts.slice(-doors.length) : []
-      assert.deepEqual(signs.map(s => s.text), doors.map(d => (d.isOpen ? d.san : '?')), context)
+      assert.deepEqual(signs.map(s => s.text), doors.map(d => (d.isHidden ? '?' : d.san)), context)
       signs.forEach(({ x, y }, i) => {
         const [left, top] = [panel.left + x, panel.top + y]
         assert.ok(left > clearing.left && left < clearing.left + clearing.width && top > clearing.top - 1 && top < clearing.top + clearing.height, context)
-        assert.deepEqual(view.stepAt(left, top), doors[i].isOpen ? { uci: doors[i].uci } : { fog: true }, context)
+        assert.deepEqual(view.stepAt(left, top), view.halls.stepBy(doors[i]), context)
       })
       const highest = Math.min(...signs.map(s => s.y))
       const back = line.length ? { back: true } : null

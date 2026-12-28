@@ -92,7 +92,7 @@ export class Halls {
     return { x: clamp(lean, stair.x + EDGE - width / 2, stair.x - EDGE + width / 2), y }
   }
 
-  // What pointing at a place means to someone in a hall: an open or boarded-up door, as { uci }, one to be found, as { fog: true },
+  // What pointing at a place means to someone in a hall: an open or boarded-up door, as { uci }, a shut one, as { fog: true } with its `uci` unless that is hidden,
   // or the way back, as { back: true }. Everything above the hall is the way back, and so is its stair.
   stepAt(line, { x, y }) {
     const { half, doors, bay, ...hall } = this.at(line)
@@ -106,7 +106,7 @@ export class Halls {
   }
 
   // What it means to go through a door.
-  stepBy({ uci, isOpen, isRefuted }) { return isOpen || isRefuted ? { uci } : { fog: true } }
+  stepBy({ uci, isOpen, isRefuted, isHidden }) { return isOpen || isRefuted ? { uci } : isHidden ? { fog: true } : { fog: true, uci } }
 
   // The door next to another in a hall, to the right if `direction` is 1 or to the left if it is -1. Null is the stair.
   beside(line, uci, direction) {
