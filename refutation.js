@@ -61,10 +61,9 @@ export class Refutation {
   async #isProven() {
     const { analyst, line, hold, held } = this
     if (held >= RECOVERY_MOVES) return true
-    if (held < MIN_RECOVERY_MOVES) return false
     // No move keeps the edge, although the trainee has made no error.
     if (await analyst.best(line.key) < hold) return true
-    return analyst.isStable(line.key, hold)
+    return held >= MIN_RECOVERY_MOVES && analyst.isStable(line.key, hold)
   }
 
   #finish(result) {

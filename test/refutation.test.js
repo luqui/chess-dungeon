@@ -59,3 +59,27 @@ test('each move of a refutation has its own hint, or none', async () => {
 test('an inaccuracy does not undo the refutation of a large mistake', async () => {
   assert.equal(await refuteWith(-60, { best: 400, cp: 0, advantage: 100 }), 'good')
 })
+
+test('the trainee is asked for a move only while some move holds', async () => {
+  const replies = ['a2a3', 'b2b3', 'c2c3', 'd2d3', 'e2e3', 'f2f3']
+  const moves = ['a7a6', 'b7b6', 'c7c6', 'd7d6', 'e7e6', 'f7f6']
+  for (let lost = 1; lost <= moves.length; lost++) {
+    const line = new Line({ moves: ['g2g4'] })
+    const best = async () => (refutation.held < lost ? 400 : refutation.hold - 10)
+    const analyst = {
+      best,
+      judge: async () => ({ cp: 400, best: 400, bestUci: 'd7d5' }),
+      isStable: async () => false,
+      lines: async () => [{ uci: replies[refutation.held - 1] }],
+      hint: async () => null,
+    }
+    const refutation = new Refutation({ analyst, advantage: 150, helper: 1300, line, best: 0, cp: -400 })
+    let result = 'good'
+    while (result === 'good') {
+      assert.ok(await best() >= refutation.hold, `no move holds after ${refutation.held}`)
+      assert.equal(await refutation.play(moves[refutation.held]), 'good')
+      result = await refutation.reply()
+    }
+    assert.deepEqual([result, refutation.held], ['refuted', lost])
+  }
+})
