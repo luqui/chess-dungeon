@@ -22,7 +22,7 @@ const RISKY = 0.05
 // - A move that gives away `advantage` is a mistake, unless it is in the book or was graded as good. It
 //   costs a heart, and the trainee must refute it (`recovery`) to take it back. Each slip in
 //   the refutation costs another heart, and is taken back at once.
-//   They get hints for moves that players at each rating in `helpers` would miss.
+//   They get hints for moves that players rated `helper` would miss.
 // - The trainee dies when no hearts are left, or when the game is lost on the board.
 // - A stable advantage opens a portal to town.
 // - The trainee earns elos by good moves, on any ground. `earned` tells the `merit` of the last
@@ -38,9 +38,9 @@ export class Expedition {
   #wasInDanger = false
 
   constructor({
-    analyst, dungeon, opponent, color, advantage, helpers, random = Math.random, onMove = () => {}, onEnter = () => {}, onAppraise = () => {},
+    analyst, dungeon, opponent, color, advantage, helper, random = Math.random, onMove = () => {}, onEnter = () => {}, onAppraise = () => {},
   }) {
-    Object.assign(this, { analyst, dungeon, opponent, color, advantage, helpers, random, onEnter, onAppraise })
+    Object.assign(this, { analyst, dungeon, opponent, color, advantage, helper, random, onEnter, onAppraise })
     const { line, mistake } = dungeon.journey ?? { line: [] }
     this.line = new Line({ moves: line })
     Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, earned: null, reclaimed: 0, ambushes: 0 })
@@ -240,10 +240,10 @@ export class Expedition {
 
   // Plays a mistake, and has the trainee refute it.
   #err({ uci, best, cp }) {
-    const { analyst, advantage, helpers, line } = this
+    const { analyst, advantage, helper, line } = this
     this.footing = null
     line.play(uci)
-    this.recovery = new Refutation({ analyst, advantage, helpers, line, best, cp })
+    this.recovery = new Refutation({ analyst, advantage, helper, line, best, cp })
   }
 
   // Keeps the place, and any mistake there that is still to be refuted.
