@@ -283,7 +283,13 @@ body.dungeon #board::after {
   content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0.25; transition: opacity 1s;
   background: radial-gradient(circle, transparent 45%, #000 110%);
 }
-body.dungeon.fight #board::after { opacity: 0.7; }
+body.dungeon.danger .cm-chessboard.default .board .square.white { fill: hsl(8 32% 68%); }
+body.dungeon.danger .cm-chessboard.default .board .square.black { fill: hsl(6 34% 43%); }
+#board::before {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 0.8s;
+  mix-blend-mode: multiply; background: radial-gradient(circle, #fff 35%, rgb(255 110 85) 105%);
+}
+body.dungeon.danger #board::before { opacity: 1; }
 body.red {
   --bg: #3a0f0d; --card: #4d1714; --border: #7d2c27;
   --dim: #d3a49c; --accent: #f0b36c; --good: #b9d99f; --bad: #ff9d8a;

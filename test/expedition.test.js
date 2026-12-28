@@ -4,6 +4,7 @@ import { Dungeon } from '../dungeon.js'
 import { HEARTS, Quest } from '../quest.js'
 import { Expedition } from '../expedition.js'
 import { listenTo } from '../cues.js'
+import { standing } from '../voice.js'
 import { START, applyUci, boardAt, turnOf } from '../book.js'
 import { at, memoryStorage, seeded } from './fixture.js'
 
@@ -103,6 +104,26 @@ test('on unstable ground the trainee must play on, and clears it by getting out'
   assert.ok(trip.free && dungeon.isCleared(messy))
   await climb(trip)
   assert.deepEqual([trip.key, trip.free], [messy, true], 'a cleared room holds no danger')
+})
+
+test('danger holds from one unstable place to the next, until the trainee is known to be out of it', async () => {
+  const messy = [at('e2e4', 'e7e5'), at('e2e4', 'e7e5', 'g1f3', 'b8c6')]
+  const seen = []
+  const { trip } = start({ replies: ['e7e5', 'b8c6', 'g8f6'], sharp: messy, onMove: () => seen.push(trip.isInDanger) })
+  const during = async action => { seen.length = 0; await action(); return [...seen, trip.isInDanger] }
+  assert.deepEqual(await during(() => turn(trip, 'e2e4')), [false, false, true])
+  assert.deepEqual(await during(() => trip.walk('g1f3')), [true, true], 'also while the opponent waits')
+  assert.deepEqual(await during(() => trip.reply()), [true, true])
+  assert.deepEqual(await during(() => turn(trip, 'b1c3')), [true, true, false])
+})
+
+test('nothing is said of the ground while a mistake is played', async () => {
+  const said = []
+  const { trip } = start({ replies: ['e7e5'], sharp: [at('e2e4', 'e7e5')], moves: { g2g4: -250 }, onMove: () => said.push(trip.recovery ? null : standing(trip, true)) })
+  await turn(trip, 'e2e4')
+  said.length = 0
+  await trip.play('g2g4')
+  assert.deepEqual(said, [null])
 })
 
 test('ground is judged for players at the level of the dungeon', async () => {
@@ -422,7 +443,11 @@ test('whatever happens on random trips, the rules hold', async () => {
     const dungeon = new Dungeon(new Quest(storage), color, async () => ({}))
     const banked = new Set()
     for (let n = 0; n < 6; n++) {
-      const trip = new Expedition({ analyst, dungeon, color, advantage: 200, random, opponent: async h => pick(legal(h.at(-1)?.key ?? START)) })
+      let wasInDanger = false
+      const trip = new Expedition({
+        analyst, dungeon, color, advantage: 200, random, opponent: async h => pick(legal(h.at(-1)?.key ?? START)),
+        onMove: () => { if (!trip.recovery && !trip.outcome) assert.equal(trip.isInDanger, wasInDanger, 'a move alone does not change the danger') },
+      })
       assert.equal(trip.key, START)
       assert.equal(trip.hearts, HEARTS)
       for (let i = 0; i < 50 && !trip.outcome; i++) {
@@ -442,7 +467,10 @@ test('whatever happens on random trips, the rules hold', async () => {
         if (!trip.outcome && !trip.recovery && trip.myTurn && trip.key !== START) {
           assert.equal(trip.free, trip.footing.stable || dungeon.isCleared(trip.key))
           assert.equal(turnOf(trip.key), color)
+          assert.equal(trip.isInDanger, !trip.free)
+          wasInDanger = trip.isInDanger
         }
+        if (trip.recovery || trip.outcome) assert.equal(trip.isInDanger, false)
         if (trip.outcome?.result === 'died') assert.ok(hearts === 1 || boardAt(trip.key).isGameOver())
       }
       const cleared = new Set(Object.keys(dungeon.side.rooms).filter(key => dungeon.isCleared(key)))

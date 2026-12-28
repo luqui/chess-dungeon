@@ -57,7 +57,8 @@ export class HallsView {
 
   // - `line` leads to the hall where the trainee is, and `doorsOf(line, taken)` gives the doors of a hall, as in halls.js and castle.js.
   // - `focus` is the element whose place on the page is clear.
-  // - `isDanger` tells whether the way back is barred. A grate is down there then, the hall is red, and those above are dark.
+  // - `isDanger` tells whether the trainee is in danger. The hall is red then, and those above are dark.
+  // - `isBarred` tells whether a grate is down on the way back.
   show(shown) {
     const isElsewhere = this.#shown?.castle !== shown.castle
     if (isElsewhere) this.#posts.clear()
@@ -311,7 +312,7 @@ export class HallsView {
   // What gives light itself, and what has to be read.
   #drawSigns({ hall, strength, presence, isHere, isWay }, { here }) {
     const { context } = this
-    const { isDanger } = this.#shown
+    const { isDanger, isBarred } = this.#shown
     const isPlace = isHere && idOf(here) === idOf(this.#shown.line)
     context.save()
     context.globalAlpha = strength * strength * (isDanger && !isHere ? 0.35 : 1)
@@ -329,7 +330,7 @@ export class HallsView {
       if (door.depthOfGrave && presence) this.#drawGrave(door.x, door.foot - DOOR.height, door.depthOfGrave, presence)
       if (isPlace && this.#highlight?.uci === door.uci) this.#outline(door.x, door.foot, door.width)
     }
-    if (isPlace && isDanger) portcullis(context, hall.bay.x, hall.bay.foot, BAY - 3, WALL, this.#pulse)
+    if (isPlace && isBarred) portcullis(context, hall.bay.x, hall.bay.foot, BAY - 3, WALL, this.#pulse)
     else if (isPlace && this.#highlight?.back) this.#outline(hall.bay.x, hall.bay.foot, BAY - 6)
     context.restore()
   }
