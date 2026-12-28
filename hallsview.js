@@ -34,7 +34,7 @@ const idOf = line => line.join(' ')
 // - An open door has the name of its move, and a candle if the room behind it is cleared. A shut door has a question mark if its move is hidden, and else a dim name.
 // - The door of a refuted move is boarded up, and has its name.
 // - Light comes from behind the doors of moves that pay: cold with a diamond for a brilliant move, and a line of gold for a best one.
-// - A heap with an arrow lies on the way to loot that was dropped.
+// - A heap with an arrow floats over the doors that lead to loot that was dropped, in the hall where the trainee is.
 export class HallsView {
   #walk = new Walk(STEP_MS)
   #light = new Light()
@@ -173,7 +173,8 @@ export class HallsView {
         const hall = halls.at(line)
         const strength = line.length < deepest.length || from === to ? 1 : isLeaving ? 1 - t : t
         const isWay = uci => line.length < here.length && here[line.length] === uci && line.every((move, i) => move === here[i])
-        return { hall, strength, isHere: line.length === here.length, style: styleAt(line.length), isWay }
+        const presence = from === to ? Number(line.length === to.length) : line.length === to.length ? t : line.length === from.length ? 1 - t : 0
+        return { hall, strength, presence, isHere: line.length === here.length, style: styleAt(line.length), isWay }
       }).filter(({ strength }) => strength > 0.01)
     const scene = { shown, here, origin, deepest, panel, trainee: this.#place(from, to, t) }
 
@@ -308,7 +309,7 @@ export class HallsView {
   }
 
   // What gives light itself, and what has to be read.
-  #drawSigns({ hall, strength, isHere, isWay }, { here }) {
+  #drawSigns({ hall, strength, presence, isHere, isWay }, { here }) {
     const { context } = this
     const { isDanger } = this.#shown
     const isPlace = isHere && idOf(here) === idOf(this.#shown.line)
@@ -325,7 +326,7 @@ export class HallsView {
       if (door.isRefuted) write(context, door.san, door.x, y, { size: 18, room: door.width - 1, color: isHere ? COLORS.refuted : COLORS.refutedPast })
       else if (door.isOpen) write(context, door.san, door.x, y, { size: 18, room: door.width - 1, color: isWay(door.uci) ? COLORS.way : isHere ? COLORS.here : COLORS.past })
       else write(context, door.isHidden ? '?' : door.san, door.x, y, { size: door.isHidden ? 19 : 18, room: door.width - 1, color: isHere ? COLORS.shut : COLORS.shutPast })
-      if (door.hasGrave) this.#drawGrave(door.x, door.foot + 9)
+      if (door.hasGrave && presence) this.#drawGrave(door.x, door.foot - DOOR.height, presence)
       if (isPlace && this.#highlight?.uci === door.uci) this.#outline(door.x, door.foot, door.width)
     }
     if (isPlace && isDanger) portcullis(context, hall.bay.x, hall.bay.foot, BAY - 3, WALL, this.#pulse)
@@ -367,16 +368,18 @@ export class HallsView {
     drawLoot(context, DIAMOND, x, foot - 7, 13, context.globalAlpha)
   }
 
-  // Marks the way down to dropped loot.
-  #drawGrave(x, y) {
+  // Marks the way down to dropped loot, over a door whose top is at a place.
+  #drawGrave(x, top, alpha) {
     const { context } = this
-    const bob = 1.5 * Math.sin(this.#clock * 4)
+    const y = top - 12 + 2.5 * Math.sin(this.#clock * 2.5)
     context.save()
+    context.globalAlpha *= alpha
     context.globalCompositeOperation = 'lighter'
-    glow(context, x, y, 22, GOLD, 0.6)
+    glow(context, x, y - 4, 20, GOLD, 0.5)
+    context.globalCompositeOperation = 'source-over'
+    drawHeap(context, x, y - 3, 19, context.globalAlpha)
+    arrow(context, x, y + 12, 4.5)
     context.restore()
-    drawHeap(context, x, y, 20)
-    arrow(context, x, y + 17 + bob, 5)
   }
 
   #drawMist({ line, x, y, half }) {

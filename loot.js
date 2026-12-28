@@ -85,7 +85,7 @@ export function drawLoot(context, kind, x, y, size, alpha = 1) {
   context.restore()
 }
 
-export const drawHeap = (context, x, y, size) => drawLoot(context, HEAP, x, y, size)
+export const drawHeap = (context, x, y, size, alpha) => drawLoot(context, HEAP, x, y, size, alpha)
 
 export function lootIcon(kind) {
   const icon = document.createElement('img')
