@@ -18,6 +18,7 @@ test('moves deserve more the better they are, and the harder to find', () => {
     'close to the best': [GOOD, { b: [0, 0.3], a: [1.9, 0.5], c: [5, 0.2] }],
     'an edge given away': [0, { b: [0, 0.3], a: [2.1, 0.7] }],
     'the only move, which few see': [BRILLIANT, { a: [0, 0.05], b: [12, 0.8], c: [2.5, 0.15] }],
+    'the only move, which some see': [BEST, { a: [0, 0.12], b: [12, 0.88] }],
     'rare, but the natural moves do no harm': [BEST, { a: [0, 0.05], b: [2.5, 0.95] }],
   }
   for (const [name, [merit, moves]] of Object.entries(cases)) assert.equal(judge('a', moves), merit, name)
@@ -25,8 +26,8 @@ test('moves deserve more the better they are, and the harder to find', () => {
 
 test('a move that was not graded deserves nothing, and is taken to be wrong', () => {
   const moves = [{ uci: 'a', cp: 0 }]
-  assert.equal(meritOf('b', moves, { a: 0.1, b: 0.9 }), 0)
-  assert.equal(meritOf('a', moves, { a: 0.1, b: 0.9 }), BRILLIANT)
+  assert.equal(meritOf('b', moves, { a: 0.05, b: 0.95 }), 0)
+  assert.equal(meritOf('a', moves, { a: 0.05, b: 0.95 }), BRILLIANT)
 })
 
 test('a better move never deserves less, nor does the same one where fewer would find it', () => {

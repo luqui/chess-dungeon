@@ -6,7 +6,7 @@ const CLOSE = 2
 const WRONG = 3
 // Shares of the players who would play one of the best moves, or a wrong one.
 const OBVIOUS = 0.7
-const RARE = 0.2
+const RARE = 0.1
 const TEMPTING = 0.5
 
 export const [GOOD, BEST, BRILLIANT] = [1, 2, 3]

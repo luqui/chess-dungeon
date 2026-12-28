@@ -68,7 +68,7 @@ test('merit tells how good a move is, and how hard to find', () => withEngine(as
   // The pin on the knight is not real, but few see that.
   const legal = 'e2e4 e7e5 g1f3 d7d6 f1c4 c8g4 b1c3 g7g6'
   const chances = maia(legal.split(' '))
-  assert.ok(chances.f3e5 < 0.2, `${chances.f3e5}`)
+  assert.ok(chances.f3e5 < 0.1, `${chances.f3e5}`)
   assert.equal(await merit(legal, 'f3e5'), 3)
 }))
 
@@ -82,7 +82,7 @@ test('book moves earn one elo at most, and better moves that the book leaves out
     return Promise.all(['e2e4', 'd2d4', 'g2g4', 'b1c3'].map(uci => analyst.merit([], uci, 1100)))
   }
   assert.deepEqual(await merits({ e2e4: 0.5, d2d4: 0.5 }), [1, 1, 0, 2])
-  assert.deepEqual(await merits({ e2e4: 0.1, g2g4: 0.9 }), [1, 1, 0, 3])
+  assert.deepEqual(await merits({ e2e4: 0.05, g2g4: 0.95 }), [1, 1, 0, 3])
 })
 
 test('a move is worth what the position after it is worth, so mistakes show before the reply', () => withEngine(async engine => {
