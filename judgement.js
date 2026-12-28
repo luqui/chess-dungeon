@@ -8,6 +8,10 @@ export const worth = advantage => winPercent(advantage) - 50
 export const givesAway = (high, cp, advantage) =>
   cp < advantage && high - winPercent(cp) >= worth(advantage) - 1e-9
 
+// Whether a move to `cp` leaves someone worse off by the significant amount, where the best move leads to `best`.
+// To miss a chance does not: an advantage counts as level.
+export const endangers = (best, cp, advantage) => givesAway(winPercent(Math.min(best, 0)), cp, advantage)
+
 export const goodOptions = (book, key, advantage) => {
   const best = winPercent(book.best(key))
   return book.theory(key).filter(m => !givesAway(best, m.cp, advantage))

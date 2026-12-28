@@ -1,6 +1,6 @@
 import { START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
 import { MATE_CP } from './engine.js'
-import { givesAway } from './judgement.js'
+import { endangers, givesAway } from './judgement.js'
 import { Line } from './line.js'
 import { Refutation } from './refutation.js'
 
@@ -10,8 +10,8 @@ const RISKY = 0.05
 // One trip into a dungeon, from the town at the opening position until the trainee is
 // back there, or dead.
 //
-// - Ground is stable when players at the level of the dungeon would rarely give
-//   away `advantage` there.
+// - Ground is stable when players at the level of the dungeon would rarely fall
+//   behind by `advantage` there. To miss a chance is not to fall behind.
 //   The trainee is then `free` to go back. Elsewhere they must play on.
 // - Unstable ground that is not cleared is danger. The trainee `isInDanger` until they are known to stand elsewhere.
 // - Reaching stable ground clears it and every room on the way there. A cleared room
@@ -195,7 +195,7 @@ export class Expedition {
     const { analyst, advantage } = this
     const best = await analyst.best(key)
     const { rating } = this.dungeon.quest.level
-    const stable = await analyst.slips(line, cp => !givesAway(winPercent(best), cp, advantage), rating) < RISKY
+    const stable = await analyst.slips(line, cp => !endangers(best, cp, advantage), rating) < RISKY
     return { stable, cp: best, portal: stable && best >= advantage && await analyst.isStable(key, advantage) }
   }
 

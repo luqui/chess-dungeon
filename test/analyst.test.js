@@ -7,7 +7,7 @@ import { Analyst } from '../analyst.js'
 import { humanStyle, opponent, pickWeighted } from '../opponent.js'
 import { loadMaia } from '../maia.js'
 import { Game } from '../game.js'
-import { givesAway } from '../judgement.js'
+import { endangers, givesAway } from '../judgement.js'
 import { Book, boardAt, winPercent } from '../book.js'
 import { spawnEngine } from '../build/engine.mjs'
 import { at, makeBook, seeded } from './fixture.js'
@@ -54,6 +54,20 @@ test('the chance of a slip is how often people play moves that do not hold, othe
   const all = await analyst.slips(line, () => false, 1100)
   assert.equal(await analyst.slips(line, () => false, 1800), 1, 'others play other moves')
   assert.ok(all <= outside + 1e-6 && all >= outside - 0.03, `${all} of ${outside}`)
+}))
+
+test('people often miss a trap that they could spring, but it does not endanger them', () => withEngine(async engine => {
+  const maia = await loadMaia(readFileSync(new URL('../vendor/maia/maia-1100.pb.gz', import.meta.url)))
+  const analyst = new Analyst(book, engine, { nodes: 20000, predict: async (rating, moves) => maia(moves) })
+  const risks = async moves => {
+    const line = moves.split(' ')
+    const best = await analyst.best(at(...line))
+    return Promise.all([cp => givesAway(winPercent(best), cp, 150), cp => endangers(best, cp, 150)].map(isBad => analyst.slips(line, cp => !isBad(cp), 1100)))
+  }
+  const [missed, endangered] = await risks('e2e4 e7e5 g1f3 d7d6 f1c4 c8g4 b1c3 g7g6')
+  assert.ok(missed > 0.15 && endangered < 0.05, `${missed}, ${endangered}`)
+  const [, attacked] = await risks('e2e4 e7e5 d1h5 b8c6 f1c4 g8f6')
+  assert.ok(attacked > 0.15, `the queen hangs, though there is a mate: ${attacked}`)
 }))
 
 test('merit tells how good a move is, and how hard to find', () => withEngine(async engine => {

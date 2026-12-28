@@ -141,7 +141,7 @@ export const rules = (goal, hearts) => [
   ['Gates', 'You go in as White or as Black. Elos and levels count for both.'],
   ['Elos', `A good move earns 1 elo, the best move 2, and a brilliant move 3 elos. A move is brilliant when few players at your level would find it, and most would go wrong. It leaves a diamond among your elos. The best move earns only 1 where it is obvious, in the book, or no better than two others. Each position pays for the best move you have found there. You start with a rating of ${levelInfo(1).rating}, and each elo you bring home adds 1.`],
   ['Safe', 'Few players at your level would go wrong here. Reaching safe ground clears the rooms behind you, but they only stay cleared if you get home. You may climb or go deeper.'],
-  ['Danger', 'Players at your level often go wrong here. You must play on until it is safe. You keep the elos you earn there only if you get out.'],
+  ['Danger', 'Players at your level often fall behind here. A chance to win is no danger. You must play on until it is safe. You keep the elos you earn there only if you get out.'],
   ['Ambush', 'You pass through halls where the opponent is to move. When you leave one, up or down, they may choose another reply. If it leads into danger, you are caught in it.'],
   ['Portal', 'A big advantage on safe ground opens a portal straight to town. No move earns elos in that room, or beyond it.'],
   ['Mistake', 'A move that gives away a big advantage. It costs a heart. Then you switch sides and must refute it. An arrow shows you any move that most somewhat stronger players would miss. Book moves never count.'],

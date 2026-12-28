@@ -106,6 +106,16 @@ test('on unstable ground the trainee must play on, and clears it by getting out'
   assert.deepEqual([trip.key, trip.free], [messy, true], 'a cleared room holds no danger')
 })
 
+test('a chance that is easily missed is no danger, but a threat to the trainee is, even with a chance', async () => {
+  for (const [best, missed, isInDanger] of [[300, 0, false], [300, -250, true], [0, -250, true], [-100, -400, true], [-300, -300, false]]) {
+    const { trip } = start({ replies: ['e7e5'] })
+    Object.assign(trip.analyst, { best: async () => best, isStable: async () => false, slips: async (line, holds) => (holds(missed) ? 0 : 0.3) })
+    trip.analyst.judge = async () => ({ best: 0, cp: 0 })
+    await turn(trip, 'e2e4')
+    assert.deepEqual([trip.isInDanger, trip.free], [isInDanger, !isInDanger], `${best} to ${missed}`)
+  }
+})
+
 test('danger holds from one unstable place to the next, until the trainee is known to be out of it', async () => {
   const messy = [at('e2e4', 'e7e5'), at('e2e4', 'e7e5', 'g1f3', 'b8c6')]
   const seen = []
