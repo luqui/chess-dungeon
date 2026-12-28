@@ -23,7 +23,7 @@ export function standing(game, isDungeon) {
     return { title: 'Refuted', tone: 'good', detail: `${san} was a mistake. After ${plural(held, 'move')} it is still ${evalFor(side, evals.at(-1))}.` }
   }
   if (recovery?.isSunk) {
-    return { title: 'Edge lost', tone: 'bad', detail: `It is only ${evalFor(side, recovery.evals.at(-1))} now. Better moves would have kept more. Go back and improve one.` }
+    return { title: 'Advantage lost', tone: 'bad', detail: `You are at ${evalFor(side, recovery.evals.at(-1))}, but had to stay ${limitFor(side, recovery.hold)}. Your moves gave too much away. Go back and find a better one.` }
   }
   if (recovery) {
     const { san, best, cp, hold, held, hint } = recovery
@@ -159,7 +159,7 @@ export const rules = (goal, hearts) => [
   ['Ambush', 'You pass through halls where the opponent is to move. When you leave one, up or down, they may choose another reply. If it leads into danger, you are caught in it.'],
   ['Portal', 'A big advantage on safe ground opens a portal straight to town, at the end of the hall. Click it to step through. No move earns elos in that room, or beyond it.'],
   ['Mistake', 'A move that gives away a big advantage. It costs a heart, and lowers your multiplier. Then you switch sides and must refute it. An arrow shows you any move that most somewhat stronger players would miss. You may go back to try another move at any time. Book moves never count.'],
-  ['Hearts', `You set out with ${hearts}. Each mistake costs one, and so does each move that fails in a refutation. You get them all back in town.`],
+  ['Hearts', `You set out with ${hearts}. Each mistake costs one, and so does each move that fails in a refutation. Losing the advantage there by several weak moves costs one too. You get them all back in town.`],
   ['Death', 'You die when you run out of hearts, or are checkmated. You drop your elos where you fell, and the rooms of that run go dark. Reach that position to pick them up. They stay there until you do.'],
   ['Levels', `Bring home ${goal} elos to reach the next level. The opponent there is stronger. Ratings are those of rapid on Chess.com.`],
   ['Map', 'You are in the lowest hall. Each door is a move, and one with a question mark is a good move you have not found. The opponent has shut doors for likely replies you have not met. The arches are pale for the moves of White, and dark for those of Black. A boarded-up one is a mistake you have refuted. A candle marks a room that is still clear. A gold line leads to a great move, and a diamond to a brilliant one. An arrow and a heap of gold point to elos you dropped, and tell how many levels down they are. Click the heap to go all the way, until the way parts or you are caught. Click a door to go there, or anywhere above to climb one hall. On a touch screen, tap twice. The arrow keys do the same: left and right go along the doors, down goes in, and up climbs. While you walk, the opponent waits. Press down at the stair to let them move. They answer at once when you play on the board.'],

@@ -26,6 +26,8 @@ export class Refutation {
   #tried = []
   #evals = []
   #hints = []
+  // The move that gave away the most when the edge last sank.
+  #weakest = null
 
   constructor({ analyst, advantage, helper, line, best, cp }) {
     const halfway = 100 - (winPercent(best) + winPercent(cp)) / 2
@@ -55,6 +57,13 @@ export class Refutation {
     if (!this.mayStep(direction)) return
     if (direction < 0) this.line.rewind(this.line.length - 2)
     else this.line.replay(this.#tried.slice(this.#since, this.#since + 2))
+  }
+
+  // Goes back to the move that did the most to sink the edge. Returns the lesson of it.
+  blame() {
+    const { at, uci, verdict } = this.#weakest
+    this.line.rewind(at)
+    return this.line.miss(uci, verdict)
   }
 
   // Sees whether the trainee needs a hint for the move they are to make.
@@ -102,12 +111,15 @@ export class Refutation {
 
   // Whether the trainee has given away as much as is missing.
   async #wasKeepable() {
-    let kept = winPercent(this.evals.at(-1))
-    for (const { from, uci } of this.line.history.slice(this.at + 1).filter((_, i) => i % 2 === 0)) {
-      const { best, cp } = await this.analyst.confirm(from, uci)
-      kept += winPercent(best) - winPercent(cp)
+    const { line, analyst, hold } = this
+    const wasted = []
+    for (let at = this.at + 1; at < line.length; at += 2) {
+      const { from, uci } = line.history[at]
+      const verdict = await analyst.confirm(from, uci)
+      wasted.push({ at, uci, verdict, loss: winPercent(verdict.best) - winPercent(verdict.cp) })
     }
-    return kept >= winPercent(this.hold)
+    this.#weakest = wasted.reduce((a, b) => (b.loss > a.loss ? b : a))
+    return winPercent(this.evals.at(-1)) + wasted.reduce((sum, { loss }) => sum + loss, 0) >= winPercent(hold)
   }
 
   #finish(result) {

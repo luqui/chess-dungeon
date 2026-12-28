@@ -290,6 +290,7 @@ async function follow(current, result) {
   if (game !== current) return
   if (['mistake', 'slide', 'refuted', 'sunk', 'back'].includes(result)) remark = {}
   if (result === 'mistake' && dungeon) remark = remarks.hurt(current.hasDropped ? quest.multiplier : null)
+  if (result === 'sunk' && dungeon) remark = remarks.hurt(null)
   if (result === 'ambush') {
     const { from, san } = current.history.at(-1)
     remark = { ...remarks.ambush({ color: turnOf(from), san }), seal: remark.seal }

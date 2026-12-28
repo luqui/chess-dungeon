@@ -325,6 +325,33 @@ test('a mistake costs a heart, and so does each one in its refutation, which goe
   assert.equal(start({ storage }).trip.hearts, HEARTS - 2, 'nor does leaving the page')
 })
 
+test('weak moves that lose the edge of a refutation cost a heart once, and the last one shows the weakest', async () => {
+  const { trip } = start({ replies: ['e7e5'], moves: { g2g4: -250 } })
+  await turn(trip, 'e2e4')
+  await trip.play('g2g4')
+  const { key } = trip
+  const kept = { a7a6: 300, b7b6: 580 }
+  trip.analyst.judge = trip.analyst.confirm = async (key, uci) => ({ cp: kept[uci] ?? 600, best: 600, bestUci: 'd7d5' })
+  trip.analyst.lines = async key => [{ uci: legal(key)[0], cp: 0 }]
+  const lose = async () => {
+    let result
+    for (const [uci, best] of [['a7a6', 600], ['b7b6', 50]]) {
+      trip.analyst.best = async () => best
+      assert.equal(await trip.play(uci), 'good')
+      result = await trip.reply()
+    }
+    return result
+  }
+  assert.equal(await lose(), 'sunk')
+  assert.equal(trip.hearts, HEARTS - 2)
+  for (const direction of [-1, 1, -1, -1]) trip.step(direction)
+  assert.deepEqual([trip.key, trip.hearts, trip.myTurn], [key, HEARTS - 2, true], 'to look around is free')
+  trip.dungeon.quest.state.hearts = 1
+  assert.equal(await lose(), 'over')
+  assert.deepEqual([trip.outcome.result, trip.key], ['died', key])
+  assert.deepEqual(trip.lesson, { played: { uci: 'a7a6', san: 'a6', cp: 300 }, better: { uci: 'd7d5', san: 'd5', cp: 600 } })
+})
+
 test('each mistake is heard once, however often the trip is looked at while it happens', async () => {
   const heard = []
   let listen = () => {}
@@ -496,7 +523,7 @@ test('whatever happens on random trips, the rules hold', async () => {
         } else if (!trip.recovery && (trip.myTurn || trip.theirTurn) && random() < 0.4) result = await trip.walk(pick(legal(trip.key)))
         else if (trip.myTurn) result = await trip.play(pick(legal(trip.key)))
         else if (trip.theirTurn) result = await trip.reply()
-        if (!trip.outcome) assert.equal(trip.hearts, hearts - (['mistake', 'slip'].includes(result) ? 1 : 0))
+        if (!trip.outcome) assert.equal(trip.hearts, hearts - (['mistake', 'slip', 'sunk'].includes(result) ? 1 : 0))
         assert.equal(trip.hearts === 0, trip.outcome?.result === 'died')
         if (result && !trip.outcome) assert.equal(dungeon.quest.carried - carried, (turnOf(trip.key) === color ? 0 : trip.earned?.count ?? 0) + trip.reclaimed, 'loot comes from moves and graves alone')
         if (!trip.outcome && !trip.recovery && trip.myTurn && trip.key !== START) {

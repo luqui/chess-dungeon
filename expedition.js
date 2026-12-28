@@ -21,7 +21,7 @@ const RISKY = 0.05
 //   another reply. If it leads to unstable ground that is not cleared, it is an ambush.
 // - A move that gives away `advantage` is a mistake, unless it is in the book or was graded as good. It
 //   costs a heart, and the trainee must refute it (`recovery`) to take it back. Each slip in
-//   the refutation costs another heart, and is taken back at once.
+//   the refutation costs another heart, and is taken back at once. So does losing the edge by weak moves, which the trainee takes back.
 //   They get hints for moves that players rated `helper` would miss.
 // - A mistake also lowers the multiplier of what moves earn. `hasDropped` tells whether the last move did.
 // - The trainee dies when no hearts are left, or when the game is lost on the board.
@@ -224,7 +224,7 @@ export class Expedition {
 
   async #afterRefuting(result) {
     if (result === 'failed') return this.#die()
-    if (result === 'slip' && !this.dungeon.quest.hurt()) return this.#die(this.recovery.lesson)
+    if (['slip', 'sunk'].includes(result) && !this.dungeon.quest.hurt()) return this.#die(result === 'slip' ? this.recovery.lesson : this.recovery.blame())
     if (result === 'refuted') {
       const { from, uci } = this.history[this.recovery.at]
       this.dungeon.refute(from, uci)

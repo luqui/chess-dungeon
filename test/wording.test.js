@@ -30,7 +30,7 @@ const calm = { stable: true, portal: false, cp: 0 }
 const standings = {
   'Refute Nxe5': refuting(),
   Refuted: refuting({ done: true, held: 3, evals: [360, 330] }),
-  'Edge lost': refuting({ isSunk: true, held: 3, evals: [360, 90] }),
+  'Advantage lost': refuting({ isSunk: true, held: 3, evals: [360, 90] }),
   'Try again': as('w', { refuted: { san: 'Nxe5' }, footing: calm, free: true }),
   'At the gate': as('b', { history: [] }),
   Safe: as('w', { footing: calm, free: true }),
@@ -51,6 +51,7 @@ test('evals in what is said are for the right side', () => {
   assert.match(standing(standings.Portal, true).detail, /−2\.5/)
   assert.match(standing(refuting(), true).detail, /\+0\.2 to −3\.6\. Play Black and stay below −1\.5/)
   assert.match(standing(standings.Refuted, true).detail, /−3\.3/)
+  assert.match(standing(standings['Advantage lost'], true).detail, /−0\.9.* below −1\.5/)
   assert.match(news({ result: 'home', via: 'portal', cp: 250, banked: 1 }, { color: 'b', level }).detail, /−2\.5/)
 })
 
