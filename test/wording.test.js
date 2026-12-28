@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { MATE_CP } from '../engine.js'
-import { levelInfo } from '../levels.js'
+import { LEVELS, levelInfo } from '../levels.js'
 import { achieved, captions, ceremony, ending, gate, news, noteOnMove, pointing, remarks, rules, standing } from '../voice.js'
 import { evalFor, limitFor, moveText } from '../wording.js'
 import { at } from './fixture.js'
@@ -83,7 +83,7 @@ test('all that is said is short, plain and in one style', () => {
       .map(about => ({ note: noteOnMove('w', { san: 'Nf3', ...about }) })),
     news({ result: 'died', lost: 12 }, { place }), news({ result: 'died', lost: 1 }, { place }), news({ result: 'died', lost: 0 }, { place }),
     ...['portal', 'walk'].map(via => news({ result: 'home', via, cp: 200, banked: 3, isRecord: true, rose: true }, { color: 'w', level })),
-    ...[2, 9, 10].map(number => ({ detail: ceremony(levelInfo(number)).detail })),
+    ...[2, LEVELS, LEVELS + 1].map(number => ({ detail: ceremony(levelInfo(number)).detail })),
     ...rules(500, 5).map(([title, detail]) => ({ title, detail })),
   ]
   const labels = [

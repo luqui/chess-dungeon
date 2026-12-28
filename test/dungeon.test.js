@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Dungeon, clearanceOf } from '../dungeon.js'
 import { Quest } from '../quest.js'
-import { levelInfo } from '../levels.js'
+import { RATINGS, levelInfo } from '../levels.js'
 import { randomFrom } from '../chance.js'
 import { START, applyUci, boardAt, turnOf } from '../book.js'
 import { readFileSync } from 'node:fs'
@@ -154,10 +154,10 @@ test('the rating of the trainee rises by each elo brought home, and meets that o
       if (moves.length) line.push(moves[Math.floor(random() * moves.length)].lan)
     }
     travel(dungeon, line)
-    assert.equal(quest.rating, 1100 + home(), 'not before it is home')
+    assert.equal(quest.rating, RATINGS[0] + home(), 'not before it is home')
     const { rose } = quest.goHome()
-    assert.equal(quest.rating, 1100 + home())
-    if (rose && quest.level.number <= 9) assert.ok(quest.rating >= quest.level.rating && quest.rating < quest.level.rating + 100)
+    assert.equal(quest.rating, RATINGS[0] + home())
+    if (rose && quest.level.number <= RATINGS.length) assert.ok(quest.rating >= quest.level.rating && quest.rating < quest.level.rating + 100)
   }
   assert.ok(quest.level.number > 2, 'some levels opened')
 })

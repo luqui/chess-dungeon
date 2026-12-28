@@ -1,4 +1,5 @@
 import { loadMaia } from './maia.js'
+import { lichessBlitz } from './ratings.js'
 import { serve } from './remote.js'
 
 let loading = null
@@ -16,4 +17,4 @@ function maia() {
 
 // It is large, so it is on its way before anyone asks.
 maia().catch(() => {})
-serve(self, async (rating, moves) => (await maia())(rating, moves))
+serve(self, async (rating, moves) => (await maia())(lichessBlitz(rating), moves))
