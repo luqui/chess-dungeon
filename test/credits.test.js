@@ -11,7 +11,7 @@ const read = file => readFileSync(new URL(file, root), 'utf8')
 const covers = path => file => (path.endsWith('/') ? file.startsWith(path) : file === path)
 
 // Those that allow a game under AGPL-3.0 to be sold, and its source to be published. All but the first ask for their text to go along.
-const FREE = ['CC0-1.0', 'MIT', 'BSD-2-Clause', 'OFL-1.1', 'GPL-3.0-only', 'AGPL-3.0-only']
+const FREE = ['CC0-1.0', 'MIT', 'BSD-2-Clause', 'OFL-1.1', 'GPL-2.0-or-later', 'GPL-3.0-only', 'AGPL-3.0-only']
 const isWrittenHere = file => !/^(vendor|fonts|build\/eco)\/|^book\.json$/.test(file) && /\.(js|mjs|json|css|html|py|rs|toml|lock)$|(^|\/)(Makefile|LICENSE|\.gitignore|pre-commit)$/.test(file)
 
 test('all that was not written here is credited, under a licence that lets the game be sold and published', () => {

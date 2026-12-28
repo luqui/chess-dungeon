@@ -84,7 +84,7 @@ const dungeons = Object.fromEntries(['w', 'b'].map(color => [color, new Dungeon(
 const board = new Chessboard($('board'), {
   position: START,
   assetsUrl: 'vendor/cm-chessboard/assets/',
-  style: { borderType: BORDER_TYPE.none, pieces: { file: '../../celtic/pieces.svg' }, animationDuration: 200 },
+  style: { borderType: BORDER_TYPE.none, pieces: { file: '../../cburnett/pieces.svg' }, animationDuration: 200 },
   extensions: [{ class: Markers, props: { autoMarkers: MARKER_TYPE.frame } }, { class: Arrows }, { class: PromotionDialog }],
 })
 

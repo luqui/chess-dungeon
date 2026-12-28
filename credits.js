@@ -12,7 +12,7 @@ export const CREDITS = [
   { title: 'ONNX Runtime', by: 'Microsoft', license: 'MIT', source: 'https://github.com/microsoft/onnxruntime', files: ['vendor/onnxruntime/'], text: 'vendor/onnxruntime/LICENSE' },
   { title: 'chess.js', by: 'Jeff Hlywa', license: 'BSD-2-Clause', source: 'https://github.com/jhlywa/chess.js', files: ['vendor/chess.js/'], text: 'vendor/chess.js/LICENSE' },
   { title: 'cm-chessboard', by: 'Stefan Haack', license: 'MIT', source: 'https://github.com/shaack/cm-chessboard', files: ['vendor/cm-chessboard/'], text: 'vendor/cm-chessboard/LICENSE' },
-  { title: 'Celtic chess pieces', by: 'Maurizio Monge', license: 'MIT', source: 'https://github.com/maurimo/chess-art', files: ['vendor/celtic/'], text: 'vendor/celtic/LICENSE' },
+  { title: 'Chess pieces', by: 'Colin M.L. Burnett', license: 'GPL-2.0-or-later', source: 'https://github.com/lichess-org/lila/tree/master/public/piece/cburnett', files: ['vendor/cburnett/'], text: 'vendor/stockfish/Copying.txt' },
   { title: 'Grenze Gotisch', by: 'the Grenze Gotisch Project Authors', license: 'OFL-1.1', source: 'https://github.com/Omnibus-Type/Grenze-Gotisch', files: ['fonts/'], text: 'fonts/OFL.txt' },
   { title: 'Games', by: 'Lichess', license: 'CC0-1.0', source: 'https://database.lichess.org', files: ['book.json'] },
   { title: 'Names of openings', by: 'Lichess', license: 'CC0-1.0', source: 'https://github.com/lichess-org/chess-openings', files: ['build/eco/'] },
