@@ -4,11 +4,11 @@ import { Dungeon } from '../dungeon.js'
 import { HEARTS, Quest } from '../quest.js'
 import { Expedition } from '../expedition.js'
 import { START, applyUci, boardAt, turnOf } from '../book.js'
-import { at, everyRoom, memoryStorage, seeded } from './fixture.js'
+import { at, memoryStorage, seeded } from './fixture.js'
 
 // Everything is level and calm, but for the evals of `moves` and the `sharp` positions.
-// In `winning` positions the trainee stands at +3.
-function scripted({ moves = {}, theory = [], sharp = [], winning = [], better = 'a2a3' } = {}) {
+// In `winning` positions the trainee stands at +3. Every move merits 1, but for those in `merits`.
+function scripted({ moves = {}, merits = {}, theory = [], sharp = [], winning = [], better = 'a2a3' } = {}) {
   async function judge(key, uci) {
     const best = await this.best(key)
     return { cp: moves[uci] ?? best, best, bestUci: better, isTheory: theory.includes(uci) }
@@ -19,10 +19,12 @@ function scripted({ moves = {}, theory = [], sharp = [], winning = [], better = 
     lines: async key => [{ uci: boardAt(key).moves({ verbose: true })[0].lan, cp: 0 }],
     slips: async line => (sharp.includes(at(...line)) ? 0.3 : 0.01),
     isStable: async () => true,
+    merit: async (line, uci) => merits[uci] ?? 1,
+    prepare: async () => {},
   }
 }
 function start({ replies = [], color = 'w', storage = memoryStorage(), hearts, random, onMove, ...script } = {}) {
-  const dungeon = new Dungeon(new Quest(storage, everyRoom), color, async () => ({}))
+  const dungeon = new Dungeon(new Quest(storage), color, async () => ({}))
   if (hearts) dungeon.quest.state.hearts = hearts
   const opponent = Array.isArray(replies) ? async () => replies.shift() : replies
   const trip = new Expedition({ analyst: scripted(script), dungeon, opponent, color, advantage: 200, random, onMove })
@@ -40,6 +42,28 @@ test('on stable ground the trainee may go back, and clears the rooms behind them
   assert.deepEqual([trip.key, trip.free], [at('e2e4', 'e7e5'), true])
   assert.equal(await trip.back(), 'over')
   assert.deepEqual([trip.outcome.result, trip.outcome.banked], ['home', 2])
+})
+
+test('moves earn what they merit, once', async () => {
+  const { trip, dungeon } = start({ replies: ['e7e5', ...Array(5).fill('b8c6')], merits: { e2e4: 2, g1f3: 0, b1c3: 3 } })
+  const { quest } = dungeon
+  const play = async uci => { await turn(trip, uci); return [trip.earned, quest.carried] }
+  assert.deepEqual(await play('e2e4'), [{ merit: 2, count: 2 }, 2])
+  assert.deepEqual(await play('g1f3'), [{ merit: 0, count: 0 }, 2])
+  await trip.back()
+  assert.deepEqual(await play('b1c3'), [{ merit: 3, count: 3 }, 5], 'a better move in the same room')
+  await trip.back()
+  assert.deepEqual(await play('b1c3'), [{ merit: 3, count: 0 }, 5])
+})
+
+test('neither mistakes nor their refutations earn anything', async () => {
+  const { trip, dungeon } = start({ replies: ['e7e5'], moves: { g2g4: -250 }, merits: { g2g4: 3 } })
+  await turn(trip, 'e2e4')
+  await trip.play('g2g4')
+  assert.deepEqual([trip.earned, dungeon.quest.carried], [null, 1])
+  await refute(trip)
+  await trip.goBack()
+  assert.deepEqual([trip.earned, dungeon.quest.carried], [null, 1])
 })
 
 test('on unstable ground the trainee must play on, and clears it by getting out', async () => {
@@ -83,11 +107,13 @@ test('on the way back a new reply can be an ambush, but not one to a cleared roo
 
 test('a stable advantage opens a portal, which is optional', async () => {
   const winning = [at('e2e4', 'f7f6')]
-  const { trip } = start({ replies: ['f7f6', 'a7a6'], winning, moves: { d2d4: 300 } })
+  const { trip } = start({ replies: ['f7f6', 'a7a6'], winning: [...winning, at('e2e4', 'f7f6', 'd2d4', 'a7a6')], moves: { d2d4: 300 } })
   await turn(trip, 'e2e4')
   assert.ok(trip.footing.portal && trip.free)
-  assert.ok(trip.dungeon.isCleared(trip.key) && !trip.dungeon.quest.loot.includes(trip.key), 'there is no loot in winning')
+  assert.ok(trip.dungeon.isCleared(trip.key))
   assert.equal(trip.footing.cp, 300)
+  await turn(trip, 'd2d4')
+  assert.deepEqual([trip.earned, trip.dungeon.quest.carried], [null, 1], 'there is no loot in winning')
   assert.equal(await trip.takePortal(), 'over')
   assert.deepEqual([trip.outcome.result, trip.outcome.via, trip.outcome.cp], ['home', 'portal', 300])
 
@@ -266,9 +292,11 @@ test('whatever happens on random trips, the rules hold', async () => {
       slips: async line => risks.get(at(...line)) ?? risks.set(at(...line), random() < 0.6 ? 0 : 1).get(at(...line)),
       isStable: async () => random() < 0.5,
       lines: async key => [{ uci: pick(legal(key)), cp: 0 }],
+      merit: async () => pick([0, 1, 2, 3]),
+      prepare: async () => {},
     }
     analyst.judge = analyst.confirm = async key => ({ best: 0, cp: pick([0, 0, 0, -60, -100, -250]), bestUci: legal(key)[0] })
-    const dungeon = new Dungeon(new Quest(storage, everyRoom), color, async () => ({}))
+    const dungeon = new Dungeon(new Quest(storage), color, async () => ({}))
     const banked = new Set()
     for (let n = 0; n < 6; n++) {
       const trip = new Expedition({ analyst, dungeon, color, advantage: 200, random, opponent: async h => pick(legal(h.at(-1)?.key ?? START)) })
@@ -276,6 +304,7 @@ test('whatever happens on random trips, the rules hold', async () => {
       assert.equal(trip.hearts, HEARTS)
       for (let i = 0; i < 50 && !trip.outcome; i++) {
         const { hearts } = trip
+        const { carried } = dungeon.quest
         let result = null
         if (trip.paused) await trip.goBack()
         else if (trip.free && random() < 0.4) {
@@ -285,6 +314,7 @@ test('whatever happens on random trips, the rules hold', async () => {
         else if (trip.theirTurn) result = await trip.reply()
         if (!trip.outcome) assert.equal(trip.hearts, hearts - (['mistake', 'slip'].includes(result) ? 1 : 0))
         assert.equal(trip.hearts === 0, trip.outcome?.result === 'died')
+        if (result && !trip.outcome) assert.equal(dungeon.quest.carried - carried, (turnOf(trip.key) === color ? 0 : trip.earned?.count ?? 0) + trip.reclaimed, 'loot comes from moves and graves alone')
         if (!trip.outcome && !trip.recovery && trip.myTurn && trip.key !== START) {
           assert.equal(trip.free, trip.footing.stable || dungeon.isCleared(trip.key))
           assert.equal(turnOf(trip.key), color)

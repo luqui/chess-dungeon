@@ -1,7 +1,6 @@
 import { lineTo, widen } from './atlas.js'
 import { inside as within } from './camera.js'
 import { levelInfo } from './levels.js'
-import { drawLoot, lootOf } from './loot.js'
 
 // The time per survey for working out parts of the atlas that were never in view.
 const OPENING_MS = 5
@@ -12,9 +11,6 @@ const ROUGH = 9
 const DETAILED = 13
 // How much larger than the clear part of the panel a wing is when it is all around the trainee.
 const SURROUNDING = 0.3
-// The size of loot, at most, and the size of a room that shows it.
-const LOOT = 30
-const ROOMY = 17
 
 const clamp = t => Math.min(1, Math.max(0, t))
 const smallest = box => Math.min(box.width, box.height)
@@ -102,10 +98,8 @@ export class Survey {
   #marks = []
   #spent = 0
 
-  constructor(view, { atlas, plan, panel, focus, levelOf, isExplored, isCleared, hasLoot }) {
-    Object.assign(this, { atlas, panel, focus, levelOf, isExplored, isCleared, hasLoot })
-    // Whether the trainee moves first.
-    this.isFirst = plan.answers
+  constructor(view, { atlas, plan, panel, focus, levelOf, isExplored, isCleared }) {
+    Object.assign(this, { atlas, panel, focus, levelOf, isExplored, isCleared })
     const top = widen(view, panel)
     // The wing of uncharted moves shares the plan of the one around it.
     const itsPlan = lineTo(top.wing).reduce((part, uci) => part?.rooms.find(r => r.uci === uci), plan) ?? null
@@ -128,7 +122,6 @@ export class Survey {
     if (!plan) return this.#visitUnplanned(wing, box, false)
     if (!wing.uncharted) {
       if (plan.state !== 'dark') this.known.add(wing)
-      if (plan.state !== 'cleared') this.#addLoot(wing, box, plan.state === 'dark' ? 'deep' : 'seen')
       if (plan.fallen) this.#marks.push({ layer: 'seen', draw: context => drawFallen(context, box) })
       if (!plan.rooms.length) {
         this.#addRoom(wing, box, plan)
@@ -168,7 +161,6 @@ export class Survey {
     // The moves that the book leaves out are not looked into before they are played.
     const isClosed = !isExplored && (isLit || uncharted || parent?.uncharted)
     if (isExplored) this.#addTrodden(wing, box, isLit, alpha)
-    if (isExplored && !this.isCleared(wing)) this.#addLoot(wing, box, 'seen', alpha)
     if (isLit) {
       const fill = `rgb(0 0 0 / ${isExplored ? 0 : 0.4})`
       this.#add('seen', wing, box, { fill, line: 'rgb(0 0 0 / 0.28)', lineWidth: 0.8, alpha })
@@ -190,18 +182,6 @@ export class Survey {
     const light = `hsl(${this.#hueOf(wing.key)} 58%`
     const fill = isLit ? `${light} 66% / 0.2)` : this.isCleared(wing) ? `${light} 54% / 0.4)` : 'rgb(214 200 170 / 0.13)'
     this.#add('seen', wing, box, { fill, alpha: alpha * (1 - clamp(excess / SURROUNDING)) })
-  }
-
-  // Shows the loot of a room in its corner, if it has some.
-  #addLoot(wing, box, layer, alpha = 1) {
-    const share = alpha * emergence(box, ROOMY)
-    const isRoom = (lineTo(wing).length % 2 === 0) === this.isFirst
-    if (!share || !wing.parent || !isRoom) return
-    const room = this.atlas.enter(wing.parent, wing.uci)
-    if (!this.hasLoot(room)) return
-    const size = Math.min(LOOT, 0.45 * smallest(box))
-    const [x, y] = [box.x + box.width - 0.7 * size, box.y + box.height - 0.7 * size]
-    this.#marks.push({ layer, draw: context => drawLoot(context, lootOf(room.key), x, y, size, share) })
   }
 
   #addUndiscovered(wing, box, alpha) {

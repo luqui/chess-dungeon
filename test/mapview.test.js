@@ -159,7 +159,7 @@ test('the map shows places however deep they are', async () => {
   }
 })
 
-test('loot lies in rooms that are not cleared, and flies to and from the purse', async () => {
+test('loot flies to and from the purse, and lies where it was dropped', async () => {
   await loadArt(async () => {
     const canvas = makeCanvas({ width: 20, height: 40 })
     canvas.getContext()
@@ -175,10 +175,7 @@ test('loot lies in rooms that are not cleared, and flies to and from the purse',
   const nearPurse = ([x, y]) => Math.hypot(x - 350, y - 188) < 30
   const isCleared = () => false
   show(0, line, { purse, isCleared })
-  assert.ok(finish().length > 0, 'the other rooms of the level have some')
-  const asked = []
-  show(0, line, { purse, isCleared, hasLoot: room => { asked.push(room.key); return false } })
-  assert.deepEqual([finish(), asked.length > 0, asked.every(Boolean)], [[], true, true], 'unless there is none')
+  assert.deepEqual(finish(), [], 'rooms have none')
   show(2, line, { purse })
   finish()
   const carried = [at('e2e4', 'e7e5'), at('e2e4', 'e7e5', 'g1f3', 'b8c6')]
@@ -191,15 +188,15 @@ test('loot lies in rooms that are not cleared, and flies to and from the purse',
   const dropped = finish().filter(([x, y]) => x > 0)
   assert.ok(dropped.some(nearPurse) && !nearPurse(dropped.at(-1)), 'what is dropped flies from it')
   const passed = [at('e2e4', 'e7e5')]
-  show(4, line, { purse, isCleared, hasLoot: () => false, graves: [{ line: line.slice(0, 4), loot: passed }] })
+  show(4, line, { purse, isCleared, graves: [{ line: line.slice(0, 4), loot: passed }] })
   const pile = finish().at(-1)
-  show(4, line, { purse, isCleared, hasLoot: () => false, carried: passed })
+  show(4, line, { purse, isCleared, carried: passed })
   const [start] = finish()
   assert.ok(Math.hypot(start[0] - pile[0], start[1] - pile[1]) < 15, `what is picked up flies from where it lay: ${start}, not ${pile}`)
   const places = graves => {
-    show(0, line, { isCleared, hasLoot: () => false, graves })
+    show(0, line, { isCleared, graves })
     finish()
-    show(0, line, { isCleared, hasLoot: () => false, graves })
+    show(0, line, { isCleared, graves })
     run(16)
     return new Set(loot().map(String)).size
   }

@@ -1,10 +1,13 @@
 import { START, applyUci, boardAt, other } from './book.js'
 import { MATE_CP } from './engine.js'
+import { meritOf } from './merit.js'
 
 const LINES = 6
 const ORDINARY_MOVES = 4
 // The share of what people play that is looked into.
 const LIKELY = 0.97
+
+const after = line => line.reduce((key, uci) => applyUci(key, uci).key, START)
 
 function passed(key) {
   const [placement, turn, castling] = key.split(' ')
@@ -19,6 +22,7 @@ function passed(key) {
 export class Analyst {
   #values = new Map()
   #lines = new Map()
+  #moves = new Map()
   #likely = new Map()
 
   // `predict` maps a rating and the moves so far to how likely people are to play each move: { uci: probability }.
@@ -45,6 +49,25 @@ export class Analyst {
     if (!this.#lines.has(key)) this.#lines.set(key, this.#search(key, { lines: LINES, nodes: this.nodes }))
     return this.#lines.get(key)
   }
+
+  // All moves that are graded in the book, or all there are. They are searched at once, so that
+  // their evals can be compared.
+  #allMoves(key) {
+    if (!this.#moves.has(key)) {
+      const known = this.book.moves(key)
+      this.#moves.set(key, known.length ? known : this.#search(key, { lines: boardAt(key).moves().length, nodes: 2 * this.nodes }))
+    }
+    return this.#moves.get(key)
+  }
+
+  // What a move deserves among players with a rating, as meritOf() tells.
+  async merit(line, uci, rating) {
+    const [moves, chances] = await Promise.all([this.#allMoves(after(line)), this.predict(rating, line)])
+    return meritOf(uci, moves, chances)
+  }
+
+  // Gets ready to tell the merit of a move from a place, while there is time.
+  async prepare(line) { await this.#allMoves(after(line)) }
 
   async best(key) { return (await this.#value(key)).cp }
 
@@ -85,7 +108,7 @@ export class Analyst {
   }
 
   async #gradeLikely(line, rating) {
-    const key = line.reduce((at, uci) => applyUci(at, uci).key, START)
+    const key = after(line)
     const likely = []
     let seen = 0
     for (const [uci, chance] of Object.entries(await this.predict(rating, line)).sort((a, b) => b[1] - a[1])) {
