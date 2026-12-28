@@ -17,7 +17,9 @@ function cuesBetween(before, { recovery, hearts, outcome, portal, carried, goal 
     if (outcome.result === 'died') return [{ kind: 'death' }]
     return loot(outcome.rose ? goal : outcome.banked)
   }
-  if ((recovery && recovery !== before.recovery) || hearts < before.hearts) return [{ kind: 'mistake' }]
+  // Each mistake costs a heart, where there are any.
+  const isMistake = hearts === undefined ? recovery && recovery !== before.recovery : hearts < before.hearts
+  if (isMistake) return [{ kind: 'mistake' }]
   const hasOpened = portal && before.portal === false
   return [...(hasOpened ? [{ kind: 'portal' }] : []), ...loot(carried - before.carried)]
 }

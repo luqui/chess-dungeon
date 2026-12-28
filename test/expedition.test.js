@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Dungeon } from '../dungeon.js'
 import { HEARTS, Quest } from '../quest.js'
 import { Expedition } from '../expedition.js'
+import { listenTo } from '../cues.js'
 import { START, applyUci, boardAt, turnOf } from '../book.js'
 import { at, memoryStorage, seeded } from './fixture.js'
 
@@ -267,6 +268,20 @@ test('a mistake costs a heart, and so does each one in its refutation, which goe
   assert.equal(trip.hearts, HEARTS - 2, 'winning a battle heals nothing')
   assert.match(trip.record.toPgn(), /2\. g4 a6 \(/, 'the slip is a variation of its own')
   assert.equal(start({ storage }).trip.hearts, HEARTS - 2, 'nor does leaving the page')
+})
+
+test('each mistake is heard once, however often the trip is looked at while it happens', async () => {
+  const heard = []
+  let listen = () => {}
+  const { trip } = start({ replies: ['e7e5'], moves: { g2g4: -250, a7a6: -400 }, better: 'd7d5', onMove: () => listen() })
+  const hear = listenTo(trip)
+  listen = () => heard.push(...hear().map(({ kind }) => kind).filter(kind => kind !== 'loot'))
+  const after = async action => { heard.length = 0; await action; listen(); return [...heard] }
+  assert.deepEqual(await after(turn(trip, 'e2e4')), [])
+  assert.deepEqual(await after(trip.play('g2g4')), ['mistake'])
+  trip.analyst.best = async () => 250
+  assert.deepEqual(await after(trip.play('a7a6')), ['mistake'])
+  assert.deepEqual(await after(refute(trip)), [])
 })
 
 test('a mistake with the last heart is death, and shows a better move', async () => {
