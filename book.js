@@ -18,6 +18,12 @@ export function applyUci(key, uci) {
   return { key: keyOf(chess), san: move.san }
 }
 
+const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
+
+// How many pawns' worth of pieces a side has more than the other.
+export const materialLead = (key, side) => boardAt(key).board().flat().filter(Boolean)
+  .reduce((sum, { type, color }) => sum + (color === side ? 1 : -1) * PIECE_VALUES[type], 0)
+
 // A Book means a finite graph of positions ("theory"), closed under `theory` moves,
 // in which moves are graded by their eval for the player making them.
 export class Book {

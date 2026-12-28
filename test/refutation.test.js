@@ -4,7 +4,7 @@ import { applyUci, boardAt, turnOf, winPercent } from '../book.js'
 import { randomFrom } from '../chance.js'
 import { givesAway } from '../judgement.js'
 import { Line } from '../line.js'
-import { Refutation } from '../refutation.js'
+import { RECOVERY_MOVES, Refutation } from '../refutation.js'
 import { seeded } from './fixture.js'
 
 // What comes of refuting a mistake with a move that leaves the refuting side at `kept`.
@@ -81,10 +81,11 @@ test('whoever lets the edge go has slipped, even if a closer look finds that no 
 const legal = key => boardAt(key).moves({ verbose: true }).map(m => m.lan)
 
 // An analyst of a world where each position has an eval of its own, for Black, who refutes. It is between `low` and `high`.
-function worldOf(seed, low, high) {
+// Only the first few moves of `movesOf` are considered.
+function worldOf(seed, low, high, movesOf = legal) {
   const evalOf = key => Math.round(low + (high - low) * randomFrom(`${seed} ${key}`)())
   const valueOf = key => (turnOf(key) === 'b' ? 1 : -1) * evalOf(key)
-  const graded = key => legal(key).slice(0, 4).map(uci => ({ uci, cp: -valueOf(applyUci(key, uci).key) })).sort((a, b) => b.cp - a.cp)
+  const graded = key => movesOf(key).slice(0, 4).map(uci => ({ uci, cp: -valueOf(applyUci(key, uci).key) })).sort((a, b) => b.cp - a.cp)
   const judge = async (key, uci) => {
     const cp = graded(key).find(m => m.uci === uci).cp
     const [best] = graded(key)
@@ -96,8 +97,8 @@ function worldOf(seed, low, high) {
   }
 }
 
-const refutationIn = async analyst => {
-  const line = new Line({ moves: ['g2g4'] })
+const refutationIn = async (analyst, moves = ['g2g4']) => {
+  const line = new Line({ moves })
   const refutation = new Refutation({ analyst, advantage: 150, helper: 1300, line, best: 0, cp: -400 })
   await refutation.look()
   return { line, refutation }
@@ -162,4 +163,37 @@ test('when the edge sinks, the mistake stands refuted only if better moves would
     if (now < refutation.hold) seen[refutation.isSunk ? 'sunk' : 'refuted']++
   }
   assert.ok(seen.sunk > 10 && seen.refuted > 10, JSON.stringify(seen))
+})
+
+const WORTH = { p: 1, n: 3, b: 3, r: 5, q: 9 }
+const capturesFirst = key => boardAt(key).moves({ verbose: true })
+  .sort((a, b) => (WORTH[b.captured] ?? 0) - (WORTH[a.captured] ?? 0)).map(m => m.lan)
+
+// What Black has won since the start, less what White has.
+const wonBy = history => history.reduce((sum, { from, uci }) => {
+  const { captured, color } = boardAt(from).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
+  return sum + (color === 'b' ? 1 : -1) * (WORTH[captured] ?? 0)
+}, 0)
+
+test('a refutation that holds ends once it has won two pawns or more, but not after a single move', async () => {
+  const seen = { won: 0, long: 0, early: 0 }
+  const hangsBishop = ['e2e4', 'd7d6', 'f1a6']
+  for (let seed = 1; seed <= 30; seed++) for (const moves of [['g2g4'], hangsBishop]) {
+    const analyst = worldOf(seed, 160, 500, capturesFirst)
+    const random = seeded(seed * 7919)
+    const { line, refutation } = await refutationIn(analyst, moves)
+    while (!refutation.done) {
+      const moves = analyst.graded(line.key)
+      await refutation.play(moves[Math.floor(random() * moves.length)].uci)
+      if (refutation.done) break
+      await refutation.reply()
+      const { held } = refutation
+      const hasWon = wonBy(line.history) >= 2
+      if (line.isOver) break
+      assert.equal(refutation.done, held >= RECOVERY_MOVES || (held >= 2 && hasWon), `seed ${seed}, move ${held}`)
+      if (hasWon && held < 2) seen.early++
+      if (refutation.done) seen[hasWon ? 'won' : 'long']++
+    }
+  }
+  assert.ok(Object.values(seen).every(count => count > 3), JSON.stringify(seen))
 })

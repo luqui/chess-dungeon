@@ -1,10 +1,12 @@
-import { applyUci, boardAt, centipawns, winPercent } from './book.js'
+import { applyUci, boardAt, centipawns, materialLead, turnOf, winPercent } from './book.js'
 import { isAsGood } from './judgement.js'
 
 // Holding the refutation this long proves the point even if the board stays messy.
 export const RECOVERY_MOVES = 6
 // One good move could be luck, or the only sensible one.
 const MIN_RECOVERY_MOVES = 2
+// Winning this many pawns' worth of pieces shows what was wrong with the mistake.
+const DECISIVE_GAIN = 2
 
 // The trainee takes the other side and refutes their own mistake, the last move of
 // `line`, which brought them from `best` to `cp`.
@@ -106,7 +108,14 @@ export class Refutation {
   async #isProven() {
     const { analyst, line, hold, held } = this
     if (held >= RECOVERY_MOVES || this.isSunk) return true
-    return held >= MIN_RECOVERY_MOVES && analyst.isStable(line.key, hold)
+    return held >= MIN_RECOVERY_MOVES && (this.#gain >= DECISIVE_GAIN || analyst.isStable(line.key, hold))
+  }
+
+  // What the refuting side has won since before the mistake, in pawns.
+  get #gain() {
+    const { key, history } = this.line
+    const side = turnOf(key)
+    return materialLead(key, side) - materialLead(history[this.at].from, side)
   }
 
   // Whether the trainee has given away as much as is missing.
