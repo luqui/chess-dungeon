@@ -66,6 +66,7 @@ export const climb = halls => `\u2191 Climb \u00b7 ${halls} to town`
 
 export const pointing = {
   home: { title: 'To town', detail: 'You climb the last stair.', tone: '' },
+  portal: { title: 'Step through', detail: 'The portal takes you and your elos to town.', tone: 'good' },
   back: { title: 'Climb', detail: 'One hall closer to town.', tone: '' },
   move: (san, isCleared) => ({ title: `Play ${san}`, detail: isCleared ? 'You have cleared this room.' : 'You have not cleared this room.', tone: '' }),
   reply: (san, isCleared) => ({ title: `Follow ${san}`, detail: isCleared ? 'You have cleared this room.' : 'You have not cleared this room.', tone: '' }),
@@ -145,7 +146,7 @@ export const rules = (goal, hearts) => [
   ['Safe', 'Few players at your level would go wrong here. Reaching safe ground clears the rooms behind you, but they only stay cleared if you get home. You may climb or go deeper.'],
   ['Danger', 'Players at your level often fall behind here. A chance to win is no danger. You must play on until it is safe. You keep the elos you earn there only if you get out.'],
   ['Ambush', 'You pass through halls where the opponent is to move. When you leave one, up or down, they may choose another reply. If it leads into danger, you are caught in it.'],
-  ['Portal', 'A big advantage on safe ground opens a portal straight to town. No move earns elos in that room, or beyond it.'],
+  ['Portal', 'A big advantage on safe ground opens a portal straight to town, at the end of the hall. Click it to step through. No move earns elos in that room, or beyond it.'],
   ['Mistake', 'A move that gives away a big advantage. It costs a heart. Then you switch sides and must refute it. An arrow shows you any move that most somewhat stronger players would miss. Book moves never count.'],
   ['Hearts', `You set out with ${hearts}. Each mistake costs one, and so does each move that fails in a refutation. You get them all back in town.`],
   ['Death', 'You die when you run out of hearts, or are checkmated. You drop your elos where you fell, and the rooms of that run go dark. Reach that position to pick them up. They stay there until you do.'],

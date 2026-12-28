@@ -1,9 +1,9 @@
 import { randomFrom } from './chance.js'
-import { BAY, DOOR, FLOOR, HEAP, Halls, PITCH, STAIR, WALL } from './halls.js'
+import { BAY, DOOR, FLOOR, HEAP, Halls, PITCH, PORTAL, STAIR, WALL } from './halls.js'
 import { DIAMOND, drawHeap, drawLoot } from './loot.js'
 import {
-  COLD, GOLD, Light, arch, archway, arrow, boards, box, candle, candlelight, dangerlight, flicker, glow, lanternlight, openDoor, pawn, portcullis, shade, shutDoor, steps,
-  styleAt, textured, write,
+  COLD, GOLD, Light, MAGIC, arch, archway, arrow, boards, box, candle, candlelight, dangerlight, flicker, glow, lanternlight, openDoor, pawn, portcullis, shade, shutDoor, steps,
+  styleAt, textured, vortex, write,
 } from './masonry.js'
 import { BEST, BRILLIANT } from './merit.js'
 import { Walk } from './walk.js'
@@ -13,6 +13,8 @@ export const STEP_MS = 700
 const PACE = 0.25
 // How fast they climb the stair to town, per millisecond, and how long that takes at most.
 const CLIMB = { pace: PITCH / STEP_MS, longest: 1800 }
+// How long a portal takes to open.
+const OPENING_MS = 900
 // How long to wait between frames while nothing moves but the flames.
 const REST_MS = 70
 const LONGEST_FRAME_MS = 50
@@ -37,6 +39,7 @@ const idOf = line => line.join(' ')
 // - The door of a refuted move is boarded up, and has its name.
 // - Light comes from behind the doors of moves that pay: cold with a diamond for a brilliant move, and a line of gold for a best one.
 // - A heap with an arrow floats over the doors that lead to loot that was dropped, in the hall where the trainee is. It tells how many levels down that is.
+// - A portal stands in a chamber of its own, at the end of the hall that is away from the stair.
 export class HallsView {
   #walk = new Walk(STEP_MS)
   #light = new Light()
@@ -45,6 +48,8 @@ export class HallsView {
   #posts = new Map()
   // How far they still are from there.
   #away = 0
+  // How far the portals of halls have opened, from 0 to 1.
+  #portals = new Map()
   // The climb to town, as { risen, arrive }, or null. `risen` is how far they are above the first hall.
   #ascent = null
   #highlight = null
@@ -65,16 +70,17 @@ export class HallsView {
   // - `line` leads to the hall where the trainee is, and `doorsOf(line, taken)` gives the doors of a hall, as in halls.js and castle.js.
   // - `focus` is the element whose place on the page is clear.
   // - `isDanger` tells whether the trainee is in danger. The hall is red then, and those above are dark.
+  // - `hasPortal` tells whether there is a portal in the hall where the trainee is, or is null while that is not known.
   // - `isBarred` tells whether a grate is down on the way back.
   show(shown) {
     this.#endAscent()
     const isElsewhere = this.#shown?.castle !== shown.castle
-    if (isElsewhere) this.#posts.clear()
+    if (isElsewhere) for (const known of [this.#posts, this.#portals]) known.clear()
     if (idOf(this.#shown?.line ?? []) !== idOf(shown.line)) this.#leave(this.#shown?.line ?? [], shown.line)
     this.#shown = shown
     this.#fit()
     this.#walk.go(shown.line, isElsewhere || matchMedia('(prefers-reduced-motion: reduce)').matches)
-    this.halls = new Halls(shown.doorsOf, this.#walk.stops)
+    this.halls = new Halls(shown.doorsOf, this.#walk.stops, line => ease(this.#portals.get(idOf(line)) ?? 0))
     this.#request()
   }
 
@@ -113,8 +119,8 @@ export class HallsView {
     if (!this.view || !this.#walk.isDone) return null
     const { left, top } = this.element.getBoundingClientRect()
     const { line } = this.#shown
-    const { x, y } = this.halls.aim(line, this.view.width)
-    const { scale, middle, foot } = this.view
+    const { scale, middle, foot, width } = this.#viewAt(this.halls.zoomOf(line, this.view.width))
+    const { x, y } = this.halls.aim(line, width)
     return this.halls.stepAt(line, { x: (clientX - left) / scale - middle + x, y: (clientY - top) / scale - foot + y })
   }
 
@@ -126,8 +132,8 @@ export class HallsView {
     else this.#posts.delete(idOf(line))
   }
 
-  // The door where the trainee stands, or undefined at the stair.
-  #postIn({ line, doors }) { return doors.find(({ uci }) => uci === this.#posts.get(idOf(line))) }
+  // The door where the trainee stands, or undefined at the stair. It may be the portal.
+  #postIn({ line, doors }) { return [...doors, this.halls.portalOf(line)].find(door => door && door.uci === this.#posts.get(idOf(line))) }
 
   #standIn(hall) { return (this.#postIn(hall) ?? hall.bay).x }
 
@@ -175,6 +181,23 @@ export class HallsView {
     }
   }
 
+  // The view when all is shown smaller by `zoom`.
+  #viewAt(zoom) {
+    const { scale, density, width, middle, foot, panel } = this.view
+    return { scale: scale * zoom, density, width: width / zoom, middle: middle / zoom, foot: foot / zoom, panel: { width: panel.width / zoom, height: panel.height / zoom } }
+  }
+
+  // Opens or shuts the portal where the trainee is. Tells whether that goes on.
+  #turnPortal(ms) {
+    const { line, hasPortal } = this.#shown
+    const [id, target] = [idOf(line), Number(!!hasPortal)]
+    const open = this.#portals.get(id) ?? 0
+    if (hasPortal == null || open === target) return false
+    const step = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : ms / OPENING_MS
+    this.#portals.set(id, clamp(open + Math.sign(target - open) * step, 0, 1))
+    return true
+  }
+
   #request() {
     if (this.#timer) clearTimeout(this.#timer)
     this.#timer = null
@@ -188,19 +211,22 @@ export class HallsView {
         this.#lastFrame = null
         return
       }
+      const isTurning = this.#turnPortal(passed)
       this.#climb(passed)
       this.#clock = now / 1000
       this.#draw()
-      if (!this.#walk.isDone || this.#away || this.#ascent) return this.#request()
+      if (!this.#walk.isDone || this.#away || this.#ascent || isTurning) return this.#request()
       this.#lastFrame = null
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.#timer = setTimeout(() => this.#request(), REST_MS)
     })
   }
 
   #draw() {
-    const { context, halls, view: { scale, density, width, middle, foot, panel } } = this
+    const { context, halls } = this
     const { from, to, part } = this.#walk.place
     const t = ease(part)
+    const zoom = mix(halls.zoomOf(from, this.view.width), halls.zoomOf(to, this.view.width), t)
+    const { scale, density, width, middle, foot, panel } = this.#viewAt(zoom)
     const [a, b] = [halls.aim(from, width), halls.aim(to, width)]
     const origin = { x: middle - mix(a.x, b.x, t), y: foot - mix(a.y, b.y, t) }
     const deepest = from.length > to.length ? from : to
@@ -227,6 +253,7 @@ export class HallsView {
     context.translate(origin.x, origin.y)
     for (const item of shown) this.#drawStairs(item, scene)
     if (!shown[0].hall.line.length) this.#drawWayToTown(shown[0], origin)
+    for (const item of shown) this.#drawChamber(item)
     for (const item of shown) this.#drawHall(item)
     context.restore()
     this.#light.cast(context, { ...panel, scale: scale * density }, DUSK, layer => {
@@ -243,7 +270,7 @@ export class HallsView {
   // Where the trainee is between two halls. They cross the upper one to its door, take the stair into the bay below, and
   // cross that hall to where they stand.
   #place(from, to, t) {
-    const spotIn = (hall, x) => ({ x, y: (hall.sections.find(({ from, to }) => x >= from && x <= to) ?? hall.bay).foot + FLOOR - 5 })
+    const spotIn = (hall, x) => ({ x, y: (hall.sections.find(({ from, to }) => x >= from && x <= to) ?? hall.sections.at(-1)).foot + FLOOR - 5 })
     const { halls } = this
     if (from === to) {
       const spot = spotIn(halls.at(to), this.#standIn(halls.at(to)) + this.#away)
@@ -280,6 +307,41 @@ export class HallsView {
   #drawWayToTown({ hall: { bay, y }, style }, origin) {
     const top = Math.min(-origin.y, y - WALL - STAIR)
     steps(this.context, { x: bay.x, y: top, width: 18 }, { x: bay.x, y: y - WALL, width: 18 }, style)
+  }
+
+  // The chamber of a portal comes out of the end of the hall while that opens. It is only there while the trainee is.
+  #drawChamber({ hall, strength, presence, style }) {
+    const portal = this.halls.portalOf(hall.line)
+    if (!portal || !presence) return
+    const { context } = this
+    const { side } = hall
+    const width = PORTAL.width * this.halls.portalAt(hall.line)
+    const left = side > 0 ? portal.x - PORTAL.width / 2 : portal.x + PORTAL.width / 2 - width
+    const { foot } = portal
+    context.save()
+    context.globalAlpha = Math.min(1, strength * 1.6) * presence
+    context.beginPath()
+    context.rect(left - 5, foot - WALL - 5, width + 10, WALL + FLOOR + 10)
+    context.clip()
+    box(context, left - 5, foot - WALL - 5, width + 10, WALL + FLOOR + 10, textured(context, 'brick', 46, portal.x, foot))
+    box(context, left, foot - WALL, width, WALL, textured(context, style.stones[0], style.size, portal.x, foot))
+    box(context, left, foot, width, FLOOR, textured(context, style.floor, style.tile, hall.x, foot, 0.62))
+    shade(context, left, foot - WALL, width, WALL, [[0, 'rgba(4,3,8,.7)'], [0.4, 'rgba(4,3,8,.2)'], [1, 'rgba(4,3,8,.5)']])
+    shade(context, left, foot, width, FLOOR, [[0, 'rgba(0,0,0,.6)'], [0.45, 'rgba(0,0,0,.05)'], [1, 'rgba(0,0,0,.45)']])
+    arch(context, portal.x, foot, portal.width, DOOR.height, 3.5, 0)
+    context.restore()
+  }
+
+  #drawPortal(portal, open, isPointedAt) {
+    const { context } = this
+    context.save()
+    context.globalAlpha *= open
+    vortex(context, portal.x, portal.foot, portal.width, DOOR.height, this.#clock, open)
+    context.globalCompositeOperation = 'lighter'
+    glow(context, portal.x, portal.foot - DOOR.height / 2, 40, MAGIC, isPointedAt ? 0.6 : 0.3)
+    glow(context, portal.x, portal.foot + 6, 30, MAGIC, 0.7, 0.3)
+    context.restore()
+    if (isPointedAt) this.#outline(portal.x, portal.foot, portal.width)
   }
 
   #drawHall({ hall, strength, style, isWay }) {
@@ -331,7 +393,9 @@ export class HallsView {
     const { isDanger } = this.#shown
     const pulse = this.#pulse
     lanternlight(layer, trainee.x, trainee.y - 14, 130, 0.95 * flicker(this.#clock, 0), 0.75)
-    for (const { hall, strength, isHere, isWay } of shown) {
+    for (const { hall, strength, presence, isHere, isWay } of shown) {
+      const portal = this.halls.portalOf(hall.line)
+      if (portal && presence) glow(layer, portal.x, portal.foot - 14, 85, MAGIC, this.halls.portalAt(hall.line) * presence * flicker(this.#clock, 3))
       const isShutOff = isDanger && !isHere
       if (isHere && isDanger) {
         dangerlight(layer, hall.x, hall.y - 12, 250, 0.8 * strength * pulse, 0.45)
@@ -375,6 +439,13 @@ export class HallsView {
       const isToLoot = isPointedAt && !!this.#highlight.depthOfGrave
       if (door.depthOfGrave && presence) this.#drawGrave(door.x, door.foot - DOOR.height, door.depthOfGrave, presence, isToLoot)
       if (isPointedAt && !isToLoot) this.#outline(door.x, door.foot, door.width)
+    }
+    const portal = this.halls.portalOf(hall.line)
+    if (portal && presence) {
+      context.save()
+      context.globalAlpha *= presence
+      this.#drawPortal(portal, this.halls.portalAt(hall.line), isPlace && !!this.#highlight?.portal)
+      context.restore()
     }
     if (isPlace && isBarred) portcullis(context, hall.bay.x, hall.bay.foot, BAY - 3, WALL, this.#pulse)
     else if (isPlace && this.#highlight?.back) this.#outline(hall.bay.x, hall.bay.foot, BAY - 6)

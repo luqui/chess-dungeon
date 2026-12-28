@@ -114,6 +114,51 @@ test('on the way to town the trainee climbs out of view, step by step, and start
   }
 })
 
+test('a portal opens beside the hall, smoothly, and is in the clear with all of the doors on every screen', () => {
+  let widest = 0
+  for (const [name, [panel, clearing]] of Object.entries(SCREENS)) {
+    const page = fakePage(panel)
+    const { castle, lines } = walker(6, 12, { wander: 0.1 })
+    const view = new HallsView(page.element)
+    const doorsOf = (line, taken) => castle.doors(line, taken)
+    const show = (line, hasPortal) => view.show({ line, castle, doorsOf, hasPortal, focus: { getBoundingClientRect: () => clearing } })
+    for (const whole of lines.slice(0, 5)) for (let ply = 1; ply <= whole.length; ply++) {
+      const line = whole.slice(0, ply)
+      const context = `${name}, ${line.join(' ')}`
+      show(line, null)
+      page.run(ply === 1 ? 9000 : 2500)
+      const isPortal = (x, y) => !!view.stepAt(x, y)?.portal
+      const row = () => Array.from({ length: Math.ceil(clearing.width) }, (_, i) => clearing.left + i)
+      const top = () => panel.top + (view.view.foot - 20) * view.view.scale
+      assert.ok(!row().some(x => isPortal(x, top())), context)
+      show(line, true)
+      const doors = doorsOf(line)
+      const signsIn = texts => (doors.length ? texts.slice(-doors.length) : [])
+      let last = signsIn(page.run(20))
+      for (let i = 0; i < 48; i++) {
+        const now = signsIn(page.run(20))
+        now.forEach(({ x }, j) => assert.ok(Math.abs(x - last[j].x) < 8, `${context}: a jump of ${x - last[j].x}`))
+        last = now
+      }
+      widest = Math.max(widest, doors.length)
+      const place = row().filter(x => isPortal(x, top()))
+      assert.ok(place.length >= Math.min(24, clearing.height / 5), `${context}: ${place.length}`)
+      last.forEach(({ x, y }, i) => {
+        assert.ok(panel.left + x > clearing.left && panel.left + x < clearing.left + clearing.width, context)
+        assert.deepEqual(view.stepAt(panel.left + x, panel.top + y), view.halls.stepBy(doors[i]), context)
+      })
+      const [bay, portal] = [view.halls.at(line).bay, view.halls.portalOf(line)]
+      const outwards = Math.sign(portal.x - bay.x)
+      doors.forEach(() => view.sidle(outwards))
+      assert.deepEqual(view.sidle(outwards), { portal: true }, 'the keys lead there too')
+      show(line, false)
+      page.run(1500)
+      assert.equal(view.halls.portalOf(line), null)
+    }
+  }
+  assert.ok(widest > 6)
+})
+
 test('nobody waits for a climb that cannot be seen', async () => {
   const [panel, clearing] = SCREENS.phone
   const { castle } = walker(1, 0)

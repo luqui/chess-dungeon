@@ -5,6 +5,7 @@ const TEXTURE_SIZE = 320
 const FONT = '"Grenze Gotisch", Georgia, serif'
 export const GOLD = '255,176,70'
 export const COLD = '130,205,240'
+export const MAGIC = '120,150,255'
 const FLAME = '255,160,74'
 const LANTERN = '255,176,96'
 const RED = '255,70,40'
@@ -142,6 +143,28 @@ export function steps(context, from, to, { floor, tile, tread = 3.6, bend = t =>
     box(context, x, y + height / 2, width, height / 2 + 0.3, 'rgba(0,0,0,.6)')
   }
   context.globalAlpha = globalAlpha
+}
+
+// A doorway of light that turns, `open` from 0 to 1.
+export function vortex(context, x, foot, width, height, seconds, open) {
+  const middle = foot - height / 2
+  context.save()
+  archway(context, x, foot, width, height)
+  context.clip()
+  box(context, x - width / 2, foot - height, width, height, '#0a0a2a')
+  context.globalCompositeOperation = 'lighter'
+  glow(context, x, middle, height * 0.75 * open, MAGIC, 0.95)
+  context.lineCap = 'round'
+  for (let i = 0; i < 9; i++) {
+    const size = open * (i + 1) / 9
+    const turn = seconds * (2.6 - 0.2 * i) + i * 2.4
+    context.beginPath()
+    context.ellipse(x, middle, size * width * 0.55, size * height * 0.55, 0, turn, turn + 2.2)
+    Object.assign(context, { strokeStyle: `rgba(${i % 3 ? MAGIC : '225,235,255'},${0.85 - 0.05 * i})`, lineWidth: 1.7 })
+    context.stroke()
+  }
+  glow(context, x, middle, 11 * open, '240,245,255', 0.95)
+  context.restore()
 }
 
 // A round glow, which is flatter if `squash` is less than 1.

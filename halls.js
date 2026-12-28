@@ -5,6 +5,8 @@ export const WALL = 54, FLOOR = 25, STAIR = 35, PITCH = WALL + FLOOR + STAIR
 export const DOOR = { width: 26, height: 42 }
 // The heap that marks the way to dropped loot: how far its middle is above the door, and how far from there one may point at it.
 export const HEAP = { above: 12, reach: 14 }
+// The chamber of a portal, beyond the end of a hall that is away from its stair.
+export const PORTAL = { width: 46, door: 28 }
 // The widest that a hall gets.
 export const WIDEST = 347
 // The bay at one end of a hall, where the stair comes down.
@@ -27,10 +29,12 @@ const chance = (name, line) => chanceOf(`${name} ${line.join(' ')}`)
 // `doorsOf(line, taken)` gives the doors of a hall, which have a `uci` each, from left to right. The `taken` moves from
 // there are those of the `ways`, which are lines, and must be among them. Only halls on these ways exist. The origin is the middle of
 // the first hall, at the foot of its wall, and `y` grows downwards.
+//
+// `portalAt(line)` tells how far the portal of a hall has opened, from 0 to 1.
 export class Halls {
   #known = new Map()
 
-  constructor(doorsOf, ways) { Object.assign(this, { doorsOf, ways }) }
+  constructor(doorsOf, ways, portalAt = () => 0) { Object.assign(this, { doorsOf, ways, portalAt }) }
 
   // A hall, as { line, x, y, half, doors, sections, bay, stair }.
   // - `x` is its middle, and `half` is half its width.
@@ -84,10 +88,28 @@ export class Halls {
     return sections
   }
 
+  // The portal of a hall, as a door with `isPortal`, or null.
+  portalOf(line) {
+    if (!this.portalAt(line)) return null
+    const { x, half, side, sections } = this.at(line)
+    return { uci: 'portal', isPortal: true, x: x + side * (half + PORTAL.width / 2), foot: sections.at(-1).foot, width: PORTAL.door }
+  }
+
+  // The middle of a hall and half its width, with the chamber of its portal as far as that is open.
+  #reach(line) {
+    const { x, half, side } = this.at(line)
+    const more = this.portalAt(line) * PORTAL.width / 2
+    return { x: x + side * more, half: half + more }
+  }
+
+  // How much smaller than usual a hall has to be shown, so that it fits a view of some width with its portal.
+  zoomOf(line, width) { return this.portalAt(line) ? Math.min(1, width / (2 * this.#reach(line).half + 8)) : 1 }
+
   // The middle of a view of some width on a hall. It has the whole hall, and the way back. Where there is space to
   // spare, it leans to the hall above.
   aim(line, width) {
-    const { x, y, half, stair } = this.at(line)
+    const { y, stair } = this.at(line)
+    const { x, half } = this.#reach(line)
     if (!stair) return { x, y }
     const slack = Math.max(0, width / 2 - 4 - half)
     const lean = clamp(this.at(line.slice(0, -1)).x, x - slack, x + slack)
@@ -95,7 +117,7 @@ export class Halls {
   }
 
   // What pointing at a place means to someone in a hall: an open or boarded-up door, as { uci }, a shut one, as { fog: true } with its `uci` unless that is hidden,
-  // or the way back, as { back: true }. The heap over an open door is { uci, depthOfGrave }, which leads all the way down to the loot. Everything else above the hall is the way back, and so is its stair.
+  // the portal, as { portal: true }, or the way back, as { back: true }. The heap over an open door is { uci, depthOfGrave }, which leads all the way down to the loot. Everything else above the hall is the way back, and so is its stair.
   stepAt(line, { x, y }) {
     const { half, doors, bay, ...hall } = this.at(line)
     const back = line.length ? { back: true } : null
@@ -104,6 +126,8 @@ export class Halls {
     if (marked) return this.stepToLoot(marked)
     if (y < hall.y - WALL - RISE) return back
     if (Math.abs(x - bay.x) <= BAY / 2 && y < hall.y + FLOOR) return back
+    const portal = this.portalOf(line)
+    if (portal && Math.abs(x - portal.x) < PORTAL.width / 2 && y < hall.y + FLOOR + RISE) return this.stepBy(portal)
     if (Math.abs(x - hall.x) > half + REACH || y > hall.y + FLOOR + STAIR) return null
     const door = doors.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a), { x: Infinity })
     if (Math.abs(door.x - x) > door.width / 2 + REACH) return null
@@ -115,13 +139,13 @@ export class Halls {
     return step.fog ? step : { ...step, depthOfGrave: door.depthOfGrave }
   }
 
-  // What it means to go through a door.
-  stepBy({ uci, isOpen, isRefuted, isHidden }) { return isOpen || isRefuted ? { uci } : isHidden ? { fog: true } : { fog: true, uci } }
+  // What it means to go through a door, or the portal.
+  stepBy({ uci, isOpen, isRefuted, isHidden, isPortal }) { return isPortal ? { portal: true } : isOpen || isRefuted ? { uci } : isHidden ? { fog: true } : { fog: true, uci } }
 
-  // The door next to another in a hall, to the right if `direction` is 1 or to the left if it is -1. Null is the stair.
+  // The door next to another in a hall, or the portal, to the right if `direction` is 1 or to the left if it is -1. Null is the stair.
   beside(line, uci, direction) {
     const { doors, bay } = this.at(line)
-    const spots = [{ uci: null, x: bay.x }, ...doors].sort((a, b) => a.x - b.x)
+    const spots = [{ uci: null, x: bay.x }, ...doors, this.portalOf(line)].filter(Boolean).sort((a, b) => a.x - b.x)
     const at = spots.findIndex(spot => spot.uci === uci)
     return spots[clamp(at + direction, 0, spots.length - 1)].uci
   }

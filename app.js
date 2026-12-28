@@ -445,6 +445,7 @@ function showHalls(history) {
   const castle = castleOf(dungeon, guessFrom)
   hallsView.show({
     line, castle: dungeon, focus: $('clearing'), isDanger: game.isInDanger, isBarred: game.isInDanger && !!game.footing,
+    hasPortal: game.footing ? game.free && game.footing.portal : null,
     doorsOf: (moves, taken) => castle.doors(moves, taken),
   })
 }
@@ -515,7 +516,8 @@ function preview(step) {
   const isPlace = !!step && (!!step.uci || (!!step.back && game.free))
   if (!isPlace) render()
   hallsView.highlight(step)
-  if (step?.fog) say(pointing.fog)
+  if (step?.portal) say(pointing.portal)
+  else if (step?.fog) say(pointing.fog)
   else if (step && !isPlace) say(pointing.stuck)
   if (!isPlace) return
   const { history, key } = game
@@ -545,6 +547,7 @@ async function go(step) {
   return result
 }
 const goBack = () => run(() => go(trip => trip.back()))
+const takePortal = () => run(async () => follow(game, await game.takePortal()))
 const letThemMove = () => run(() => go(trip => trip.reply()))
 const walkThrough = uci => (game.myTurn ? attempt(uci, true) : go(trip => trip.walk(uci)))
 
@@ -560,14 +563,15 @@ function travel(step) {
   if (!mayTravel() || step.fog) return
   if (previewed) render()
   hallsView.highlight(null)
-  if (step.depthOfGrave) goToLoot(step.uci)
+  if (step.portal) takePortal()
+  else if (step.depthOfGrave) goToLoot(step.uci)
   else if (step.uci) run(() => walkThrough(step.uci))
   else if (game.free) goBack()
 }
 
 const pointer = watchPointer($('explored'), {
   targetAt: (x, y) => (mayTravel() ? hallsView.stepAt(x, y) : null),
-  same: (a, b) => a?.uci === b?.uci && a?.back === b?.back && a?.fog === b?.fog && a?.depthOfGrave === b?.depthOfGrave,
+  same: (a, b) => a?.uci === b?.uci && a?.back === b?.back && a?.portal === b?.portal && a?.fog === b?.fog && a?.depthOfGrave === b?.depthOfGrave,
   preview, act: travel,
 })
 
@@ -623,7 +627,7 @@ function flip() {
   render()
 }
 $('flip').addEventListener('click', flip)
-$('portal').addEventListener('click', () => run(async () => follow(game, await game.takePortal())))
+$('portal').addEventListener('click', takePortal)
 const goOn = () => (dungeon ? enterTown(game) : practise())
 $('again').addEventListener('click', goOn)
 $('practise').addEventListener('click', practise)
