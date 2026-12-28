@@ -3,6 +3,8 @@ import { chanceOf, randomFrom } from './chance.js'
 // The sizes of a hall seen from the front: its wall, its floor, and the stair down to the next one.
 export const WALL = 54, FLOOR = 25, STAIR = 35, PITCH = WALL + FLOOR + STAIR
 export const DOOR = { width: 26, height: 42 }
+// The heap that marks the way to dropped loot: how far its middle is above the door, and how far from there one may point at it.
+export const HEAP = { above: 12, reach: 14 }
 // The widest that a hall gets.
 export const WIDEST = 347
 // The bay at one end of a hall, where the stair comes down.
@@ -93,16 +95,24 @@ export class Halls {
   }
 
   // What pointing at a place means to someone in a hall: an open or boarded-up door, as { uci }, a shut one, as { fog: true } with its `uci` unless that is hidden,
-  // or the way back, as { back: true }. Everything above the hall is the way back, and so is its stair.
+  // or the way back, as { back: true }. The heap over an open door is { uci, depthOfGrave }, which leads all the way down to the loot. Everything else above the hall is the way back, and so is its stair.
   stepAt(line, { x, y }) {
     const { half, doors, bay, ...hall } = this.at(line)
     const back = line.length ? { back: true } : null
+    const marked = doors.find(door => door.depthOfGrave && Math.abs(door.x - x) <= Math.min(HEAP.reach, door.width / 2 + GAP / 2) &&
+      Math.abs(door.foot - DOOR.height - HEAP.above - y) <= HEAP.reach)
+    if (marked) return this.stepToLoot(marked)
     if (y < hall.y - WALL - RISE) return back
     if (Math.abs(x - bay.x) <= BAY / 2 && y < hall.y + FLOOR) return back
     if (Math.abs(x - hall.x) > half + REACH || y > hall.y + FLOOR + STAIR) return null
     const door = doors.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a), { x: Infinity })
     if (Math.abs(door.x - x) > door.width / 2 + REACH) return null
     return this.stepBy(door)
+  }
+
+  stepToLoot(door) {
+    const step = this.stepBy(door)
+    return step.fog ? step : { ...step, depthOfGrave: door.depthOfGrave }
   }
 
   // What it means to go through a door.

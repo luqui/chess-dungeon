@@ -1,5 +1,5 @@
 import { randomFrom } from './chance.js'
-import { BAY, DOOR, FLOOR, Halls, PITCH, STAIR, WALL } from './halls.js'
+import { BAY, DOOR, FLOOR, HEAP, Halls, PITCH, STAIR, WALL } from './halls.js'
 import { DIAMOND, drawHeap, drawLoot } from './loot.js'
 import {
   COLD, GOLD, Light, arch, archway, arrow, boards, box, candle, candlelight, dangerlight, flicker, glow, lanternlight, openDoor, pawn, portcullis, shade, shutDoor, steps,
@@ -8,7 +8,7 @@ import {
 import { BEST, BRILLIANT } from './merit.js'
 import { Walk } from './walk.js'
 
-const STEP_MS = 700
+export const STEP_MS = 700
 // How fast the trainee walks along a hall, per millisecond.
 const PACE = 0.25
 // How long to wait between frames while nothing moves but the flames.
@@ -372,7 +372,7 @@ export class HallsView {
   // Marks the way down to loot that was dropped `depth` levels below, over a door whose top is at a place.
   #drawGrave(x, top, depth, alpha) {
     const { context } = this
-    const y = top - 12 + 2.5 * Math.sin(this.#clock * 2.5)
+    const y = top - HEAP.above + 2.5 * Math.sin(this.#clock * 2.5)
     context.save()
     context.globalAlpha *= alpha
     context.globalCompositeOperation = 'lighter'

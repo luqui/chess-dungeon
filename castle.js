@@ -1,4 +1,4 @@
-import { START, applyUci, turnOf } from './book.js'
+import { START, applyUci, boardAt, turnOf } from './book.js'
 import { chanceOf } from './chance.js'
 import { goodOptions } from './judgement.js'
 import { GOOD } from './merit.js'
@@ -56,6 +56,14 @@ export class Castle {
       const isRefuted = refuted.includes(uci)
       return { uci, san, key: next, isOpen, isRefuted, isHidden: isMine && !isOpen && !isRefuted, isCleared: isOpen && this.dungeon.isCleared(next), loot: offers[uci] ?? 0, depthOfGrave: this.waysToGraves.has(next) ? this.waysToGraves.get(next) + 1 : null, order: orderOf(key, uci) }
     }).sort((a, b) => a.order - b.order)
+  }
+
+  // The only move from the hall at the end of a line that leads to dropped loot, or null if there are none or several, or
+  // if the trainee should not go there unasked.
+  towardLoot(line) {
+    const [door, ...others] = this.doors(line).filter(d => d.depthOfGrave)
+    if (!door || others.length || !door.isOpen || door.isRefuted || boardAt(door.key).isCheckmate()) return null
+    return door.uci
   }
 
   #good(key, merits) {

@@ -7,6 +7,7 @@ import { Book, START, applyUci, boardAt, other, turnOf, winPercent } from './boo
 import { Castle } from './castle.js'
 import { celebrate, prepareScene } from './ceremony.js'
 import { listenTo } from './cues.js'
+import { descend } from './descent.js'
 import { Dungeon } from './dungeon.js'
 import { drawDungeon, drawStake } from './dungeonview.js'
 import { GOAL, HEARTS, Quest } from './quest.js'
@@ -15,7 +16,7 @@ import { Engine } from './engine.js'
 import { Expedition } from './expedition.js'
 import { Explorer } from './explorer.js'
 import { Game } from './game.js'
-import { HallsView } from './hallsview.js'
+import { HallsView, STEP_MS } from './hallsview.js'
 import { givesAway, goodOptions } from './judgement.js'
 import { levelInfo, ratingAbove } from './levels.js'
 import { Line } from './line.js'
@@ -242,8 +243,8 @@ function setBusy(value) {
   document.body.classList.toggle('thinking', value)
 }
 
-// Plays a move of the trainee, on the board or by walking through its door.
-const attempt = (uci, isWalking = false) => run(async () => {
+// Plays a move of the trainee, on the board or by walking through its door. Resolves to its result.
+async function attempt(uci, isWalking = false) {
   const current = game
   const { key: from } = current
   const { key, san } = applyUci(from, uci)
@@ -265,7 +266,8 @@ const attempt = (uci, isWalking = false) => run(async () => {
     remark = remarks.repaired(san, reviewed.san)
   }
   await follow(current, result)
-})
+  return result
+}
 
 // What there is to say about a move, with its `cost` if the book has it though it is bad.
 function judged(from, uci, san, seen) {
@@ -493,31 +495,43 @@ function preview(step) {
   const { san } = applyUci(key, step.uci)
   if (step.fog) return say(pointing.unmet(san))
   if (dungeon.refuted(key).includes(step.uci)) return say(pointing.refuted(san))
+  if (step.depthOfGrave) return say(pointing.loot(step.depthOfGrave))
   const isCleared = dungeon.isCleared(keys.at(-1))
   say(game.myTurn ? pointing.move(san, isCleared) : pointing.reply(san, isCleared))
 }
 
 // Goes somewhere by `step(game)`, without a move by the trainee.
-const go = step => run(async () => {
+async function go(step) {
   const current = game
   remark = {}
-  await follow(current, await step(current))
-})
-const goBack = () => go(trip => trip.back())
-const letThemMove = () => go(trip => trip.reply())
+  const result = await step(current)
+  await follow(current, result)
+  return result
+}
+const goBack = () => run(() => go(trip => trip.back()))
+const letThemMove = () => run(() => go(trip => trip.reply()))
+const walkThrough = uci => (game.myTurn ? attempt(uci, true) : go(trip => trip.walk(uci)))
+
+function goToLoot(uci) {
+  const current = game
+  return run(() => descend(current, uci, {
+    towardLoot: line => (game === current ? castleOf(dungeon, guessFrom).towardLoot(line) : null),
+    walk: walkThrough, rest: () => wait(STEP_MS),
+  }))
+}
 
 function travel(step) {
   if (!mayTravel() || step.fog) return
   if (previewed) render()
   hallsView.highlight(null)
-  if (step.uci && game.myTurn) attempt(step.uci, true)
-  else if (step.uci) go(trip => trip.walk(step.uci))
+  if (step.depthOfGrave) goToLoot(step.uci)
+  else if (step.uci) run(() => walkThrough(step.uci))
   else if (game.free) goBack()
 }
 
 const pointer = watchPointer($('explored'), {
   targetAt: (x, y) => (mayTravel() ? hallsView.stepAt(x, y) : null),
-  same: (a, b) => a?.uci === b?.uci && a?.back === b?.back && a?.fog === b?.fog,
+  same: (a, b) => a?.uci === b?.uci && a?.back === b?.back && a?.fog === b?.fog && a?.depthOfGrave === b?.depthOfGrave,
   preview, act: travel,
 })
 
@@ -542,10 +556,10 @@ board.enableMoveInput(event => {
     case INPUT_EVENT_TYPE.validateMoveInput: {
       const [move, ...others] = legalMoves(event.squareFrom, event.squareTo)
       if (!move) return false
-      if (!others.length) queueMicrotask(() => attempt(move.lan))
+      if (!others.length) queueMicrotask(() => run(() => attempt(move.lan)))
       else board.showPromotionDialog(event.squareTo, game.side, ({ piece }) => {
         const chosen = piece && [move, ...others].find(m => m.promotion === piece[1])
-        if (chosen) attempt(chosen.lan)
+        if (chosen) run(() => attempt(chosen.lan))
       })
       return false
     }
