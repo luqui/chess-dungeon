@@ -1,3 +1,4 @@
+import { MOST } from './combo.js'
 import { Speaker } from './speaker.js'
 
 const speaker = new Speaker()
@@ -7,6 +8,7 @@ const SECTIONS = {
   'On the board': [row('Move', 'move'), row('Capture', 'capture'), row('Check', 'check')],
   'In the dungeon': [
     ['Elos', [1, 3, 10, 40, 100].map(count => [count, () => speaker.play({ kind: 'loot', count })])],
+    ['Multiplier', Array.from({ length: MOST - 1 }, (_, i) => [`×${i + 2}`, () => speaker.play({ kind: 'multiplier', count: i + 2 })])],
     row('Portal', 'portal'), row('Ambush', 'ambush'), row('Mistake', 'mistake'), row('Death', 'death'), row('New level', 'level'),
   ],
 }

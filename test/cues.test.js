@@ -4,7 +4,7 @@ import { cueOfStep, listenTo } from '../cues.js'
 import { Line } from '../line.js'
 
 const goal = 500
-const trip = ({ carried = 0, ...rest } = {}) => ({ recovery: null, outcome: null, footing: null, free: false, history: [], dungeon: { quest: { carried, goal } }, ...rest })
+const trip = ({ carried = 0, multiplier = 1, ...rest } = {}) => ({ recovery: null, outcome: null, footing: null, free: false, history: [], dungeon: { quest: { carried, multiplier, goal } }, ...rest })
 
 // What is heard as a game goes through some states, looking at each of them twice.
 function heard(first, ...states) {
@@ -23,6 +23,14 @@ test('each key event is heard once, as what it is', () => {
   assert.deepEqual(heard(trip({ hearts: 3 }), trip({ hearts: 2, recovery }), trip({ hearts: 1, recovery })), [{ kind: 'mistake' }, { kind: 'mistake' }], 'and so is a slip')
   assert.deepEqual(heard(trip({ carried: 3, recovery }), trip({ recovery, outcome: { result: 'died', lost: 3 } })), [{ kind: 'death' }])
   assert.deepEqual(heard(trip({ carried: 3 }), trip({ outcome: { result: 'home', banked: 3 } })), [{ kind: 'loot', count: 3 }])
+})
+
+test('a multiplier is heard when it goes up, with the loot that raised it, and not when it falls', () => {
+  const loot = count => ({ kind: 'loot', count })
+  const rise = count => ({ kind: 'multiplier', count })
+  assert.deepEqual(heard(trip(), trip({ carried: 3, multiplier: 2 }), trip({ carried: 5, multiplier: 2 }), trip({ carried: 9, multiplier: 3 })), [loot(3), rise(2), loot(2), loot(4), rise(3)])
+  assert.deepEqual(heard(trip({ multiplier: 4 }), trip({ multiplier: 2, recovery: {} }), trip({ multiplier: 2 })), [{ kind: 'mistake' }])
+  assert.deepEqual(heard(trip({ multiplier: 4 }), trip({ multiplier: 4 })), [], 'coming back to a trip')
 })
 
 test('each ambush is heard once, with the loot that lies there', () => {

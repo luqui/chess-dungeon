@@ -1,17 +1,17 @@
-// The key events of a game, as cues for sounds: { kind: 'loot', count }, or a `kind` of 'portal',
-// 'mistake', 'ambush' or 'death' alone. The moves on the board are 'move', 'capture' or 'check'.
+// The key events of a game, as cues for sounds: { kind: 'loot', count }, { kind: 'multiplier', count }
+// for one that went up to `count`, or a `kind` of 'portal', 'mistake', 'ambush' or 'death' alone. The moves on the board are 'move', 'capture' or 'check'.
 
 // Whether a portal is open is null while that is not known.
 const portalIn = ({ footing, free }) => (footing ? !!free && !!footing.portal : null)
 
 const stateOf = game => ({
   recovery: game.recovery, hearts: game.hearts, ambushes: game.ambushes, outcome: game.outcome, portal: portalIn(game),
-  carried: game.dungeon?.quest.carried ?? 0, goal: game.dungeon?.quest.goal,
+  carried: game.dungeon?.quest.carried ?? 0, multiplier: game.dungeon?.quest.multiplier ?? 1, goal: game.dungeon?.quest.goal,
 })
 
 const loot = count => (count > 0 ? [{ kind: 'loot', count }] : [])
 
-function cuesBetween(before, { recovery, hearts, ambushes, outcome, portal, carried, goal }) {
+function cuesBetween(before, { recovery, hearts, ambushes, outcome, portal, carried, multiplier, goal }) {
   if (outcome) {
     if (before.outcome) return []
     if (outcome.result === 'died') return [{ kind: 'death' }]
@@ -21,7 +21,10 @@ function cuesBetween(before, { recovery, hearts, ambushes, outcome, portal, carr
   const isMistake = hearts === undefined ? recovery && recovery !== before.recovery : hearts < before.hearts
   if (isMistake) return [{ kind: 'mistake' }]
   const hasOpened = portal && before.portal === false
-  return [...(ambushes > before.ambushes ? [{ kind: 'ambush' }] : []), ...(hasOpened ? [{ kind: 'portal' }] : []), ...loot(carried - before.carried)]
+  return [
+    ...(ambushes > before.ambushes ? [{ kind: 'ambush' }] : []), ...(hasOpened ? [{ kind: 'portal' }] : []), ...loot(carried - before.carried),
+    ...(multiplier > before.multiplier ? [{ kind: 'multiplier', count: multiplier }] : []),
+  ]
 }
 
 // What is heard when the board goes from one line to another, given by their moves, or null. Only single steps are heard,

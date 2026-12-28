@@ -144,9 +144,24 @@ function loot(count, { coins }, random) {
   return master(fitting[Math.floor(random() * fitting.length)], 0.9)
 }
 
+// A plucked string, whose higher harmonics die away sooner.
+const pluck = (pitch, seconds) => make(seconds, t =>
+  Math.min(1, t / 0.003) * [1, 2, 3, 4, 5].reduce((sum, n) => sum + Math.sin(TAU * n * pitch * t) * Math.exp(-6.9 * n * t / seconds) / n, 0))
+
+const SCALE = [0, 2, 4, 5, 7, 9, 11]
+const degree = i => 12 * Math.floor(i / SCALE.length) + SCALE[i % SCALE.length]
+
+// A major chord, plucked upwards. It is one step of the scale higher for each multiplier, and waits for
+// the coins that it comes with to strike.
+function rise(multiplier) {
+  const root = degree(multiplier - 1) - 9
+  const run = mix([0, 4, 7, 12].map((n, i) => ({ sound: pluck(note(root + n), 1.1), at: 0.14 + 0.075 * i, gain: i === 3 ? 1 : 0.7 })))
+  return master(hall(run, { seconds: 1.2, wet: 0.3 }), 0.45)
+}
+
 // The sound of a cue, as in cues.js. The `recordings` are { coins, portal, move, capture, swords, ambush, level }, where the
 // first two `coins` are small and the others larger.
 export function soundOf({ kind, count }, recordings, random = Math.random) {
   const recorded = peak => (_, recordings) => master(recordings[kind], peak)
-  return { loot, portal: recorded(0.6), move: recorded(0.6), capture: recorded(0.7), check, ambush: recorded(0.45), level: recorded(0.8), mistake: stab, death: dirge }[kind](count, recordings, random)
+  return { loot, multiplier: rise, portal: recorded(0.6), move: recorded(0.6), capture: recorded(0.7), check, ambush: recorded(0.45), level: recorded(0.8), mistake: stab, death: dirge }[kind](count, recordings, random)
 }
