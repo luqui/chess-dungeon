@@ -121,7 +121,7 @@ export function glow(context, x, y, radius, rgb, alpha, squash = 1) {
 
 export const candlelight = (context, x, y, radius, alpha) => glow(context, x, y, radius, FLAME, alpha)
 export const lanternlight = (context, x, y, radius, alpha, squash) => glow(context, x, y, radius, LANTERN, alpha, squash)
-export const dangerlight = (context, x, y, radius, alpha) => glow(context, x, y, radius, RED, alpha)
+export const dangerlight = (context, x, y, radius, alpha, squash) => glow(context, x, y, radius, RED, alpha, squash)
 
 // How a flame flickers over time.
 export const flicker = (seconds, seed) => 1 + 0.07 * Math.sin(seconds * 8 + seed) + 0.05 * Math.sin(seconds * 19 + seed * 2.3)
@@ -184,14 +184,35 @@ export function pawn(context, x, y, size) {
   context.fill()
 }
 
-// An arrow that points down, or up if `turn` is -1, with its tip at a place.
-export function arrow(context, x, y, size, turn = 1) {
+// An arrow that points down, with its tip at a place.
+export function arrow(context, x, y, size) {
   context.beginPath()
-  for (const [dx, dy] of [[0, 0], [-1, -1], [-0.4, -1], [-0.4, -2], [0.4, -2], [0.4, -1], [1, -1]]) context.lineTo(x + dx * size, y + turn * dy * size)
+  for (const [dx, dy] of [[0, 0], [-1, -1], [-0.4, -1], [-0.4, -2], [0.4, -2], [0.4, -1], [1, -1]]) context.lineTo(x + dx * size, y + dy * size)
   context.closePath()
   Object.assign(context, { strokeStyle: 'rgba(12,6,2,.9)', lineWidth: 2, lineJoin: 'round', fillStyle: '#ffcf70' })
   context.stroke()
   context.fill()
+}
+
+// An iron grate, red hot from what is behind it, that has come down to `foot`.
+export function portcullis(context, x, foot, width, height, heat = 1) {
+  const top = foot - height
+  box(context, x - width / 2, top, width, height, 'rgba(24,2,2,.72)')
+  context.save()
+  context.globalCompositeOperation = 'lighter'
+  dangerlight(context, x, foot - height / 2, height * 0.75, 0.75 * heat)
+  context.restore()
+  const [across, down] = [4, 4]
+  for (const [grow, color] of [[1.4, '#160707'], [0, '#e8795c']]) {
+    for (let i = 0; i < across; i++) {
+      const at = x - width / 2 + (i + 0.5) * width / across
+      box(context, at - 1.1 - grow / 2, top, 2.2 + grow, height - 4, color)
+      context.beginPath()
+      for (const [dx, dy] of [[-2 - grow / 2, -5], [2 + grow / 2, -5], [0, grow]]) context.lineTo(at + dx, foot + dy)
+      context.fill()
+    }
+    for (let i = 0; i < down; i++) box(context, x - width / 2, top + (i + 0.4) * (height - 6) / down - grow / 2, width, 2 + grow, color)
+  }
 }
 
 // Writes in the middle of a place, no wider than `room`.

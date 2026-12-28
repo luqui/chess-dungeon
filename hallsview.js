@@ -2,7 +2,7 @@ import { randomFrom } from './chance.js'
 import { BAY, DOOR, FLOOR, Halls, PITCH, STAIR, WALL } from './halls.js'
 import { DIAMOND, drawHeap, drawLoot } from './loot.js'
 import {
-  COLD, GOLD, Light, archway, arrow, box, candle, candlelight, dangerlight, flicker, glow, lanternlight, openDoor, pawn, shade, shutDoor, steps,
+  COLD, GOLD, Light, archway, arrow, box, candle, candlelight, dangerlight, flicker, glow, lanternlight, openDoor, pawn, portcullis, shade, shutDoor, steps,
   styleAt, textured, write,
 } from './masonry.js'
 import { BEST, BRILLIANT } from './merit.js'
@@ -50,7 +50,7 @@ export class HallsView {
 
   // - `line` leads to the hall where the trainee is, and `doorsOf(line, taken)` gives the doors of a hall, as in halls.js and castle.js.
   // - `focus` is the element whose place on the page is clear.
-  // - `isDanger` tells whether the way back is barred, and `hasGraveAbove` whether dropped loot lies elsewhere.
+  // - `isDanger` tells whether the way back is barred. A grate is down there then, the hall is red, and those above are dark.
   show(shown) {
     const isElsewhere = this.#shown?.castle !== shown.castle
     if (idOf(this.#shown?.line ?? []) !== idOf(shown.line)) this.#highlight = null
@@ -244,13 +244,21 @@ export class HallsView {
     return { x: x - side * step / 2, y: foot - 27 }
   }
 
+  // How danger throbs.
+  get #pulse() { return 0.88 + 0.12 * Math.sin(this.#clock * 3) }
+
   #shine(layer, { shown, trainee }) {
     const { isDanger } = this.#shown
+    const pulse = this.#pulse
     lanternlight(layer, trainee.x, trainee.y - 14, 130, 0.95 * flicker(this.#clock, 0), 0.75)
     for (const { hall, strength, isHere, isWay } of shown) {
-      if (isHere) glow(layer, hall.x, hall.y - 12, 250, '214,164,124', 0.62 * strength, 0.4)
+      const isShutOff = isDanger && !isHere
+      if (isHere && isDanger) {
+        dangerlight(layer, hall.x, hall.y - 12, 250, 0.8 * strength * pulse, 0.45)
+        dangerlight(layer, hall.bay.x, hall.y - 20, 90, 0.9 * strength * pulse)
+      } else if (isHere) glow(layer, hall.x, hall.y - 12, 250, '214,164,124', 0.62 * strength, 0.4)
+      if (isShutOff) continue
       if (!hall.line.length) for (let y = hall.y - WALL; y > hall.y - 260; y -= 40) lanternlight(layer, hall.bay.x, y, 46, 0.4)
-      if (isHere && isDanger) dangerlight(layer, hall.bay.x, hall.y - 20, 80, 0.8 * strength)
       for (const door of hall.doors) {
         if (door.isCleared) {
           const { x, y } = this.#candleOf(hall, door)
@@ -268,10 +276,10 @@ export class HallsView {
   // What gives light itself, and what has to be read.
   #drawSigns({ hall, strength, isHere, isWay }, { here }) {
     const { context } = this
-    const { isDanger, hasGraveAbove } = this.#shown
+    const { isDanger } = this.#shown
     const isPlace = isHere && idOf(here) === idOf(this.#shown.line)
     context.save()
-    context.globalAlpha = strength * strength
+    context.globalAlpha = strength * strength * (isDanger && !isHere ? 0.35 : 1)
     this.#drawMist(hall)
     for (const door of hall.doors) {
       if (door.isCleared) {
@@ -282,12 +290,11 @@ export class HallsView {
       const y = door.foot - (door.loot === BRILLIANT ? 22 : 18)
       if (door.isOpen) write(context, door.san, door.x, y, { size: 18, room: door.width - 1, color: isWay(door.uci) ? COLORS.way : isHere ? COLORS.here : COLORS.past })
       else write(context, '?', door.x, y, { size: 19, color: isHere ? COLORS.shut : COLORS.shutPast })
-      if (door.hasGrave) this.#drawGrave(door.x, door.foot + 9, 1)
+      if (door.hasGrave) this.#drawGrave(door.x, door.foot + 9)
       if (isPlace && this.#highlight?.uci === door.uci) this.#outline(door.x, door.foot, door.width)
     }
-    if (isPlace && isDanger) this.#drawBars(hall.bay)
-    if (isPlace && hasGraveAbove) this.#drawGrave(hall.bay.x, hall.bay.foot - WALL + 12, -1)
-    if (isPlace && this.#highlight?.back) this.#outline(hall.bay.x, hall.bay.foot, BAY - 6)
+    if (isPlace && isDanger) portcullis(context, hall.bay.x, hall.bay.foot, BAY - 3, WALL, this.#pulse)
+    else if (isPlace && this.#highlight?.back) this.#outline(hall.bay.x, hall.bay.foot, BAY - 6)
     context.restore()
   }
 
@@ -325,8 +332,8 @@ export class HallsView {
     drawLoot(context, DIAMOND, x, foot - 7, 13, context.globalAlpha)
   }
 
-  // Marks the way to dropped loot: `turn` is 1 for down, and -1 for up.
-  #drawGrave(x, y, turn) {
+  // Marks the way down to dropped loot.
+  #drawGrave(x, y) {
     const { context } = this
     const bob = 1.5 * Math.sin(this.#clock * 4)
     context.save()
@@ -334,13 +341,7 @@ export class HallsView {
     glow(context, x, y, 22, GOLD, 0.6)
     context.restore()
     drawHeap(context, x, y, 20)
-    arrow(context, x, y + turn * (17 + bob), 5, turn)
-  }
-
-  #drawBars({ x, foot }) {
-    const { context } = this
-    for (let i = 0; i < 4; i++) box(context, x - 10 + i * 6, foot - WALL + 2, 2, WALL - 2, '#3a2b2a')
-    for (const y of [12, 32]) box(context, x - 11, foot - WALL + y, 22, 2.2, '#4d3936')
+    arrow(context, x, y + 17 + bob, 5)
   }
 
   #drawMist({ line, x, y, half }) {

@@ -401,11 +401,9 @@ const castleOf = (dungeon, guess) =>
 
 function showHalls(history) {
   const line = history.map(h => h.uci)
-  const id = line.join(' ')
   const castle = castleOf(dungeon, guessFrom)
   hallsView.show({
     line, castle: dungeon, focus: $('clearing'), isDanger: isInDanger(),
-    hasGraveAbove: dungeon.graves.some(grave => grave.line.slice(0, line.length).join(' ') !== id),
     doorsOf: (moves, taken) => castle.doors(moves, taken),
   })
 }

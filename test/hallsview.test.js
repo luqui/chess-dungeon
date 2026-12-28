@@ -59,7 +59,7 @@ test('the trainee may walk on by moves that nobody knew of, and back again', () 
   const view = new HallsView(page.element)
   const { castle } = walker(1, 0)
   const show = line => {
-    view.show({ line, castle, doorsOf: (moves, taken) => castle.doors(moves, taken), focus: { getBoundingClientRect: () => clearing }, isDanger: false, hasGraveAbove: false })
+    view.show({ line, castle, doorsOf: (moves, taken) => castle.doors(moves, taken), focus: { getBoundingClientRect: () => clearing }, isDanger: false })
     return page.run(300).map(({ text }) => text)
   }
   show([])
@@ -79,7 +79,7 @@ test('on every screen each door is in the clear and does what its sign says, and
     for (const whole of lines) for (let ply = 0; ply <= whole.length; ply++) {
       const line = whole.slice(0, ply)
       const context = `${name}, ${line.join(' ')}`
-      view.show({ line, castle, doorsOf, focus: { getBoundingClientRect: () => clearing }, isDanger: false, hasGraveAbove: false })
+      view.show({ line, castle, doorsOf, focus: { getBoundingClientRect: () => clearing }, isDanger: false })
       const texts = page.run(15000)
       const doors = doorsOf(line)
       const signs = doors.length ? texts.slice(-doors.length) : []
