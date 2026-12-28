@@ -1,22 +1,23 @@
 import { Speaker } from './speaker.js'
 
 const speaker = new Speaker()
-const TAKES = [0, 1, 2, 3]
-const takesOf = kind => TAKES.map(take => [take + 1, () => speaker.play({ kind, take })])
-const once = kind => [['Play', () => speaker.play({ kind })]]
-const file = name => () => new Audio(`sfx/${name}.mp3`).play()
-const candidate = letter => TAKES.map(take => [`${letter}${take + 1}`, file(`candidates/${letter.toLowerCase()}-${take + 1}`)])
+const row = (name, kind) => [name, [['Play', () => speaker.play({ kind })]]]
+// Candidates are heard as they would be in the game, with the piece that moves.
+const candidate = (kind, number, name, isMove = false) => [`${number}. ${name[0].toUpperCase()}${name.slice(1).replaceAll('-', ' ')}`, [['Play', () => {
+  if (isMove) speaker.play({ kind: 'move' })
+  new Audio(`sfx/candidates/${kind}-${name}.mp3`).play()
+}]]]
+const CHECKS = ['swords', 'anvil', 'chain', 'trap', 'shield', 'church-bell']
+const AMBUSHES = ['blade', 'gate', 'chains', 'snarl', 'roar', 'war-horn', 'gate-snarl']
 
 // Each row is a name and its buttons, as [label, play].
 const SECTIONS = {
-  'On the board': [['Move', takesOf('move')], ['Capture', takesOf('capture')], ['Check', takesOf('check')]],
-  'In the dungeon': [
+  'Check, to choose from': CHECKS.map((name, i) => candidate('check', `C${i + 1}`, name, true)),
+  'Ambush, to choose from': AMBUSHES.map((name, i) => candidate('ambush', `A${i + 1}`, name)),
+  'In the game now': [
+    row('Move', 'move'), row('Capture', 'capture'), row('Check', 'check'), row('Ambush', 'ambush'),
     ['Elos', [1, 3, 10, 40, 100].map(count => [count, () => speaker.play({ kind: 'loot', count })])],
-    ['Portal', once('portal')], ['Ambush', once('ambush')], ['Mistake', once('mistake')], ['Death', once('death')],
-  ],
-  'Other recordings of pieces, to choose from': [
-    ['A: in the game now', TAKES.map(take => [`A${take + 1}`, file(`piece-${take + 1}`)])],
-    ['B: placed on a chess set', candidate('B')], ['C: on a wooden table and board', candidate('C')], ['D: pieces against each other', candidate('D')],
+    row('Portal', 'portal'), row('Mistake', 'mistake'), row('Death', 'death'),
   ],
 }
 
