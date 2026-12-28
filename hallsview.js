@@ -327,8 +327,10 @@ export class HallsView {
       if (door.isRefuted) write(context, door.san, door.x, y, { size: 18, room: door.width - 1, color: isHere ? COLORS.refuted : COLORS.refutedPast })
       else if (door.isOpen) write(context, door.san, door.x, y, { size: 18, room: door.width - 1, color: isWay(door.uci) ? COLORS.way : isHere ? COLORS.here : COLORS.past })
       else write(context, door.isHidden ? '?' : door.san, door.x, y, { size: door.isHidden ? 19 : 18, room: door.width - 1, color: isHere ? COLORS.shut : COLORS.shutPast })
-      if (door.depthOfGrave && presence) this.#drawGrave(door.x, door.foot - DOOR.height, door.depthOfGrave, presence)
-      if (isPlace && this.#highlight?.uci === door.uci) this.#outline(door.x, door.foot, door.width)
+      const isPointedAt = isPlace && this.#highlight?.uci === door.uci
+      const isToLoot = isPointedAt && !!this.#highlight.depthOfGrave
+      if (door.depthOfGrave && presence) this.#drawGrave(door.x, door.foot - DOOR.height, door.depthOfGrave, presence, isToLoot)
+      if (isPointedAt && !isToLoot) this.#outline(door.x, door.foot, door.width)
     }
     if (isPlace && isBarred) portcullis(context, hall.bay.x, hall.bay.foot, BAY - 3, WALL, this.#pulse)
     else if (isPlace && this.#highlight?.back) this.#outline(hall.bay.x, hall.bay.foot, BAY - 6)
@@ -369,18 +371,20 @@ export class HallsView {
     drawLoot(context, DIAMOND, x, foot - 7, 13, context.globalAlpha)
   }
 
-  // Marks the way down to loot that was dropped `depth` levels below, over a door whose top is at a place.
-  #drawGrave(x, top, depth, alpha) {
+  // Marks the way down to loot that was dropped `depth` levels below, over a door whose top is at a place. It grows, and its arrow
+  // runs down through the door, while the trainee points at it.
+  #drawGrave(x, top, depth, alpha, isLit) {
     const { context } = this
     const y = top - HEAP.above + 2.5 * Math.sin(this.#clock * 2.5)
     context.save()
     context.globalAlpha *= alpha
     context.globalCompositeOperation = 'lighter'
-    glow(context, x, y - 4, 20, GOLD, 0.5)
+    glow(context, x, y - 4, isLit ? 44 : 20, GOLD, isLit ? 1 : 0.5)
     context.globalCompositeOperation = 'source-over'
-    drawHeap(context, x, y - 3, 19, context.globalAlpha)
-    arrow(context, x, y + 12, 4.5)
-    write(context, String(depth), x, y - 5, { size: 22, color: '#fff3d2', outline: 'rgba(12,6,2,.95)' })
+    drawHeap(context, x, y - 3, isLit ? 27 : 19, context.globalAlpha)
+    const run = isLit ? (this.#clock * 14) % 11 : 0
+    for (let i = 0; i < (isLit ? 5 : 1); i++) arrow(context, x, y + 12 + 11 * i + run, isLit ? 6 : 4.5)
+    write(context, String(depth), x, y - 5, { size: isLit ? 27 : 22, color: '#fff3d2', outline: 'rgba(12,6,2,.95)' })
     context.restore()
   }
 
