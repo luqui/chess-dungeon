@@ -1,0 +1,106 @@
+import { randomFrom } from './chance.js'
+
+// The sizes of a hall seen from the front: its wall, its floor, and the stair down to the next one.
+export const WALL = 54, FLOOR = 25, STAIR = 35, PITCH = WALL + FLOOR + STAIR
+export const DOOR = { width: 26, height: 42 }
+// The widest that a hall gets.
+export const WIDEST = 347
+// The bay at one end of a hall, where the stair comes down.
+export const BAY = 27
+const DOORWAY = 34.5
+const GAP = 6
+// How far a stair goes to the side, if it does, and how much one section of a hall is above or below the next.
+const JOG = 26
+const RISE = 4
+// How near a door one may point, and how near the edge of the view a door that must show may be.
+const REACH = 6
+const EDGE = 18
+
+const clamp = (x, low, high) => Math.min(high, Math.max(low, x))
+const chance = (name, line) => randomFrom(`${name} ${line.join(' ')}`)
+const drawn = random => { random(); return random() }
+
+// Where the halls along lines of moves are. A line stands for the hall that it leads to. Each hall is one level below
+// the one before, and is dug from its stair back under that one. Halls were built on in sections of a few doors.
+//
+// `doorsOf(line)` gives the doors of a hall, which have a `uci` each, from left to right. The origin is the middle of
+// the first hall, at the foot of its wall, and `y` grows downwards.
+export class Halls {
+  #known = new Map()
+
+  constructor(doorsOf) { this.doorsOf = doorsOf }
+
+  // A hall, as { line, x, y, half, doors, sections, bay, stair }.
+  // - `x` is its middle, and `half` is half its width.
+  // - `doors` have the middle `x` of each, its `width`, and the `foot` it stands on. The `sections` are { from, to, foot, stone }.
+  // - `bay` is where its stair arrives, as { x, foot }, and `stair` where that leaves the hall above, as { x, foot }.
+  at(line) {
+    const id = line.join(' ')
+    if (!this.#known.has(id)) this.#known.set(id, this.#build(line))
+    return this.#known.get(id)
+  }
+
+  #build(line) {
+    const doors = this.doorsOf(line)
+    const step = Math.min(DOORWAY, (WIDEST - BAY) / Math.max(1, doors.length))
+    const half = (BAY + doors.length * step) / 2
+    const above = line.length ? this.at(line.slice(0, -1)) : null
+    const stair = above?.doors.find(({ uci }) => uci === line.at(-1)) ?? null
+    const side = !above ? 1 : Math.sign(above.x - stair.x) || (drawn(chance('side', line)) < 0.5 ? -1 : 1)
+    const landing = !above ? 0 : stair.x + (half < WIDEST / 2 - 30 && drawn(chance('jog', line)) < 0.65 ? side * JOG : 0)
+    const x = above ? landing + side * (half - BAY / 2) : 0
+    const y = line.length * PITCH
+    const sections = this.#sections(line, doors.length, step).map(({ from, to, rise, stone }) => {
+      const ends = [from, to].map(at => x + side * (at - half))
+      return { from: Math.min(...ends), to: Math.max(...ends), foot: y + rise, stone }
+    })
+    const footAt = x => sections.find(({ from, to }) => x >= from - 1e-6 && x <= to + 1e-6).foot
+    const first = x - half + (side > 0 ? BAY : 0)
+    const bay = x - side * (half - BAY / 2)
+    return {
+      line, x, y, half, side, sections, stair, bay: { x: bay, foot: footAt(bay) },
+      doors: doors.map((door, i) => {
+        const x = first + (i + 0.5) * step
+        return { ...door, x, foot: footAt(x), width: Math.min(DOOR.width, step - GAP) }
+      }),
+    }
+  }
+
+  // From the bay on: how far each section reaches, how much lower it is, and which stone it has.
+  #sections(line, count, step) {
+    const random = chance('sections', line)
+    random()
+    const sections = []
+    for (let i = 0, rise = 0; i < count || !sections.length;) {
+      const left = count - i
+      const next = i + (left <= 3 ? left : 2 + Math.floor(random() * Math.min(3, left - 2)))
+      if (i) rise = rise ? 0 : random() < 0.5 ? -RISE : RISE
+      sections.push({ from: i ? BAY + i * step : 0, to: BAY + next * step, rise, stone: i ? Math.floor(random() * 3) : 0 })
+      i = next
+    }
+    return sections
+  }
+
+  // The middle of a view of some width on a hall. It has the whole hall, and the way back. Where there is space to
+  // spare, it leans to the hall above.
+  aim(line, width) {
+    const { x, y, half, stair } = this.at(line)
+    if (!stair) return { x, y }
+    const slack = Math.max(0, width / 2 - 4 - half)
+    const lean = clamp(this.at(line.slice(0, -1)).x, x - slack, x + slack)
+    return { x: clamp(lean, stair.x + EDGE - width / 2, stair.x - EDGE + width / 2), y }
+  }
+
+  // What pointing at a place means to someone in a hall: an open door, as { uci }, one to be found, as { fog: true },
+  // or the way back, as { back: true }. Everything above the hall is the way back, and so is its stair.
+  stepAt(line, { x, y }) {
+    const { half, doors, bay, ...hall } = this.at(line)
+    const back = line.length ? { back: true } : null
+    if (y < hall.y - WALL - RISE) return back
+    if (Math.abs(x - bay.x) <= BAY / 2 && y < hall.y + FLOOR) return back
+    if (Math.abs(x - hall.x) > half + REACH || y > hall.y + FLOOR + STAIR) return null
+    const door = doors.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a), { x: Infinity })
+    if (Math.abs(door.x - x) > door.width / 2 + REACH) return null
+    return door.isOpen ? { uci: door.uci } : { fog: true }
+  }
+}

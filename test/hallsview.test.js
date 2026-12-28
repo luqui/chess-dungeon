@@ -1,0 +1,83 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { HallsView } from '../hallsview.js'
+import { at } from './fixture.js'
+import { walker } from './walker.js'
+
+// A page without a browser. What is drawn is thrown away, but for the texts, whose places are kept.
+function fakePage(panel) {
+  let [frame, now, texts] = [null, 0, []]
+  const gradient = { addColorStop() {} }
+  function contextOf(canvas) {
+    const stack = []
+    let shift = { x: 0, y: 0, scale: 1 }
+    const known = {
+      canvas, globalAlpha: 1,
+      save: () => stack.push(shift), restore: () => { shift = stack.pop() },
+      setTransform: scale => { shift = { x: 0, y: 0, scale } },
+      translate: (x, y) => { shift = { ...shift, x: shift.x + x, y: shift.y + y } },
+      measureText: text => ({ width: 8 * text.length }),
+      fillText: (text, x, y) => texts.push({ text, x: (x + shift.x) * shift.scale, y: (y + shift.y) * shift.scale }),
+      createLinearGradient: () => gradient, createRadialGradient: () => gradient,
+    }
+    return new Proxy(known, { get: (own, name) => own[name] ?? (() => {}) })
+  }
+  const makeCanvas = () => { const canvas = {}; canvas.getContext = () => (canvas.context ??= contextOf(canvas)); return canvas }
+  Object.assign(globalThis, {
+    window: { devicePixelRatio: 1 }, document: { createElement: makeCanvas }, matchMedia: () => ({ matches: false }),
+    ResizeObserver: class { observe() {} }, requestAnimationFrame: draw => { frame = draw; return 1 },
+    setTimeout: () => 1, clearTimeout: () => {},
+  })
+  const canvas = makeCanvas()
+  return {
+    element: { querySelector: () => canvas, getBoundingClientRect: () => panel, getClientRects: () => [panel] },
+    // Draws frames for a while, and returns the texts in the last one.
+    run(ms) {
+      for (; ms > 0 && frame; ms -= 20) {
+        const draw = frame
+        frame = null
+        texts = []
+        draw(now += 20)
+      }
+      return texts
+    },
+  }
+}
+
+const { setTimeout, clearTimeout } = globalThis
+test.afterEach(() => Object.assign(globalThis, { setTimeout, clearTimeout }))
+
+const boxAt = (left, top, width, height) => ({ left, top, x: left, y: top, width, height })
+const SCREENS = {
+  phone: [boxAt(0, 474, 390, 370), boxAt(14, 560, 361, 250)],
+  'short phone': [boxAt(0, 474, 390, 190), boxAt(14, 560, 361, 70)],
+  desktop: [boxAt(800, 124, 460, 675), boxAt(815, 210, 430, 560)],
+}
+
+test('on every screen each door is in the clear and does what its sign says, and all that is above leads one step back', () => {
+  for (const [name, [panel, clearing]] of Object.entries(SCREENS)) {
+    const page = fakePage(panel)
+    const view = new HallsView(page.element)
+    const { castle, lines } = walker(6, 12, { wander: 0.1 })
+    const doorsOf = line => castle.doors(at(...line), { line })
+    for (const whole of lines) for (let ply = 0; ply <= whole.length; ply++) {
+      const line = whole.slice(0, ply)
+      const context = `${name}, ${line.join(' ')}`
+      view.show({ line, castle, doorsOf, focus: { getBoundingClientRect: () => clearing }, isDanger: false, hasGraveAbove: false })
+      const texts = page.run(15000)
+      const doors = doorsOf(line)
+      const signs = doors.length ? texts.slice(-doors.length) : []
+      assert.deepEqual(signs.map(s => s.text), doors.map(d => (d.isOpen ? d.san : '?')), context)
+      signs.forEach(({ x, y }, i) => {
+        const [left, top] = [panel.left + x, panel.top + y]
+        assert.ok(left > clearing.left && left < clearing.left + clearing.width && top > clearing.top - 1 && top < clearing.top + clearing.height, context)
+        assert.deepEqual(view.stepAt(left, top), doors[i].isOpen ? { uci: doors[i].uci } : { fog: true }, context)
+      })
+      const highest = Math.min(...signs.map(s => s.y))
+      const back = line.length ? { back: true } : null
+      for (let x = 5; x < panel.width && signs.length; x += 40) {
+        for (let y = 0; y < highest - 60; y += 30) assert.deepEqual(view.stepAt(panel.left + x, panel.top + y), back, context)
+      }
+    }
+  }
+})
