@@ -29,7 +29,7 @@ export class Quest {
     // - `away` is the colour that the trainee is on a trip as, or null in town. `trip` lists
     //   the rooms it came to that were not cleared, and `journey` is where they are.
     // - `hearts` is how many are left on this trip. They are all back in town.
-    // - `points` are those of the multiplier, as in combo.js. They stay from trip to trip.
+    // - `points` are those of the multiplier, as in combo.js. Each trip starts without any.
     // - `graves` are where trips were lost with loot that is still there, as
     //   { color, line, rooms, elos }.
     // - `sides` has what the trainee knows as each colour: `rooms` maps positions to
@@ -137,7 +137,7 @@ export class Quest {
     this.save()
   }
 
-  endTrip() { Object.assign(this.state, { away: null, trip: [], purse: [], journey: null, hearts: HEARTS }) }
+  endTrip() { Object.assign(this.state, { away: null, trip: [], purse: [], journey: null, hearts: HEARTS, points: 0 }) }
 
   save() { this.storage.setItem(KEY, JSON.stringify(this.state)) }
 

@@ -162,7 +162,7 @@ test('the rating of the trainee rises by each elo brought home, and meets that o
   assert.ok(quest.level.number > 2, 'some levels opened')
 })
 
-test('a move pays its merit times the multiplier before it, which rises by what is new and is kept', async () => {
+test('a move pays its merit times the multiplier before it, which rises by what is new', async () => {
   const random = seeded(7919)
   const storage = memoryStorage()
   const places = ['e2e4', 'd2d4', 'c2c4', 'g1f3', 'b1c3'].flatMap(first => ['a7a6', 'b7b6', 'c7c6', 'd7d6'].map(reply => history([first, reply])))
@@ -192,10 +192,17 @@ test('a move pays its merit times the multiplier before it, which rises by what 
     assert.deepEqual([quest.carried, new Set(quest.purse).size, quest.points], [expected, expected, points], 'each elo has its own name')
   }
   assert.ok(peak > 8, `${peak}`)
-  const { quest } = dungeonOf(storage)
-  quest.state.points = 9
-  quest.goHome()
-  assert.equal(quest.points, 9)
+})
+
+test('the multiplier starts again after each trip, however it ends', async () => {
+  for (const end of [dungeon => dungeon.quest.goHome(), dungeon => dungeon.die(history(['e2e4', 'a7a6']))]) {
+    const storage = memoryStorage()
+    const dungeon = dungeonOf(storage)
+    dungeon.clear(history(['e2e4', 'a7a6']))
+    dungeon.quest.state.points = 9
+    await end(dungeon)
+    assert.deepEqual([dungeon.quest.multiplier, dungeonOf(storage).quest.points], [1, 0])
+  }
 })
 
 test('a haul can open several levels at once', () => {
