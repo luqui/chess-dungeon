@@ -1,16 +1,14 @@
-import { RATINGS } from './maia.js'
+// How the opponents of levels are rated, in rapid on Chess.com.
+export const RATINGS = [900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800]
 
 const NAMES = [
   'The Open File', 'The Back Rank', 'The Hanging Pawns', 'The Outpost', 'The Long Diagonal', 'The Windmill',
-  'The Dragon', 'The Fortress', 'Zugzwang',
+  'The Dragon', 'The Fortress', 'The Poisoned Pawn', 'Zugzwang',
 ]
 // From torchlight at the entrance to the cold far below. Red is for danger only.
-const HUES = [50, 39, 27, 312, 290, 270, 248, 222, 192]
+const HUES = [50, 39, 27, 312, 290, 270, 248, 226, 208, 192]
 
 export const LEVELS = NAMES.length
-
-// The rating of players who are `ahead` of others, as far as there are any.
-export const ratingAbove = (rating, ahead) => Math.min(rating + ahead, RATINGS.at(-1))
 
 // Levels go on forever. The opponent of each is stronger, up to the strongest there
 // is, and leads into lines down to a chance of `cutoff`.

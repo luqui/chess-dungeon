@@ -1,18 +1,20 @@
 import { loadMaia } from './maia.js'
+import { lichessBlitz } from './ratings.js'
 import { serve } from './remote.js'
 
-const maias = new Map()
+let loading = null
 
-function maiaRated(rating) {
-  if (!maias.has(rating)) {
-    const loading = fetch(`vendor/maia/maia-${rating}.pb.gz`).then(async response => {
-      if (!response.ok) throw new Error('the opponent could not load')
-      return loadMaia(await response.arrayBuffer())
-    })
-    loading.catch(() => maias.delete(rating))
-    maias.set(rating, loading)
-  }
-  return maias.get(rating)
+function maia() {
+  loading ??= fetch('vendor/maia/maia3-5m.onnx').then(async response => {
+    if (!response.ok) throw new Error('the opponent could not load')
+    return loadMaia(await response.arrayBuffer())
+  }).catch(error => {
+    loading = null
+    throw error
+  })
+  return loading
 }
 
-serve(self, async (rating, moves) => (await maiaRated(String(rating)))(moves))
+// It is large, so it is on its way before anyone asks.
+maia().catch(() => {})
+serve(self, async (rating, moves) => (await maia())(lichessBlitz(rating), moves))

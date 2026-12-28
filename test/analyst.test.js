@@ -5,18 +5,21 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Analyst } from '../analyst.js'
 import { humanStyle, opponent, pickWeighted } from '../opponent.js'
-import { loadMaia } from '../maia.js'
 import { Game } from '../game.js'
 import { endangers, givesAway } from '../judgement.js'
 import { Book, boardAt, winPercent } from '../book.js'
 import { spawnEngine } from '../build/engine.mjs'
-import { at, makeBook, seeded } from './fixture.js'
+import { at, maia, makeBook, seeded } from './fixture.js'
 
 const enginePath = fileURLToPath(new URL('../vendor/stockfish/stockfish-19-lite-single.js', import.meta.url))
 const book = new Book(JSON.parse(readFileSync(new URL('../book.json', import.meta.url))))
 
 // A trainee who errs often: the chance of a move falls with the score it gives up.
 const sloppiness = loss => (1 + loss / 8) ** -2
+
+// The last move leaves a knight hanging.
+const hanging = 'e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4 d1e2 d8e7 d2d3 e4f6 b1c3 e7e2 f1e2 d6d5 c1g5 f8e7 g5f6 e7f6 c3d5 f6d8 '
+  + 'e1g1 e8g8 f1e1 f8e8 d5f4 c7c6 c2c3 d8c7 f4h5 b8d7 a1d1 c7e5 h5g3 e5f4 g3e4 f4c7 c3c4 a7a6 b2b4 b7b5 c4c5 c8b7 d3d4'
 
 async function withEngine(run) {
   const engine = spawnEngine(process.execPath, [enginePath])
@@ -38,8 +41,7 @@ test('an advantage is stable only when nothing is happening', () => withEngine(a
 }))
 
 test('the chance of a slip is how often people play moves that do not hold, other than book moves', () => withEngine(async engine => {
-  const maia = await loadMaia(readFileSync(new URL('../vendor/maia/maia-1100.pb.gz', import.meta.url)))
-  const analyst = new Analyst(book, engine, { nodes: 20000, predict: async (rating, moves) => (rating === 1100 ? maia(moves) : { a2a3: 1 }) })
+  const analyst = new Analyst(book, engine, { nodes: 20000, predict: async (rating, moves) => (rating === 1100 ? maia(rating, moves) : { a2a3: 1 }) })
   const slips = async line => {
     const best = await analyst.best(at(...line))
     return analyst.slips(line, cp => !givesAway(winPercent(best), cp, 150), 1100)
@@ -48,7 +50,7 @@ test('the chance of a slip is how often people play moves that do not hold, othe
   assert.ok(await slips(pinned) > 0.15, 'the obvious moves lose, though several others do not')
   assert.ok(await slips(['e2e4', 'e7e5']) < 0.02)
   const line = ['e2e4', 'e7e5']
-  const chances = maia(line)
+  const chances = await maia(1100, line)
   const theory = book.theory(at(...line)).map(m => m.uci)
   const outside = Object.keys(chances).filter(uci => !theory.includes(uci)).reduce((sum, uci) => sum + chances[uci], 0)
   const all = await analyst.slips(line, () => false, 1100)
@@ -57,8 +59,7 @@ test('the chance of a slip is how often people play moves that do not hold, othe
 }))
 
 test('people often miss a trap that they could spring, but it does not endanger them', () => withEngine(async engine => {
-  const maia = await loadMaia(readFileSync(new URL('../vendor/maia/maia-1100.pb.gz', import.meta.url)))
-  const analyst = new Analyst(book, engine, { nodes: 20000, predict: async (rating, moves) => maia(moves) })
+  const analyst = new Analyst(book, engine, { nodes: 20000, predict: maia })
   const risks = async moves => {
     const line = moves.split(' ')
     const best = await analyst.best(at(...line))
@@ -71,25 +72,23 @@ test('people often miss a trap that they could spring, but it does not endanger 
 }))
 
 test('merit tells how good a move is, and how hard to find', () => withEngine(async engine => {
-  const maia = await loadMaia(readFileSync(new URL('../vendor/maia/maia-1100.pb.gz', import.meta.url)))
-  const analyst = new Analyst(book, engine, { predict: async (rating, moves) => maia(moves) })
-  const merit = (line, uci) => analyst.merits(line.split(' '), 1100).then(merits => merits[uci] ?? 0)
+  const analyst = new Analyst(book, engine, { predict: maia })
+  const merit = (line, uci, rating = 1100) => analyst.merits(line.split(' '), rating).then(merits => merits[uci] ?? 0)
   const scholar = 'e2e4 e7e5 d1h5 b8c6 f1c4 g8f6'
   const recapture = 'e2e4 d7d5 e4d5 g8f6 d2d4 f6d5 c2c4 d5b6 g1f3 c8g4 f1e2 g4f3'
   await analyst.merits(recapture.split(' '), 1100)
-  assert.deepEqual([await merit(scholar, 'h5f7'), await merit(scholar, 'h5e5')], [2, 0], 'a third of the players miss this mate')
+  assert.deepEqual([await merit(hanging, 'e8e4', 1600), await merit(hanging, 'a6a5', 1600)], [2, 0], 'most players miss this knight')
+  assert.deepEqual([await merit(scholar, 'h5f7', 1800), await merit(scholar, 'h5e5', 1800)], [1, 0], 'most of these see this mate')
   assert.deepEqual([await merit(recapture, 'e2f3'), await merit(recapture, 'a2a3')], [1, 0])
   // The pin on the knight is not real, but few see that.
   const legal = 'e2e4 e7e5 g1f3 d7d6 f1c4 c8g4 b1c3 g7g6'
-  const chances = maia(legal.split(' '))
+  const chances = await maia(1100, legal.split(' '))
   assert.ok(chances.f3e5 < 0.1, `${chances.f3e5}`)
   assert.equal(await merit(legal, 'f3e5'), 3)
 }))
 
 test('a hint is the best move where most players would miss all that hold, and only there', () => withEngine(async engine => {
-  const maias = Object.fromEntries(await Promise.all([1100, 1200, 1500, 1600, 1700].map(async rating =>
-    [rating, await loadMaia(readFileSync(new URL(`../vendor/maia/maia-${rating}.pb.gz`, import.meta.url)))])))
-  const analyst = new Analyst(book, engine, { predict: async (rating, moves) => maias[rating](moves) })
+  const analyst = new Analyst(book, engine, { predict: maia })
   const hint = (line, hold, rating = 1100) => analyst.hint(line.split(' '), hold, rating)
   const legal = 'e2e4 e7e5 g1f3 d7d6 f1c4 c8g4 b1c3 g7g6'
   const reached = await analyst.best(at(...legal.split(' ')))
@@ -97,11 +96,7 @@ test('a hint is the best move where most players would miss all that hold, and o
   assert.equal(await hint(legal, -500), null, 'almost any move holds')
   assert.equal(await hint(legal, reached + 1), null, 'there is nothing to find')
   assert.equal(await hint('e2e4 e7e5 d1h5 b8c6 f1c4 g8f6', 1000), null, 'most players see this mate')
-  // The last move leaves a knight hanging.
-  const hanging = 'e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4 d1e2 d8e7 d2d3 e4f6 b1c3 e7e2 f1e2 d6d5 c1g5 f8e7 g5f6 e7f6 c3d5 f6d8 '
-    + 'e1g1 e8g8 f1e1 f8e8 d5f4 c7c6 c2c3 d8c7 f4h5 b8d7 a1d1 c7e5 h5g3 e5f4 g3e4 f4c7 c3c4 a7a6 b2b4 b7b5 c4c5 c8b7 d3d4'
-  assert.ok(maias[1600](hanging.split(' ')).e8e4 < 0.5)
-  assert.equal(await hint(hanging, 80, 1600), null, 'only the model of a single rating misses this')
+  assert.equal(await hint(hanging, 80, 1600), 'e8e4')
 }))
 
 test('book moves earn one elo at most, and better moves that the book leaves out earn all of theirs', async () => {
@@ -131,12 +126,11 @@ test('a move is worth what the position after it is worth, so mistakes show befo
 test('whole games keep their promises, whatever the trainee plays', { timeout: 100000 }, async () => {
   const seeds = Array.from({ length: 24 }, (_, i) => i + 1)
   const seen = new Set()
-  const maia = await loadMaia(readFileSync(new URL('../vendor/maia/maia-1500.pb.gz', import.meta.url)))
-  const human = opponent(humanStyle(book, async moves => maia(moves)))
+  const human = opponent(humanStyle(book, moves => maia(1500, moves)))
   await Promise.all(Array.from({ length: 4 }, () => withEngine(async engine => {
     for (let seed; (seed = seeds.shift());) {
       const random = seeded(seed * 7919)
-      const analyst = new Analyst(book, engine, { nodes: 3000, predict: async (rating, moves) => maia(moves) })
+      const analyst = new Analyst(book, engine, { nodes: 3000, predict: maia })
       const game = new Game({ analyst, opponent: human, color: 'wb'[seed % 2], advantage: 200, helper: 1500, random })
       let mistakeAt = null
       let shown = null

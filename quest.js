@@ -27,14 +27,15 @@ export class Quest {
     //   { color, line, rooms, elos }.
     // - `sides` has what the trainee knows as each colour: `rooms` maps positions to
     //   { cleared, moves, portal }, with their moves there, and whether a portal opened. `fallen` lists
-    //   where trips were lost, and `refuted` maps positions to the moves that were refuted there. For this level, `replies` caches predictions, and `merits` maps positions
-    //   to what the moves there deserve, as { uci: merit }, by the `rules` with that number.
+    //   where trips were lost, and `refuted` maps positions to the moves that were refuted there. For
+    //   this level, and by the `rules` with that number, `replies` caches predictions, and `merits`
+    //   maps positions to what the moves there deserve, as { uci: merit }.
     this.state = {
       level: 1, spent: 0, best: 0, away: null, trip: [], journey: null, hearts: HEARTS,
       hoard: [], purse: [], graves: [], sides: { w: untouched(), b: untouched() }, ...readSaved(storage),
     }
     for (const [color, side] of Object.entries(this.state.sides)) this.state.sides[color] = { ...untouched(), ...side }
-    if (this.state.rules !== RULES) for (const side of Object.values(this.state.sides)) side.merits = {}
+    if (this.state.rules !== RULES) for (const side of Object.values(this.state.sides)) Object.assign(side, { replies: {}, merits: {} })
     this.state.rules = RULES
   }
 

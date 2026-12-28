@@ -18,11 +18,10 @@ import { Explorer } from './explorer.js'
 import { Game } from './game.js'
 import { HallsView, STEP_MS } from './hallsview.js'
 import { givesAway, goodOptions } from './judgement.js'
-import { levelInfo, ratingAbove } from './levels.js'
+import { RATINGS, levelInfo } from './levels.js'
 import { Line } from './line.js'
 import { DIAMOND, loadArt, lootIcon } from './loot.js'
 import { loadMasonry } from './masonry.js'
-import { RATINGS } from './maia.js'
 import { BRILLIANT } from './merit.js'
 import { humanStyle, opponent, perfectStyle } from './opponent.js'
 import { watchPointer } from './pointer.js'
@@ -44,7 +43,7 @@ const GRAVE_PULL = 0.8
 const STOCKFISH = 'Stockfish'
 const SETTINGS_KEY = 'openings-settings'
 // Whose moves the map goes by outside the book: about those of the players in it.
-const MAP_RATING = 1600
+const MAP_RATING = 1500
 
 const $ = id => document.getElementById(id)
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -58,14 +57,14 @@ function startEngine() {
 
 const predict = connect(new Worker('maiaworker.js', { type: 'module' }))
 const styleNamed = name =>
-  name === STOCKFISH ? perfectStyle(book, analyst) : humanStyle(book, moves => predict(name, moves))
+  name === STOCKFISH ? perfectStyle(book, analyst) : humanStyle(book, moves => predict(Number(name), moves))
 const levelNamed = name => (name === STOCKFISH ? RATINGS.length : RATINGS.indexOf(Number(name))) + 1
 
 const settings = $('settings')
-settings.elements.rating.append(...[...RATINGS, STOCKFISH].map(name => new Option(name)))
+settings.elements.opponent.append(...[...RATINGS, STOCKFISH].map(name => new Option(name)))
 const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}')
 settings.elements.color.value = savedSettings.color ?? 'random'
-settings.elements.rating.value = savedSettings.rating ?? '1700'
+settings.elements.opponent.value = savedSettings.opponent ?? '1600'
 settings.elements.replay.value = savedSettings.replay ?? '0.25'
 settings.elements.advantage.value = savedSettings.advantage ?? '150'
 settings.elements.ahead.value = savedSettings.ahead ?? '200'
@@ -184,13 +183,13 @@ function setOut(color) {
 }
 
 function practise() {
-  const { color, rating } = settings.elements
+  const { color, opponent: chosen } = settings.elements
   const colors = color.value === 'random' ? ['w', 'b'] : [color.value]
   dungeon = null
-  level = levelNamed(rating.value)
+  level = levelNamed(chosen.value)
   saved = 0
   const side = pick(colors)
-  start(new Game(playersOf(side, opponent(styleNamed(rating.value), maybeTowardLosses(side)))))
+  start(new Game(playersOf(side, opponent(styleNamed(chosen.value), maybeTowardLosses(side)))))
   run(() => {})
 }
 
@@ -200,7 +199,7 @@ const maybeTowardLosses = color =>
 function playersOf(color, opponent) {
   return {
     analyst, color, advantage: Number(settings.elements.advantage.value), opponent,
-    helper: ratingAbove(levelInfo(level).rating, Number(settings.elements.ahead.value)),
+    helper: levelInfo(level).rating + Number(settings.elements.ahead.value),
     onMove: () => { if (game?.color === color) render() },
   }
 }

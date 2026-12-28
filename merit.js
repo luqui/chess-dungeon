@@ -11,8 +11,9 @@ const OBVIOUS = 0.7
 const RARE = 0.1
 const TEMPTING = 0.5
 
-// The number of these rules. It goes up when they change, since grades are saved.
-export const RULES = 2
+// The number of these rules. It goes up when they change, or what predicts the players does, since
+// grades and replies are saved.
+export const RULES = 3
 
 export const [GOOD, BEST, BRILLIANT] = [1, 2, 3]
 
