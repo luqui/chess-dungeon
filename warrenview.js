@@ -1,7 +1,7 @@
 import { randomFrom } from './chance.js'
 import { DIAMOND, drawHeap, drawLoot } from './loot.js'
 import {
-  COLD, GOLD, Light, archway, boards, box, candle, candlelight, glow, lanternlight, lettering, openDoor, pawn, shade, shutDoor, steps, styleAt, textured, write,
+  COLD, GOLD, Light, arch, boards, box, candle, candlelight, glow, lanternlight, lettering, openDoor, pawn, shade, shutDoor, steps, styleAt, textured, write,
 } from './masonry.js'
 import { SIGN, layoutWarren } from './warren.js'
 
@@ -95,14 +95,11 @@ export class WarrenView {
     if (isHall) shade(context, left, top, width, high, [[0, 'rgba(4,3,8,.65)'], [0.4, 'rgba(4,3,8,.12)'], [1, 'rgba(4,3,8,.5)']])
     for (const door of doors) {
       const height = door.nodes.length ? DOOR.hall : Math.min(isHall && door.width > 12 ? DOOR.hall : DOOR.shut, 8 + 2 * door.width)
+      if (isHall && door.width > 3) arch(context, door.x, foot, door.width, height, door.width > 12 ? 2 : 1, depth)
       if (!door.nodes.length) {
         if (door.width > 3) shutDoor(context, leaf, door.x, foot, door.width, height)
-      } else if (isHall) {
-        archway(context, door.x, foot, door.width + 2.5, DOOR.hall + 1.5)
-        context.fillStyle = textured(context, 'brick', 30, door.x, foot)
-        context.fill()
-        openDoor(context, door.x, foot, door.width, DOOR.hall, '#040305', '#2a180d')
-      } else openDoor(context, door.x, foot, door.width, DOOR.room * scale, '#040305', '#1c100a')
+      } else if (isHall) openDoor(context, door.x, foot, door.width, DOOR.hall, '#040305', '#2a180d')
+      else openDoor(context, door.x, foot, door.width, DOOR.room * scale, '#040305', '#1c100a')
       if (door.isRefuted && door.width > 3) boards(context, door.x, foot, door.width, height, 2)
     }
     if (!doors.length) openDoor(context, x, foot, 4.4, DOOR.room * scale, '#0a060a', '#0a060a')

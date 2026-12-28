@@ -68,6 +68,26 @@ export function archway(context, x, foot, width, height) {
   context.closePath()
 }
 
+// The stone around the doors of a hall is pale where White is to move, and dark where Black is.
+const ARCHES = [['screen', 'rgba(222,208,184,.55)'], ['multiply', 'rgb(80,76,86)']]
+
+// Builds the arch around a doorway, `thick` on each side, in a hall at some depth.
+export function arch(context, x, foot, width, height, thick, depth) {
+  archway(context, x, foot, width + 2 * thick, height + thick)
+  context.save()
+  const [mode, color] = ARCHES[depth % 2]
+  for (const [globalCompositeOperation, fillStyle] of [
+    ['source-over', textured(context, 'brick', 34, x, foot)], ['saturation', 'rgba(128,128,128,.7)'], [mode, color],
+  ]) {
+    Object.assign(context, { globalCompositeOperation, fillStyle })
+    context.fill()
+  }
+  context.restore()
+  archway(context, x, foot, width, height)
+  Object.assign(context, { strokeStyle: 'rgba(6,4,8,.8)', lineWidth: 1 })
+  context.stroke()
+}
+
 // Fills a doorway with a gradient from `above` to `below`.
 export function openDoor(context, x, foot, width, height, above, below) {
   archway(context, x, foot, width, height)

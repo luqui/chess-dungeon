@@ -2,7 +2,7 @@ import { randomFrom } from './chance.js'
 import { BAY, DOOR, FLOOR, Halls, PITCH, STAIR, WALL } from './halls.js'
 import { DIAMOND, drawHeap, drawLoot } from './loot.js'
 import {
-  COLD, GOLD, Light, archway, arrow, boards, box, candle, candlelight, dangerlight, flicker, glow, lanternlight, openDoor, pawn, portcullis, shade, shutDoor, steps,
+  COLD, GOLD, Light, arch, archway, arrow, boards, box, candle, candlelight, dangerlight, flicker, glow, lanternlight, openDoor, pawn, portcullis, shade, shutDoor, steps,
   styleAt, textured, write,
 } from './masonry.js'
 import { BEST, BRILLIANT } from './merit.js'
@@ -227,11 +227,7 @@ export class HallsView {
     steps(context, { x: bay.x, y: bay.foot - WALL, width: 18 }, { x: bay.x, y: bay.foot + 6, width: 18 }, style)
     shade(context, bay.x - 11, bay.foot - WALL, 22, WALL, [[0, 'rgba(0,0,0,.75)'], [1, 'rgba(0,0,0,.1)']])
     for (const { uci, x, foot, width, isOpen, isRefuted } of doors) {
-      archway(context, x, foot, width + 5, DOOR.height + 3)
-      context.fillStyle = textured(context, 'brick', 34, x, foot)
-      context.fill()
-      context.fillStyle = isOpen ? 'rgba(60,44,30,.35)' : 'rgba(6,4,8,.6)'
-      context.fill()
+      arch(context, x, foot, width, DOOR.height, 3, hall.line.length)
       if (!isOpen && !isRefuted) shutDoor(context, style.door, x, foot, width, DOOR.height)
       else if (isWay(uci)) openDoor(context, x, foot, width, DOOR.height, '#a85a1e', '#ffcf82')
       else openDoor(context, x, foot, width, DOOR.height, '#040305', '#24150c')
