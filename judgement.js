@@ -1,5 +1,10 @@
 import { winPercent } from './book.js'
 
+// How far apart moves may be, in points of expected score (percent), and still count as equally good.
+const TIED = 1
+
+export const isAsGood = (cp, best) => winPercent(best) - winPercent(cp) <= TIED
+
 // The expected score (percent) that `advantage` centipawns is worth from level.
 export const worth = advantage => winPercent(advantage) - 50
 

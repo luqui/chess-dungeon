@@ -91,7 +91,7 @@ test('a door is lit exactly if its move pays, by as much as it does, whatever ha
     const color = 'wb'[seed % 2]
     const storage = memoryStorage()
     // It never gives the same answer twice.
-    const judge = async () => ({ best: 0, cp: pick([0, 0, 0, -250]) })
+    const judge = async key => ({ best: 0, cp: pick([0, 0, 0, -250]), bestUci: legal(key)[0] })
     const analyst = {
       judge, confirm: judge, best: async () => 300 * (random() < 0.25), slips: async () => 0, isStable: async () => true, hint: async () => null,
       lines: async key => [{ uci: legal(key)[0], cp: 0 }],

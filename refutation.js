@@ -1,4 +1,5 @@
 import { boardAt, centipawns, winPercent } from './book.js'
+import { isAsGood } from './judgement.js'
 
 // Holding the refutation this long proves the point even if the board stays messy.
 export const RECOVERY_MOVES = 6
@@ -10,7 +11,7 @@ const MIN_RECOVERY_MOVES = 2
 //
 // look() comes first. Then play() and reply() alternate. They resolve to
 // - 'good'
-// - 'slip', for a move that lets the mistake off. It is not played, so another may be tried.
+// - 'slip', for a move that lets the mistake off, though a better one was there. It is not played, so another may be tried.
 //   The `lesson` compares it with a better one.
 // - 'refuted' or 'failed', which end it. Only checkmate is a failure.
 // `hint` is a move that holds, where most players rated `helper` would miss all of those.
@@ -34,7 +35,7 @@ export class Refutation {
 
   async play(uci) {
     const { analyst, line, hold } = this
-    const fails = ({ cp, best }) => cp < hold && best >= hold
+    const fails = ({ cp, best }) => cp < hold && (best >= hold || !isAsGood(cp, best))
     let verdict = await analyst.judge(line.key, uci)
     if (fails(verdict)) verdict = await analyst.confirm(line.key, uci)
     if (fails(verdict)) {

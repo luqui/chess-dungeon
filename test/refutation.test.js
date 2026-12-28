@@ -60,6 +60,22 @@ test('an inaccuracy does not undo the refutation of a large mistake', async () =
   assert.equal(await refuteWith(-60, { best: 400, cp: 0, advantage: 100 }), 'good')
 })
 
+test('whoever lets the edge go has slipped, even if a closer look finds that no move holds, but the best move never is a slip', async () => {
+  const hold = 150
+  for (const best of [100, 140, 147, 149, 150, 194, 400]) {
+    for (let cp = best; cp > best - 300; cp -= 7) {
+      const line = new Line({ moves: ['g2g4'] })
+      const analyst = {
+        judge: async () => ({ cp, best: 194, bestUci: 'd7d5' }),
+        confirm: async () => ({ cp, best, bestUci: 'd7d5' }),
+      }
+      const refutation = new Refutation({ analyst, advantage: hold, line, best: 0, cp: -600 })
+      const isAsGood = winPercent(best) - winPercent(cp) <= 1
+      assert.equal(await refutation.play('a7a6'), cp >= hold || (best < hold && isAsGood) ? 'good' : 'slip', `${cp} where the best is ${best}`)
+    }
+  }
+})
+
 test('the trainee is asked for a move only while some move holds', async () => {
   const replies = ['a2a3', 'b2b3', 'c2c3', 'd2d3', 'e2e3', 'f2f3']
   const moves = ['a7a6', 'b7b6', 'c7c6', 'd7d6', 'e7e6', 'f7f6']

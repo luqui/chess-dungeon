@@ -1,8 +1,5 @@
 import { winPercent } from './book.js'
-import { givesAway } from './judgement.js'
-
-// How far apart moves may be, in points of expected score (percent), and still count as equally good.
-const TIED = 1
+import { givesAway, isAsGood } from './judgement.js'
 
 // The number of these rules. It goes up when they change, or what predicts the players does, since
 // grades and replies are saved.
@@ -22,8 +19,8 @@ export const isBrilliant = elo => elo.endsWith(` #${BRILLIANT}`)
 
 // The moves that are tied for best, by their names.
 export function bestOf(moves) {
-  const best = Math.max(...moves.map(({ cp }) => winPercent(cp)))
-  return moves.filter(({ cp }) => best - winPercent(cp) <= TIED).map(({ uci }) => uci)
+  const best = Math.max(...moves.map(({ cp }) => cp))
+  return moves.filter(({ cp }) => isAsGood(cp, best)).map(({ uci }) => uci)
 }
 
 // What a move deserves, or 0. `moves` are { uci, cp }, and those left out are taken to be wrong.
@@ -34,7 +31,7 @@ export function meritOf(uci, moves, chances, advantage) {
   const move = moves.find(m => m.uci === uci)
   const best = Math.max(...moves.map(({ cp }) => winPercent(cp)))
   if (!move || givesAway(best, move.cp, advantage)) return 0
-  const asGood = moves.filter(({ cp }) => winPercent(move.cp) - winPercent(cp) <= TIED)
+  const asGood = moves.filter(({ cp }) => isAsGood(cp, move.cp))
   const finders = asGood.reduce((sum, m) => sum + (chances[m.uci] ?? 0), 0)
   if (finders <= FINDERS[BRILLIANT] && bestOf(moves).includes(uci)) return BRILLIANT
   return [GREAT, GOOD].find(merit => finders <= FINDERS[merit]) ?? 0
