@@ -1,6 +1,5 @@
 import { START, applyUci, boardAt, other } from './book.js'
 import { MATE_CP } from './engine.js'
-import { smoothed } from './maia.js'
 import { GOOD, meritOf } from './merit.js'
 
 const LINES = 6
@@ -118,7 +117,7 @@ export class Analyst {
   async hint(line, hold, rating) {
     const { uci, cp } = await this.#value(after(line))
     if (cp < hold) return null
-    const likely = await this.#gradeLikely(line, await smoothed(this.predict)(rating, line))
+    const likely = await this.#gradeLikely(line, await this.predict(rating, line))
     return chanceOfSlip(likely, (reached, move) => move === uci || reached >= hold) > HARD ? uci : null
   }
 

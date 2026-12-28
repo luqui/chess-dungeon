@@ -1,4 +1,5 @@
 # `make` runs the checks. `make book` rebuilds book.json from a Lichess dump.
+# `make maia` exports the network that predicts people's moves again.
 DUMP ?= https://database.lichess.org/standard/lichess_db_standard_rated_2026-11.pgn.zst
 BYTES ?= 1048576000
 SOURCE ?= Lichess, November 2026, players rated 1600+
@@ -27,4 +28,7 @@ $(WORK)/games.pgn.zst:
 	mkdir -p $(WORK)
 	curl -f --speed-limit 20000 --speed-time 30 -r 0-$$(($(BYTES) - 1)) $(DUMP) -o $@
 
-.PHONY: test book
+maia:
+	uv run build/maia.py vendor/maia/maia3-5m.onnx test/maia-reference.json
+
+.PHONY: test book maia

@@ -235,15 +235,20 @@ test('a room offers the moves that would earn more than was earned there, wherev
   assert.equal(white.merits(key), null, 'other players make other moves hard to find')
 })
 
-test('grades are kept, but not those from before the rules for them changed', () => {
+test('grades and replies are kept, but not those from before the rules for them changed', async () => {
   const storage = memoryStorage()
   dungeonOf(storage).appraise(START, { e2e4: 2 })
   dungeonOf(storage).earn([], 'e2e4')
+  dungeonOf(storage).clear(history(['e2e4', 'a7a6']))
   const again = dungeonOf(storage)
+  await again.plan()
+  again.quest.save()
   assert.deepEqual(again.merits(START), { e2e4: 2 })
+  assert.ok(Object.keys(again.side.replies).length)
   const { rules, ...older } = again.quest.state
   const dungeon = dungeonOf(memoryStorage({ 'openings-dungeon': JSON.stringify(older) }))
   assert.deepEqual([dungeon.merits(START), dungeon.quest.state.purse], [null, elosOn(['e2e4'], 2)], 'what was earned stays')
+  assert.deepEqual(dungeon.side.replies, {})
 })
 
 test('loot lost by dying waits at the place of death until the trainee gets there', async () => {

@@ -18,11 +18,10 @@ import { Explorer } from './explorer.js'
 import { Game } from './game.js'
 import { HallsView, STEP_MS } from './hallsview.js'
 import { givesAway, goodOptions } from './judgement.js'
-import { levelInfo, ratingAbove } from './levels.js'
+import { RATINGS, levelInfo, ratingAbove } from './levels.js'
 import { Line } from './line.js'
 import { DIAMOND, loadArt, lootIcon } from './loot.js'
 import { loadMasonry } from './masonry.js'
-import { RATINGS } from './maia.js'
 import { BRILLIANT } from './merit.js'
 import { humanStyle, opponent, perfectStyle } from './opponent.js'
 import { watchPointer } from './pointer.js'
@@ -58,7 +57,7 @@ function startEngine() {
 
 const predict = connect(new Worker('maiaworker.js', { type: 'module' }))
 const styleNamed = name =>
-  name === STOCKFISH ? perfectStyle(book, analyst) : humanStyle(book, moves => predict(name, moves))
+  name === STOCKFISH ? perfectStyle(book, analyst) : humanStyle(book, moves => predict(Number(name), moves))
 const levelNamed = name => (name === STOCKFISH ? RATINGS.length : RATINGS.indexOf(Number(name))) + 1
 
 const settings = $('settings')

@@ -1,4 +1,4 @@
-import { RATINGS } from './maia.js'
+export const RATINGS = [1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900]
 
 const NAMES = [
   'The Open File', 'The Back Rank', 'The Hanging Pawns', 'The Outpost', 'The Long Diagonal', 'The Windmill',

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { loadMaia } from '../maia.js'
 import { Book, START, applyUci } from '../book.js'
 
 // Builds a book from nested { uci: { cp, games, next } }. A move without `next` leaves the book.
@@ -31,4 +33,11 @@ export function seeded(state) {
 export function memoryStorage(initial = {}) {
   const items = new Map(Object.entries(initial))
   return { getItem: k => items.get(k) ?? null, setItem: (k, v) => items.set(k, v), removeItem: k => items.delete(k) }
+}
+
+// Maia as it ships with the page.
+let loading
+export async function maia(rating, moves) {
+  loading ??= loadMaia(readFileSync(new URL('../vendor/maia/maia3-5m.onnx', import.meta.url)))
+  return (await loading)(rating, moves)
 }
