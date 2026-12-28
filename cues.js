@@ -1,5 +1,5 @@
 // The key events of a game, as cues for sounds: { kind: 'loot', count }, or a `kind` of 'portal',
-// 'mistake', 'ambush' or 'death' alone.
+// 'mistake', 'ambush' or 'death' alone. The moves on the board are 'move', 'capture' or 'check'.
 
 // Whether a portal is open is null while that is not known.
 const portalIn = ({ footing, free }) => (footing ? !!free && !!footing.portal : null)
@@ -22,6 +22,16 @@ function cuesBetween(before, { recovery, hearts, ambushes, outcome, portal, carr
   if (isMistake) return [{ kind: 'mistake' }]
   const hasOpened = portal && before.portal === false
   return [...(ambushes > before.ambushes ? [{ kind: 'ambush' }] : []), ...(hasOpened ? [{ kind: 'portal' }] : []), ...loot(carried - before.carried)]
+}
+
+// What is heard when the board goes from one line to another, given by their moves, or null. Only single steps are heard,
+// and nothing is if there was no line `before`.
+export function cueOfStep(before, after) {
+  if (!before || Math.abs(before.length - after.length) !== 1) return null
+  const [shorter, longer] = before.length < after.length ? [before, after] : [after, before]
+  if (!shorter.every(({ uci }, i) => uci === longer[i].uci)) return null
+  const { san } = longer.at(-1)
+  return { kind: longer === before ? 'move' : /[+#]/.test(san) ? 'check' : san.includes('x') ? 'capture' : 'move' }
 }
 
 // Listens to a game, or an expedition, from now on. The result tells what has happened since

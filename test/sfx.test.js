@@ -17,7 +17,7 @@ const lengthOf = sound => {
 }
 
 test('every sound is loud enough, does not clip, and ends in silence', () => {
-  const cues = [{ kind: 'mistake' }, { kind: 'ambush' }, { kind: 'death' }, { kind: 'portal' }, ...[1, 2, 5, 6, 40, 500, 5000].map(count => ({ kind: 'loot', count }))]
+  const cues = [{ kind: 'move' }, { kind: 'capture' }, { kind: 'check' }, { kind: 'mistake' }, { kind: 'ambush' }, { kind: 'death' }, { kind: 'portal' }, ...[1, 2, 5, 6, 40, 500, 5000].map(count => ({ kind: 'loot', count }))]
   for (const cue of cues) {
     const sound = soundOf(cue, recordings, seeded(7919))
     const name = JSON.stringify(cue)
@@ -35,4 +35,13 @@ test('one loot is a small coin, a few are a larger one, and more go on for longe
   for (const count of [2, 5]) assert.deepEqual([...pitches(count)].sort(), [500, 600])
   const lengths = [6, 12, 35, 100].map(count => lengthOf(loot(count)))
   lengths.slice(1).forEach((length, i) => assert.ok(length > lengths[i] + 0.2, lengths.join()))
+})
+
+test('moves are short and softer than the events of the game, and check rings on', () => {
+  const [move, capture, check, mistake] = ['move', 'capture', 'check', 'mistake'].map(kind => soundOf({ kind }, recordings))
+  assert.ok(lengthOf(move) < 0.25 && lengthOf(capture) < 0.35, `${lengthOf(move)}, ${lengthOf(capture)}`)
+  assert.ok(lengthOf(check) > 2 * lengthOf(move) && lengthOf(check) < 1.5, `${lengthOf(check)}`)
+  for (const sound of [move, capture, check]) assert.ok(peakOf(sound) < peakOf(mistake))
+  // They are heard as soon as the piece moves.
+  for (const sound of [move, capture, check]) assert.ok(sound.findIndex(x => Math.abs(x) > peakOf(sound) / 2) < 0.02 * RATE)
 })

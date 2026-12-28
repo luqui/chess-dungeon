@@ -120,6 +120,27 @@ function dirge() {
   return master(hall(mix([{ sound: strings(chords, 750) }, { sound: drum(41, 1.2), gain: 1.2 }, { sound: drum(41, 1.6), at: 2.2, gain: 1.2 }]), { seconds: 2, wet: 0.4 }), 0.7)
 }
 
+// Something that is struck and rings by its modes, as [pitch, gain, seconds].
+const struck = (seconds, modes) => make(seconds, t => Math.min(1, t / 0.0008) *
+  modes.reduce((sum, [pitch, gain, length]) => sum + gain * Math.sin(TAU * pitch * t) * Math.exp(-6.9 * t / length), 0))
+
+// A piece of wood, with felt under it, is put on a board. It is larger if `size` is.
+function knock(size = 1) {
+  const random = randomFrom('knock')
+  const tap = muffle(make(0.03, t => (2 * random() - 1) * Math.exp(-t / 0.004)), () => 3200 / size)
+  const body = struck(0.2, [[175, 1, 0.13], [410, 0.75, 0.09], [890, 0.4, 0.05], [1630, 0.18, 0.03]].map(([pitch, ...rest]) => [pitch / size, ...rest]))
+  return mix([{ sound: master(body, 0.8) }, { sound: master(tap, 0.5) }])
+}
+
+const room = sound => hall(sound, { seconds: 0.35, wet: 0.12 })
+const move = () => master(room(knock()), 0.45)
+// Two pieces clack, and one of them is put down.
+const clack = () => mix([{ sound: knock(0.6), gain: 0.8 }, { sound: knock(1.15), at: 0.075 }])
+const capture = () => master(room(clack()), 0.55)
+// A piece is put down, and an iron bell warns the king.
+const bell = () => struck(1.4, [[392, 1, 1.2], [415, 0.55, 1], [932, 0.5, 0.7], [1180, 0.35, 0.5], [2090, 0.2, 0.25]])
+const check = () => master(hall(mix([{ sound: knock() }, { sound: master(bell(), 0.6) }]), { seconds: 0.9, wet: 0.25 }), 0.55)
+
 // A tiny bell. Its second mode dies away sooner.
 const sparkle = pitch => make(0.9, t =>
   Math.min(1, t / 0.002) * (Math.sin(TAU * pitch * t) * Math.exp(-6.9 * t / 0.9) + 0.25 * Math.sin(TAU * 2.76 * pitch * t) * Math.exp(-6.9 * t / 0.3)))
@@ -167,5 +188,5 @@ function loot(count, { coins }, random) {
 // first two `coins` are small and the others larger.
 export function soundOf({ kind, count }, recordings, random = Math.random) {
   const portal = (_, recordings) => master(recordings.portal, 0.6)
-  return { loot, portal, mistake: stab, ambush, death: dirge }[kind](count, recordings, random)
+  return { move, capture, check, loot, portal, mistake: stab, ambush, death: dirge }[kind](count, recordings, random)
 }

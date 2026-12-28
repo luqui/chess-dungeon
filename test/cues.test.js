@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { listenTo } from '../cues.js'
+import { cueOfStep, listenTo } from '../cues.js'
+import { Line } from '../line.js'
 
 const goal = 500
 const trip = ({ carried = 0, ...rest } = {}) => ({ recovery: null, outcome: null, footing: null, free: false, history: [], dungeon: { quest: { carried, goal } }, ...rest })
@@ -49,4 +50,16 @@ test('nothing is heard when nothing new happens', () => {
   assert.deepEqual(heard(trip({ carried: 9, recovery: {} })), [], 'coming back to a trip')
   assert.deepEqual(heard(trip(), trip({ outcome: { result: 'home', banked: 0 } })), [], 'coming home with nothing')
   assert.deepEqual(heard({ recovery: null, outcome: null }, { outcome: { result: 'won' } }), [], 'practice has no loot')
+})
+
+test('each move is heard as it comes on the board, and so is one that is taken back', () => {
+  const lineOf = moves => new Line({ moves: moves.split(' ').filter(Boolean) }).history
+  const game = 'e2e4 f7f5 e4f5 g7g5 d1h5'
+  const steps = game.split(' ').map((_, i, all) => [all.slice(0, i).join(' '), all.slice(0, i + 1).join(' ')])
+  const between = (a, b) => cueOfStep(lineOf(a), lineOf(b))?.kind ?? null
+  assert.deepEqual(steps.map(([a, b]) => between(a, b)), ['move', 'move', 'capture', 'move', 'check'])
+  assert.deepEqual(steps.map(([a, b]) => between(b, a)), Array(5).fill('move'))
+  assert.equal(between('e2e4 e7e5 d1h5 b8c6 f1c4 g8f6', 'e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7'), 'check', 'also with a capture, and in checkmate')
+  for (const [a, b] of [[game, game], ['', 'e2e4 e7e5'], [game, 'e2e4'], ['e2e4 e7e5', 'd2d4'], ['e2e4', 'd2d4 d7d5']]) assert.equal(between(a, b), null, `${a} to ${b}`)
+  assert.equal(cueOfStep(null, lineOf(game)), null, 'coming back to a game')
 })

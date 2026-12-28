@@ -6,7 +6,7 @@ import { Analyst } from './analyst.js'
 import { Book, START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
 import { Castle } from './castle.js'
 import { celebrate, prepareScene } from './ceremony.js'
-import { listenTo } from './cues.js'
+import { cueOfStep, listenTo } from './cues.js'
 import { descend } from './descent.js'
 import { Dungeon } from './dungeon.js'
 import { drawDungeon, drawStake } from './dungeonview.js'
@@ -100,6 +100,8 @@ const gates = [...document.querySelectorAll('.gate')].map(element => ({
 let game = null
 // Tells what there is to hear in the game since it was last asked.
 let hear = () => []
+// The moves up to what is on the board, or null before anything is.
+let placed = null
 // The dungeon of the expedition, by the gate it went in, if it is one.
 let dungeon
 // The level of the opponent.
@@ -161,6 +163,7 @@ function renderGate({ element, color, map }) {
 function start(created) {
   game = created
   hear = listenTo(game)
+  placed = null
   isFlipped = false
   remark = {}
   show('play')
@@ -253,6 +256,7 @@ async function attempt(uci, isWalking = false) {
   const { key: from } = current
   const { key, san } = applyUci(from, uci)
   board.setPosition(key, true)
+  place([...current.history, { uci, san }])
   const seen = explorer.count(current.color, from, uci)
   const { review } = current
   const reviewed = review && current.reviewed
@@ -308,6 +312,7 @@ function climbToTown() {
   say(pointing.home)
   for (const id of ['back', 'yield', 'portal']) $(id).hidden = true
   board.setPosition(START, true)
+  place([])
   board.removeMarkers(MARKER_TYPE.square)
   $('opening').textContent = nameOf([])
   $('moves').replaceChildren()
@@ -335,6 +340,13 @@ const nameOf = keys => [START, ...keys].map(key => book.name(key)).filter(Boolea
 const lineText = history => history.map((h, i) => (i % 2 ? '' : `${i / 2 + 1}. `) + h.san).join(' ')
 // A place by its name and the last move there.
 const placeOf = history => ({ name: nameOf(history.map(h => h.key)).split(':')[0], move: moveText(history) })
+
+// Lets the step to a line be heard as it comes on the board.
+function place(history) {
+  const cue = cueOfStep(placed, history)
+  placed = [...history]
+  if (cue) speaker.play(cue)
+}
 
 function announce() {
   hear().forEach(cue => speaker.play(cue))
@@ -365,6 +377,7 @@ function render() {
   const facing = isFlipped ? other(game.color) : game.color
   if (board.getOrientation() !== facing) board.setOrientation(facing)
   board.setPosition(key, !wasPreviewed)
+  place(history)
   drawSeal(sealed, remark.seal ?? null, facing)
   board.removeMarkers(MARKER_TYPE.square)
   const last = history.at(-1)
