@@ -109,12 +109,15 @@ export class Analyst {
     return (await this.#likely.get(id)).reduce((sum, { uci, cp, chance }) => sum + (holds(cp, uci) ? 0 : chance), 0)
   }
 
-  // The best move, if it keeps at least `hold` and most players with a rating would find no move
-  // that does. Otherwise null.
-  async hint(line, hold, rating) {
+  // The best move, if it keeps at least `hold` and most players with each of the `ratings` would find
+  // no move that does. Otherwise null.
+  async hint(line, hold, ratings) {
     const { uci, cp } = await this.#value(after(line))
     if (cp < hold) return null
-    return await this.slips(line, (reached, move) => move === uci || reached >= hold, rating) > HARD ? uci : null
+    for (const rating of ratings) {
+      if (await this.slips(line, (reached, move) => move === uci || reached >= hold, rating) <= HARD) return null
+    }
+    return uci
   }
 
   async #gradeLikely(line, rating) {

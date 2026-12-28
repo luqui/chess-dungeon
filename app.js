@@ -18,7 +18,7 @@ import { Explorer } from './explorer.js'
 import { Game } from './game.js'
 import { HallsView, STEP_MS } from './hallsview.js'
 import { givesAway, goodOptions } from './judgement.js'
-import { levelInfo, ratingAbove } from './levels.js'
+import { levelInfo, ratingsUpTo } from './levels.js'
 import { Line } from './line.js'
 import { DIAMOND, loadArt, lootIcon } from './loot.js'
 import { loadMasonry } from './masonry.js'
@@ -200,7 +200,7 @@ const maybeTowardLosses = color =>
 function playersOf(color, opponent) {
   return {
     analyst, color, advantage: Number(settings.elements.advantage.value), opponent,
-    helper: ratingAbove(levelInfo(level).rating, Number(settings.elements.ahead.value)),
+    helpers: ratingsUpTo(levelInfo(level).rating, Number(settings.elements.ahead.value)),
     onMove: () => { if (game?.color === color) render() },
   }
 }

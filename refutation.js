@@ -13,14 +13,14 @@ const MIN_RECOVERY_MOVES = 2
 // - 'slip', for a move that lets the mistake off. It is not played, so another may be tried.
 //   The `lesson` compares it with a better one.
 // - 'refuted' or 'failed', which end it. Only checkmate is a failure.
-// `hint` is a move that holds, where most players rated `helper` would miss all of those.
+// `hint` is a move that holds, where most players at each rating in `helpers` would miss all of those.
 // `evals` holds the eval after the mistake and after every move since, for the refuting side.
 export class Refutation {
-  constructor({ analyst, advantage, helper, line, best, cp }) {
+  constructor({ analyst, advantage, helpers, line, best, cp }) {
     const halfway = 100 - (winPercent(best) + winPercent(cp)) / 2
     const { san, uci } = line.history.at(-1)
     Object.assign(this, {
-      analyst, helper, line, best, cp, san, uci, hint: null, at: line.length - 1, held: 0, done: false, lesson: null, evals: [-cp],
+      analyst, helpers, line, best, cp, san, uci, hint: null, at: line.length - 1, held: 0, done: false, lesson: null, evals: [-cp],
       // The refuting side must keep at least half of what the mistake gave it.
       hold: Math.min(advantage, centipawns(halfway)),
     })
@@ -28,8 +28,8 @@ export class Refutation {
 
   // Sees whether the trainee needs a hint for the move they are to make.
   async look() {
-    const { analyst, line, hold, helper } = this
-    this.hint = await analyst.hint(line.history.map(h => h.uci), hold, helper)
+    const { analyst, line, hold, helpers } = this
+    this.hint = await analyst.hint(line.history.map(h => h.uci), hold, helpers)
   }
 
   async play(uci) {

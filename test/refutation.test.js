@@ -38,10 +38,10 @@ test('each move of a refutation has its own hint, or none', async () => {
     best: async () => 400,
     isStable: async () => false,
     lines: async () => [{ uci: replies.shift() }],
-    hint: async (moves, hold, rating) => { asked.push([moves.length, hold, rating]); return hints[moves.length] ?? null },
+    hint: async (moves, hold, ratings) => { asked.push([moves.length, hold, ratings]); return hints[moves.length] ?? null },
   }
   const replies = ['a2a3', 'b2b3']
-  const refutation = new Refutation({ analyst, advantage: 150, helper: 1300, line, best: 0, cp: -400 })
+  const refutation = new Refutation({ analyst, advantage: 150, helpers: [1300, 1400], line, best: 0, cp: -400 })
   await refutation.look()
   assert.equal(refutation.hint, 'd7d5')
   assert.equal(await refutation.play('a7a6'), 'slip')
@@ -53,7 +53,7 @@ test('each move of a refutation has its own hint, or none', async () => {
   await refutation.play('e7e5')
   await refutation.reply()
   assert.equal(refutation.hint, 'g8f6')
-  assert.deepEqual(asked, [1, 3, 5].map(length => [length, refutation.hold, 1300]))
+  assert.deepEqual(asked, [1, 3, 5].map(length => [length, refutation.hold, [1300, 1400]]))
 })
 
 test('an inaccuracy does not undo the refutation of a large mistake', async () => {
