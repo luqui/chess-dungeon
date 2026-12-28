@@ -35,6 +35,7 @@ const standings = {
   Safe: as('w', { footing: calm, free: true }),
   Cleared: as('w', { footing: { ...calm, stable: false }, free: true }),
   Danger: as('w', { footing: { ...calm, stable: false }, free: false }),
+  'White to move': as('b', { theirTurn: true, isWalking: true }),
   Portal: as('b', { footing: { stable: true, portal: true, cp: 250 }, free: true }),
   Slide: as('w', { review: { moves: [1, 2], highCp: 100, cp: -120 } }),
 }
@@ -69,7 +70,7 @@ test('all that is said is short, plain and in one style', () => {
     ...[0, 1].map(held => standing(refuting({ held, hint: 'd7d5' }), true)),
     ...Object.values(standings).map(game => standing({ ...game, side: 'w', color: 'w' }, true)),
     remarks.ambush({ color: 'b', san: 'c5' }), remarks.reclaimed, remarks.repaired('Nf3', 'h3'), remarks.same('h3'), remarks.held('Nxe5'), remarks.hurt, remarks.slip('Nxe5'),
-    pointing.back, pointing.fog, pointing.stuck, pointing.move('Nf3', true), pointing.move('Nf3', false), pointing.refuted('Nf3'),
+    pointing.back, pointing.fog, pointing.theirs, pointing.reply('Nf3', true), pointing.reply('Nf3', false), pointing.stuck, pointing.move('Nf3', true), pointing.move('Nf3', false), pointing.refuted('Nf3'),
     ...['died', 'won', 'drawn', 'lost'].map(result => ending({ result, cp: 200, lost: 12 }, { side: 'w', key: at('e2e4') })),
     ...[{ seen: 0, isTheory: true }, { seen: 3, isTheory: true }, { isTheory: false }, { isTheory: true, cost: [20, -130] },
       ...[1, 2, 3].flatMap(merit => [{ isTheory: true, earned: { merit, count: 1 } }, { isTheory: false, earned: { merit, count: merit } }])]

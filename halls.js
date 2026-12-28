@@ -102,6 +102,17 @@ export class Halls {
     if (Math.abs(x - hall.x) > half + REACH || y > hall.y + FLOOR + STAIR) return null
     const door = doors.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a), { x: Infinity })
     if (Math.abs(door.x - x) > door.width / 2 + REACH) return null
-    return door.isOpen || door.isRefuted ? { uci: door.uci } : { fog: true }
+    return this.stepBy(door)
+  }
+
+  // What it means to go through a door.
+  stepBy({ uci, isOpen, isRefuted }) { return isOpen || isRefuted ? { uci } : { fog: true } }
+
+  // The door next to another in a hall, to the right if `direction` is 1 or to the left if it is -1. Null is the stair.
+  beside(line, uci, direction) {
+    const { doors, bay } = this.at(line)
+    const spots = [{ uci: null, x: bay.x }, ...doors].sort((a, b) => a.x - b.x)
+    const at = spots.findIndex(spot => spot.uci === uci)
+    return spots[clamp(at + direction, 0, spots.length - 1)].uci
   }
 }

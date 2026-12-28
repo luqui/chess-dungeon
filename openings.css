@@ -105,6 +105,8 @@ button { cursor: pointer; }
 
 /* What the game says */
 #talk { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 0.5rem; margin-top: 0.4rem; }
+#ways { display: flex; flex-direction: column; gap: 0.2rem; }
+#talk #ways button { min-height: 2.2rem; }
 #words { flex: 1; min-width: 0; min-height: 4rem; }
 body.over #words { min-height: 0; }
 #detail { font-size: 0.95rem; line-height: 1.3; }

@@ -80,9 +80,12 @@
         <p id="note"></p>
       </div>
       <output id="standing" hidden></output>
-      <button id="portal" class="primary" hidden>Take portal</button>
-      <button id="back" title="Go back (&larr;)" hidden>Back</button>
-      <button id="go-back" class="primary" hidden>Take it back</button>
+      <div id="ways">
+        <button id="portal" class="primary" hidden>Take portal</button>
+        <button id="back" title="Climb (&uarr;)" hidden>Back</button>
+        <button id="yield" title="Let the opponent move (&darr;)" hidden>&darr; Let them move</button>
+        <button id="go-back" class="primary" hidden>Take it back</button>
+      </div>
     </div>
     <nav id="stepper" aria-label="Your recent moves" hidden>
       <button id="step-back" aria-label="Earlier move">&#9664;</button>

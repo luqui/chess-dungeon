@@ -70,6 +70,34 @@ test('the trainee may walk on by moves that nobody knew of, and back again', () 
   assert.ok(show(['h2h4']).includes('h4'))
 })
 
+test('the trainee walks along the doors of a hall, and comes back up by the one they took', () => {
+  const [panel, clearing] = SCREENS.desktop
+  const page = fakePage(panel)
+  let view
+  const { castle, lines } = walker(6, 12, { wander: 0.1 })
+  const show = line => {
+    view.show({ line, castle, doorsOf: (moves, taken) => castle.doors(moves, taken), focus: { getBoundingClientRect: () => clearing }, isDanger: false })
+    page.run(3000)
+  }
+  for (const line of lines) for (let ply = 0; ply < line.length; ply++) {
+    const here = line.slice(0, ply)
+    view = new HallsView(page.element)
+    show(here)
+    assert.equal(view.facing, null, 'they arrive at the stair')
+    const doors = view.halls.at(here).doors
+    const isStairLeft = view.halls.at(here).bay.x < doors[0].x
+    const [away, back] = isStairLeft ? [1, -1] : [-1, 1]
+    const steps = (isStairLeft ? doors : doors.toReversed()).map(d => (d.isOpen ? { uci: d.uci } : { fog: true }))
+    assert.deepEqual(doors.map(() => view.sidle(away)), steps)
+    assert.deepEqual([view.sidle(away), view.facing], [steps.at(-1), steps.at(-1)], 'the wall stops them')
+    doors.forEach(() => view.sidle(back))
+    assert.equal(view.facing, null)
+    show(line.slice(0, ply + 1))
+    show(here)
+    assert.deepEqual(view.facing, { uci: line[ply] })
+  }
+})
+
 test('on every screen each door is in the clear and does what its sign says, and all that is above leads one step back', () => {
   for (const [name, [panel, clearing]] of Object.entries(SCREENS)) {
     const page = fakePage(panel)

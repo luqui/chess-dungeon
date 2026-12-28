@@ -1,4 +1,4 @@
-import { boardAt } from './book.js'
+import { boardAt, other } from './book.js'
 import { LEVELS, levelInfo } from './levels.js'
 import { BEST, BRILLIANT, GOOD } from './merit.js'
 import { evalFor, limitFor, plural, colorName } from './wording.js'
@@ -32,6 +32,7 @@ export function standing(game, isDungeon) {
   if (refuted) return { title: 'Try again', tone: '', detail: `Find a better move than ${refuted.san}.` }
   if (!isDungeon) return { title: 'Practice', tone: '', detail: `You play ${colorName(color)}.` }
   if (!history.length) return { title: 'At the gate', tone: '', detail: `You play ${colorName(color)}.` }
+  if (game.theirTurn && game.isWalking) return { title: `${colorName(other(color))} to move`, tone: '', detail: 'Take an open door, or let them choose.' }
   if (!footing) return null
   if (free && footing.portal) {
     const isMate = boardAt(history.at(-1).key).isCheckmate()
@@ -61,13 +62,15 @@ export const remarks = {
   failure: message => ({ title: 'Error', tone: 'bad', detail: message }),
 }
 
-export const climb = rooms => `\u2191 Climb \u00b7 ${rooms} to town`
+export const climb = halls => `\u2191 Climb \u00b7 ${halls} to town`
 
 export const pointing = {
-  back: { title: 'Climb', detail: 'One room closer to town.', tone: '' },
+  back: { title: 'Climb', detail: 'One hall closer to town.', tone: '' },
   move: (san, isCleared) => ({ title: `Play ${san}`, detail: isCleared ? 'You have cleared this room.' : 'You have not cleared this room.', tone: '' }),
+  reply: (san, isCleared) => ({ title: `Follow ${san}`, detail: isCleared ? 'You have cleared this room.' : 'You have not cleared this room.', tone: '' }),
   refuted: san => ({ title: `Play ${san}`, detail: 'You have refuted this move. It costs a heart again.', tone: 'bad' }),
   fog: { title: 'Shut door', detail: 'Find the move on the board.', tone: '' },
+  theirs: { title: 'Shut door', detail: 'Only your opponent can open it.', tone: '' },
   stuck: { title: 'Danger', detail: 'The way home is barred until it is safe.', tone: 'bad' },
 }
 
@@ -139,11 +142,11 @@ export const rules = (goal, hearts) => [
   ['Elos', `A good move earns 1 elo, the best move 2, and a brilliant move 3 elos. A move is brilliant when few players at your level would find it, and most would go wrong. It leaves a diamond among your elos. The best move earns only 1 where it is obvious, in the book, or no better than two others. Each position pays for the best move you have found there. You start with a rating of ${levelInfo(1).rating}, and each elo you bring home adds 1.`],
   ['Safe', 'Few players at your level would go wrong here. Reaching safe ground clears the rooms behind you, but they only stay cleared if you get home. You may climb or go deeper.'],
   ['Danger', 'Players at your level often go wrong here. You must play on until it is safe. You keep the elos you earn there only if you get out.'],
-  ['Ambush', 'On the way back, the opponent may choose another reply that leads into danger.'],
+  ['Ambush', 'You pass through halls where the opponent is to move. When you leave one, up or down, they may choose another reply. If it leads into danger, you are caught in it.'],
   ['Portal', 'A big advantage on safe ground opens a portal straight to town. No move earns elos in that room, or beyond it.'],
   ['Mistake', 'A move that gives away a big advantage. It costs a heart. Then you switch sides and must refute it. An arrow shows you any move that most somewhat stronger players would miss. Book moves never count.'],
   ['Hearts', `You set out with ${hearts}. Each mistake costs one, and so does each move that fails in a refutation. You get them all back in town.`],
   ['Death', 'You die when you run out of hearts, or are checkmated. You drop your elos where you fell, and the rooms of that run go dark. Reach that position to pick them up. They stay there until you do.'],
   ['Levels', `Bring home ${goal} elos to reach the next level. The opponent there is stronger.`],
-  ['Map', 'You are in the lowest hall. Each door is a move, and a shut one is a good move you have not found. The arches are pale for the moves of White, and dark for those of Black. A boarded-up one is a mistake you have refuted. A candle marks a room that is still clear. A gold line leads to a best move, and a diamond to a brilliant one. An arrow and a heap of gold point to elos you dropped. Click a door to go there, or anywhere above to climb one room. On a touch screen, tap twice.'],
+  ['Map', 'You are in the lowest hall. Each door is a move, and a shut one is a good move you have not found. The arches are pale for the moves of White, and dark for those of Black. A boarded-up one is a mistake you have refuted. A candle marks a room that is still clear. A gold line leads to a best move, and a diamond to a brilliant one. An arrow and a heap of gold point to elos you dropped. Click a door to go there, or anywhere above to climb one hall. On a touch screen, tap twice. The arrow keys do the same: left and right go along the doors, down goes in, and up climbs. While you walk, the opponent waits. Press down at the stair to let them move. They answer at once when you play on the board.'],
 ]

@@ -15,8 +15,9 @@ const RISKY = 0.05
 //   The trainee is then `free` to go back. Elsewhere they must play on.
 // - Reaching stable ground clears it and every room on the way there. A cleared room
 //   is safe from then on.
-// - On the way back the opponent may choose other replies. One that leads to unstable
-//   ground that is not cleared is an ambush.
+// - The trainee may also walk by one move at a time, up or down. While they are `isWalking`, the
+//   opponent waits. Whenever they walk out of a hall where the opponent is to move, that one may choose
+//   another reply. If it leads to unstable ground that is not cleared, it is an ambush.
 // - A move that gives away `advantage` is a mistake, unless it is in the book or was graded as good. It
 //   costs a heart, and the trainee must refute it (`recovery`) to take it back. Each slip in
 //   the refutation costs another heart, and is taken back at once.
@@ -39,6 +40,7 @@ export class Expedition {
     const { line, mistake } = dungeon.journey ?? { line: [] }
     this.line = new Line({ moves: line })
     Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, earned: null, reclaimed: 0 })
+    this.isWalking = !!line.length && !mistake
     if (mistake) this.#err(mistake)
     this.line.onMove = onMove
   }
@@ -53,8 +55,8 @@ export class Expedition {
   get myTurn() { return this.#isTurnOf(this.side) }
   get theirTurn() { return this.#isTurnOf(other(this.side)) }
   get free() {
-    return !this.outcome && !this.recovery && this.line.length > 0 && !!this.footing &&
-      (this.footing.stable || this.dungeon.isCleared(this.key))
+    return !this.outcome && !this.recovery && this.line.length > 0 &&
+      (this.theirTurn || (!!this.footing && (this.footing.stable || this.dungeon.isCleared(this.key))))
   }
 
   #isTurnOf(color) {
@@ -67,7 +69,7 @@ export class Expedition {
   // - 'slip', a move in a recovery that fails and is not played
   // - 'refuted', which ends one, though the board stays until goBack().
   async play(uci) {
-    this.earned = null
+    Object.assign(this, { earned: null, reclaimed: 0, isWalking: false })
     if (this.recovery) return this.#afterRefuting(await this.recovery.play(uci))
     const { analyst, line } = this
     let verdict = await analyst.judge(this.key, uci)
@@ -91,31 +93,42 @@ export class Expedition {
     return 'good'
   }
 
+  // Goes on by a move of either side, without an answer. Same results as play(), or 'ambush'.
+  async walk(uci) {
+    if (this.theirTurn) return await this.#ambush(uci) ?? this.#meet(uci)
+    const result = await this.play(uci)
+    this.isWalking = !this.recovery
+    return result
+  }
+
   // Plays the opponent's move and takes stock. Same results as play().
   async reply() {
+    this.isWalking = false
     if (this.recovery) return this.#afterRefuting(await this.recovery.reply())
-    return this.#meet(await this.opponent(this.history, this.random), Math.max(0, this.line.length - 1))
+    return this.#meet(await this.opponent(this.history, this.random))
   }
 
   // Goes one move back. Resolves to 'back', 'ambush', or 'over' in town.
   async back() {
     if (!this.free) throw new Error('there is no way back from here')
     const { line } = this
-    this.refuted = null
-    if (turnOf(this.key) !== this.color) line.rewind(line.length - 1)
-    else {
-      const before = this.history.slice(0, -1)
-      const uci = await this.opponent(before, this.random)
-      if (uci !== this.history.at(-1).uci && await this.#isDangerous([...before.map(h => h.uci), uci], applyUci(before.at(-1)?.key ?? START, uci).key)) {
-        line.rewind(before.length)
-        const result = await this.#meet(uci, before.length)
-        return result === 'over' ? result : 'ambush'
-      }
-      line.rewind(Math.max(0, line.length - 2))
-    }
-    if (!line.length) return this.#goHome('walk')
+    Object.assign(this, { refuted: null, isWalking: true })
+    const ambush = await this.#ambush()
+    if (ambush) return ambush
+    line.rewind(line.length - 1)
+    this.footing = null
+    if (!line.length) return await this.#ambush() ?? this.#goHome('walk')
+    this.#save()
     await this.arrive()
     return 'back'
+  }
+
+  // Lets the opponent stop someone who leaves by the move `uci`, or upwards. Resolves to 'ambush', 'over' or null.
+  async #ambush(uci = null) {
+    if (!this.theirTurn) return null
+    const reply = await this.opponent(this.history, this.random)
+    if (reply === uci || !await this.#isDangerous([...this.history.map(h => h.uci), reply], applyUci(this.key, reply).key)) return null
+    return await this.#meet(reply) === 'over' ? 'over' : 'ambush'
   }
 
   async takePortal() {
@@ -181,7 +194,8 @@ export class Expedition {
     return !this.dungeon.isCleared(key) && !(await this.#survey(line, key, false)).stable
   }
 
-  async #meet(uci, start) {
+  async #meet(uci) {
+    const start = Math.max(0, this.line.length - 1)
     this.footing = null
     this.line.play(uci)
     this.dungeon.enter(this.history)

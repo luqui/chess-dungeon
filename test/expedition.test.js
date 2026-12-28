@@ -32,6 +32,12 @@ function start({ replies = [], color = 'w', storage = memoryStorage(), hearts, r
 }
 const turn = async (trip, uci) => { const result = await trip.play(uci); return result === 'good' ? trip.reply() : result }
 
+// Climbs to the next room, through the hall of the opponent.
+const climb = async trip => {
+  const result = await trip.back()
+  return result === 'back' && trip.theirTurn ? trip.back() : result
+}
+
 const legal = key => boardAt(key).moves({ verbose: true }).map(m => m.lan)
 
 test('on stable ground the trainee may go back, and clears the rooms behind them', async () => {
@@ -40,9 +46,9 @@ test('on stable ground the trainee may go back, and clears the rooms behind them
   await turn(trip, 'e2e4')
   assert.deepEqual([trip.free, dungeon.isCleared(at('e2e4', 'e7e5'))], [true, true])
   await turn(trip, 'g1f3')
-  assert.equal(await trip.back(), 'back')
+  assert.equal(await climb(trip), 'back')
   assert.deepEqual([trip.key, trip.free], [at('e2e4', 'e7e5'), true])
-  assert.equal(await trip.back(), 'over')
+  assert.equal(await climb(trip), 'over')
   assert.deepEqual([trip.outcome.result, trip.outcome.banked], ['home', 2])
 })
 
@@ -52,9 +58,9 @@ test('moves earn what they merit, once', async () => {
   const play = async uci => { await turn(trip, uci); return [trip.earned, quest.carried] }
   assert.deepEqual(await play('e2e4'), [{ merit: 2, count: 2 }, 2])
   assert.deepEqual(await play('g1f3'), [{ merit: 0, count: 0 }, 2])
-  await trip.back()
+  await climb(trip)
   assert.deepEqual(await play('b1c3'), [{ merit: 3, count: 3 }, 5], 'a better move in the same room')
-  await trip.back()
+  await climb(trip)
   assert.deepEqual(await play('b1c3'), [{ merit: 0, count: 0 }, 5])
 })
 
@@ -94,7 +100,7 @@ test('on unstable ground the trainee must play on, and clears it by getting out'
   await assert.rejects(trip.back())
   await turn(trip, 'g1f3')
   assert.ok(trip.free && dungeon.isCleared(messy))
-  await trip.back()
+  await climb(trip)
   assert.deepEqual([trip.key, trip.free], [messy, true], 'a cleared room holds no danger')
 })
 
@@ -112,17 +118,56 @@ test('on the way back a new reply can be an ambush, but not one to a cleared roo
   const ambush = at('e2e4', 'c7c5')
   const { trip, dungeon } = start({ replies: ['e7e5', 'c7c5', 'b8c6', 'b8c6', 'e7e5'], sharp: [ambush] })
   await turn(trip, 'e2e4')
-  assert.equal(await trip.back(), 'ambush')
+  assert.equal(await climb(trip), 'ambush')
   assert.deepEqual([trip.key, trip.free], [ambush, false])
   await turn(trip, 'g1f3')
-  await trip.back()
+  await climb(trip)
   assert.ok(dungeon.isCleared(ambush))
-  assert.equal(await trip.back(), 'over')
+  assert.equal(await climb(trip), 'over')
 
   const again = start({ replies: ['d7d5', 'c7c5'], sharp: [ambush] })
   again.dungeon.clear([{ from: START, uci: 'e2e4', key: at('e2e4') }, { from: at('e2e4'), uci: 'c7c5', key: ambush }])
   await turn(again.trip, 'e2e4')
-  assert.equal(await again.trip.back(), 'over')
+  assert.equal(await climb(again.trip), 'over')
+})
+
+test('whoever walks stops in every hall, and the opponent waits for them there', async () => {
+  const [here, reply] = [at('e2e4'), at('e2e4', 'e7e5')]
+  const { trip, storage } = start({ replies: ['e7e5', 'e7e5', 'b8c6'] })
+  await turn(trip, 'e2e4')
+  assert.equal(await trip.back(), 'back')
+  assert.deepEqual([trip.key, trip.theirTurn, trip.isWalking, trip.free], [here, true, true, true])
+  const resumed = start({ storage, replies: ['c7c5'] }).trip
+  assert.deepEqual([resumed.key, resumed.isWalking], [here, true], 'even if the page is closed')
+  assert.equal(await resumed.reply(), 'good')
+  assert.equal(resumed.key, at('e2e4', 'c7c5'), 'until they are told to move')
+  assert.equal(await trip.walk('e7e5'), 'good')
+  assert.deepEqual([trip.key, trip.myTurn, trip.free], [reply, true, true])
+  assert.equal(await trip.walk('g1f3'), 'good')
+  assert.deepEqual([trip.key, trip.isWalking], [at('e2e4', 'e7e5', 'g1f3'), true])
+  await trip.back()
+  await trip.play('g1f3')
+  assert.equal(trip.isWalking, false, 'a move on the board is answered')
+})
+
+test('whoever leaves a hall of the opponent may be ambushed, whichever way they go', async () => {
+  const ambush = at('e2e4', 'c7c5')
+  for (const leave of [trip => trip.back(), trip => trip.walk('e7e5')]) {
+    const { trip } = start({ replies: ['e7e5', 'c7c5'], sharp: [ambush] })
+    await turn(trip, 'e2e4')
+    await trip.back()
+    assert.equal(await leave(trip), 'ambush')
+    assert.deepEqual([trip.key, trip.free], [ambush, false])
+  }
+  const { trip } = start({ replies: ['e7e5', 'd7d5'], sharp: [ambush] })
+  await turn(trip, 'e2e4')
+  await trip.back()
+  assert.equal(await trip.walk('e7e5'), 'good', 'another reply is no ambush if it is safe')
+  assert.equal(trip.key, at('e2e4', 'e7e5'))
+
+  const black = start({ color: 'b', replies: ['e2e4', 'd2d4'], sharp: [at('d2d4')] }).trip
+  await black.reply()
+  assert.equal(await black.back(), 'ambush', 'the first hall is passed on the way to town')
 })
 
 test('a stable advantage opens a portal, which is optional', async () => {
@@ -191,7 +236,7 @@ test('running out of hearts loses the trip and its rooms, but not those brought 
   const storage = memoryStorage()
   const first = start({ storage, replies: ['e7e5', 'e7e5'] })
   await turn(first.trip, 'e2e4')
-  await first.trip.back()
+  await climb(first.trip)
   const { trip, dungeon } = start({
     storage, hearts: 2, replies: ['e7e5', 'b8c6'], moves: { g2g4: -250, a7a6: -400 }, better: 'd7d5',
   })
@@ -236,7 +281,7 @@ test('a mistake with the last heart is death, and shows a better move', async ()
 test('coming home heals', async () => {
   const { trip, dungeon } = start({ hearts: 1, replies: ['e7e5', 'e7e5'] })
   await turn(trip, 'e2e4')
-  assert.equal(await trip.back(), 'over')
+  assert.equal(await climb(trip), 'over')
   assert.equal(dungeon.quest.hearts, HEARTS)
 })
 
@@ -355,9 +400,10 @@ test('whatever happens on random trips, the rules hold', async () => {
         let result = null
         if (trip.paused) await trip.goBack()
         else if (trip.free && random() < 0.4) {
-          if (trip.footing.portal && random() < 0.3) await trip.takePortal()
+          if (trip.footing?.portal && random() < 0.3) await trip.takePortal()
           else await trip.back()
-        } else if (trip.myTurn) result = await trip.play(pick(legal(trip.key)))
+        } else if (!trip.recovery && (trip.myTurn || trip.theirTurn) && random() < 0.4) result = await trip.walk(pick(legal(trip.key)))
+        else if (trip.myTurn) result = await trip.play(pick(legal(trip.key)))
         else if (trip.theirTurn) result = await trip.reply()
         if (!trip.outcome) assert.equal(trip.hearts, hearts - (['mistake', 'slip'].includes(result) ? 1 : 0))
         assert.equal(trip.hearts === 0, trip.outcome?.result === 'died')

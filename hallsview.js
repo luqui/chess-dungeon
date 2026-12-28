@@ -9,6 +9,8 @@ import { BEST, BRILLIANT } from './merit.js'
 import { Walk } from './walk.js'
 
 const STEP_MS = 700
+// How fast the trainee walks along a hall, per millisecond.
+const PACE = 0.25
 // How long to wait between frames while nothing moves but the flames.
 const REST_MS = 70
 const LONGEST_FRAME_MS = 50
@@ -37,6 +39,10 @@ export class HallsView {
   #walk = new Walk(STEP_MS)
   #light = new Light()
   #shown = null
+  // The doors where the trainee stands, by halls. They are at the stair of any other.
+  #posts = new Map()
+  // How far they still are from there.
+  #away = 0
   #highlight = null
   #frame = null
   #timer = null
@@ -54,7 +60,8 @@ export class HallsView {
   // - `isDanger` tells whether the way back is barred. A grate is down there then, the hall is red, and those above are dark.
   show(shown) {
     const isElsewhere = this.#shown?.castle !== shown.castle
-    if (idOf(this.#shown?.line ?? []) !== idOf(shown.line)) this.#highlight = null
+    if (isElsewhere) this.#posts.clear()
+    if (idOf(this.#shown?.line ?? []) !== idOf(shown.line)) this.#leave(this.#shown?.line ?? [], shown.line)
     this.#shown = shown
     this.#fit()
     this.#walk.go(shown.line, isElsewhere || matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -70,6 +77,36 @@ export class HallsView {
     const { x, y } = this.halls.aim(line, this.view.width)
     const { scale, middle, foot } = this.view
     return this.halls.stepAt(line, { x: (clientX - left) / scale - middle + x, y: (clientY - top) / scale - foot + y })
+  }
+
+  // Whoever climbs comes out of the door that they took.
+  #leave(before, line) {
+    this.#highlight = null
+    this.#away = 0
+    if (before.length > line.length && line.every((move, i) => move === before[i])) this.#posts.set(idOf(line), before[line.length])
+    else this.#posts.delete(idOf(line))
+  }
+
+  // The door where the trainee stands, or undefined at the stair.
+  #postIn({ line, doors }) { return doors.find(({ uci }) => uci === this.#posts.get(idOf(line))) }
+
+  #standIn(hall) { return (this.#postIn(hall) ?? hall.bay).x }
+
+  // The step by the door where the trainee stands, or null at the stair.
+  get facing() {
+    const door = this.#postIn(this.halls.at(this.#shown.line))
+    return door ? this.halls.stepBy(door) : null
+  }
+
+  // Takes the trainee to the next door, to the right if `direction` is 1 or to the left if it is -1. Returns the step by it, as `facing`.
+  sidle(direction) {
+    const { line } = this.#shown
+    const hall = this.halls.at(line)
+    const before = this.#standIn(hall)
+    this.#posts.set(idOf(line), this.halls.beside(line, this.#postIn(hall)?.uci ?? null, direction))
+    this.#away += before - this.#standIn(hall)
+    this.#request()
+    return this.facing
   }
 
   highlight(step) {
@@ -107,13 +144,14 @@ export class HallsView {
       const passed = Math.min(LONGEST_FRAME_MS, now - (this.#lastFrame ?? now))
       this.#lastFrame = now
       this.#walk.advance(passed)
+      this.#away = Math.sign(this.#away) * Math.max(0, Math.abs(this.#away) - passed * Math.max(PACE, Math.abs(this.#away) / 200))
       if (!this.view || !this.element.getClientRects().length) {
         this.#lastFrame = null
         return
       }
       this.#clock = now / 1000
       this.#draw()
-      if (!this.#walk.isDone) return this.#request()
+      if (!this.#walk.isDone || this.#away) return this.#request()
       this.#lastFrame = null
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.#timer = setTimeout(() => this.#request(), REST_MS)
     })
@@ -159,23 +197,21 @@ export class HallsView {
     context.restore()
   }
 
-  // Where the trainee is between two halls. They cross the upper one to its door, and take the stair into the bay below.
+  // Where the trainee is between two halls. They cross the upper one to its door, take the stair into the bay below, and
+  // cross that hall to where they stand.
   #place(from, to, t) {
-    const spot = ({ bay }) => ({ x: bay.x, y: bay.foot + FLOOR - 5 })
+    const spotIn = (hall, x) => ({ x, y: (hall.sections.find(({ from, to }) => x >= from && x <= to) ?? hall.bay).foot + FLOOR - 5 })
     const { halls } = this
-    if (from === to) return spot(halls.at(to))
+    if (from === to) return spotIn(halls.at(to), this.#standIn(halls.at(to)) + this.#away)
     const isDown = to.length > from.length
     const [upper, lower] = (isDown ? [from, to] : [to, from]).map(line => halls.at(line))
     const way = isDown ? t : 1 - t
-    const [start, end] = [spot(upper), spot(lower)]
-    const { stair } = lower
-    if (way < 0.4) {
-      const x = mix(start.x, stair.x, way / 0.4)
-      return { x, y: upper.sections.find(({ from, to }) => x >= from && x <= to).foot + FLOOR - 5 }
-    }
-    const top = lower.y - WALL
-    if (way < 0.7) return { x: mix(stair.x, end.x, (way - 0.4) / 0.3), y: mix(stair.foot + FLOOR - 5, top, (way - 0.4) / 0.3) }
-    return { x: end.x, y: mix(top, end.y, (way - 0.7) / 0.3) }
+    const { stair, bay } = lower
+    if (way < 0.3) return spotIn(upper, mix(this.#standIn(upper), stair.x, way / 0.3))
+    const [top, floor] = [lower.y - WALL, bay.foot + FLOOR - 5]
+    if (way < 0.55) return { x: mix(stair.x, bay.x, (way - 0.3) / 0.25), y: mix(stair.foot + FLOOR - 5, top, (way - 0.3) / 0.25) }
+    if (way < 0.75) return { x: bay.x, y: mix(top, floor, (way - 0.55) / 0.2) }
+    return spotIn(lower, mix(bay.x, this.#standIn(lower), (way - 0.75) / 0.25))
   }
 
   // The stairs that leave a hall. One that leads to no hall in view fades into the dark.

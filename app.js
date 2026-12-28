@@ -221,7 +221,7 @@ async function run(action) {
   setBusy(true)
   try {
     await action()
-    while (live() && current.theirTurn) {
+    while (live() && current.theirTurn && !current.isWalking) {
       await wait(REPLY_DELAY_MS)
       if (!live()) return
       const result = await current.reply()
@@ -242,7 +242,8 @@ function setBusy(value) {
   document.body.classList.toggle('thinking', value)
 }
 
-const attempt = uci => run(async () => {
+// Plays a move of the trainee, on the board or by walking through its door.
+const attempt = (uci, isWalking = false) => run(async () => {
   const current = game
   const { key: from } = current
   const { key, san } = applyUci(from, uci)
@@ -251,7 +252,7 @@ const attempt = uci => run(async () => {
   const { review } = current
   const reviewed = review && current.reviewed
   remark = {}
-  const result = await current.play(uci)
+  const result = await (isWalking ? current.walk(uci) : current.play(uci))
   if (game !== current) return
   if (result === 'good') remark = current.recovery ? remarks.held(san) : {
     note: noteOnMove(current.color, { ...judged(from, uci, san, seen), earned: current.earned }),
@@ -365,8 +366,9 @@ function render() {
   $('standing').hidden = !recovery || !!outcome
   $('standing').textContent = recovery ? evalFor(game.side, recovery.evals.at(-1)) : ''
   $('back').hidden = !dungeon || !game.free
-  $('back').textContent = climb(stepsHome())
-  $('portal').hidden = !dungeon || !game.free || !game.footing.portal
+  $('back').textContent = climb(history.length)
+  $('yield').hidden = !mayYield()
+  $('portal').hidden = !dungeon || !game.free || !game.footing?.portal
   $('result').hidden = !outcome
   if (outcome) renderOutcome()
   renderTree()
@@ -380,8 +382,8 @@ function levelReached(history) {
 }
 
 const isInDanger = () => !!dungeon && !game.outcome && !game.recovery && !!game.footing && !game.free
-// How many times the trainee must go back to reach town.
-const stepsHome = () => Math.floor(game.history.length / 2) + (game.color === 'b' || turnOf(game.key) !== game.color ? 1 : 0)
+// Whether the opponent waits for the trainee, who walks.
+const mayYield = () => !!dungeon && game.theirTurn && game.isWalking
 
 // The likely moves from places outside the book, by the lines there. They are null until they are known.
 const likely = new Map()
@@ -477,11 +479,11 @@ function preview(step) {
   const isPlace = !!step && !step.fog && (!step.back || game.free)
   if (!isPlace) render()
   hallsView.highlight(step)
-  if (step?.fog) say(pointing.fog)
+  if (step?.fog) say(game.myTurn ? pointing.fog : pointing.theirs)
   else if (step && !isPlace) say(pointing.stuck)
   if (!isPlace) return
-  const { history, key, color } = game
-  const keys = step.back ? history.slice(0, turnOf(key) === color ? -2 : -1).map(h => h.key)
+  const { history, key } = game
+  const keys = step.back ? history.slice(0, -1).map(h => h.key)
     : [...history.map(h => h.key), applyUci(key, step.uci).key]
   previewed = step
   document.body.classList.add('preview')
@@ -491,19 +493,26 @@ function preview(step) {
   $('opening').textContent = keys.length ? nameOf(keys) : 'Town gate'
   if (step.back) return say(pointing.back)
   const { san } = applyUci(key, step.uci)
-  say(dungeon.refuted(key).includes(step.uci) ? pointing.refuted(san) : pointing.move(san, dungeon.isCleared(keys.at(-1))))
+  if (dungeon.refuted(key).includes(step.uci)) return say(pointing.refuted(san))
+  const isCleared = dungeon.isCleared(keys.at(-1))
+  say(game.myTurn ? pointing.move(san, isCleared) : pointing.reply(san, isCleared))
 }
 
-const goBack = () => run(async () => {
+// Goes somewhere by `step(game)`, without a move by the trainee.
+const go = step => run(async () => {
   const current = game
   remark = {}
-  await follow(current, await current.back())
+  await follow(current, await step(current))
 })
+const goBack = () => go(trip => trip.back())
+const letThemMove = () => go(trip => trip.reply())
 
 function travel(step) {
   if (!mayTravel() || step.fog) return
   if (previewed) render()
-  if (step.uci) attempt(step.uci)
+  hallsView.highlight(null)
+  if (step.uci && game.myTurn) attempt(step.uci, true)
+  else if (step.uci) go(trip => trip.walk(step.uci))
   else if (game.free) goBack()
 }
 
@@ -559,6 +568,7 @@ function takeBack() {
 }
 $('go-back').addEventListener('click', takeBack)
 $('back').addEventListener('click', goBack)
+$('yield').addEventListener('click', letThemMove)
 function flip() {
   isFlipped = !isFlipped
   render()
@@ -577,19 +587,32 @@ $('guide').querySelector('dl').replaceChildren(...rules(GOAL, HEARTS).flatMap(ro
 })))
 $('show-guide').addEventListener('click', () => $('guide').showModal())
 
+// The arrow keys take the pawn through the dungeon, one step for each press.
+const strides = {
+  ArrowLeft: () => preview(hallsView.sidle(-1)),
+  ArrowRight: () => preview(hallsView.sidle(1)),
+  ArrowUp: () => (game.free ? travel({ back: true }) : preview({ back: true })),
+  ArrowDown: () => {
+    const step = hallsView.facing
+    if (step?.fog) preview(step)
+    else if (step) travel(step)
+    else if (mayYield()) letThemMove()
+  },
+}
+
 document.addEventListener('keydown', event => {
   if (!game || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return
   if (event.target.closest('button, a, select') && event.key === 'Enter') return
   const isShown = id => !$(id).hidden
   const press = {
     f: flip,
-    ArrowLeft: () => (isShown('stepper') ? $('step-back').click() : isShown('back') && !busy && goBack()),
-    ArrowRight: () => isShown('stepper') && $('step-forward').click(),
+    ...(isShown('stepper') && { ArrowLeft: () => $('step-back').click(), ArrowRight: () => $('step-forward').click() }),
+    ...(mayTravel() && strides),
     Enter: () => (isShown('result') ? goOn() : isShown('go-back') && takeBack()),
   }[event.key]
   if (!press) return
   event.preventDefault()
-  press()
+  if (!event.repeat || !['ArrowUp', 'ArrowDown'].includes(event.key)) press()
 })
 
 $('start-fresh').addEventListener('click', () => {
