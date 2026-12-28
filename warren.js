@@ -1,5 +1,6 @@
 import { START } from './book.js'
 import { chanceOf } from './chance.js'
+import { BRILLIANT } from './merit.js'
 
 // The most that a picture is high.
 export const TALLEST = 420
@@ -17,22 +18,25 @@ const sum = (list, of) => list.reduce((total, item) => total + of(item), 0)
 const short = name => name.replace(/ (Defense|Opening|Game|Attack)$/, '')
 
 // All that was found of a castle, as the first hall of a tree. Each hall is there once, where the shortest way leads.
-// A hall has its `key`, the `line` there, `parent`, `loot` as its door has, `depth`, `kids` by their doors from left to right, and `doors` as in castle.js.
+// A hall has its `key`, the `line` there, `parent`, `depth`, `kids` by their doors from left to right, and `doors` as in castle.js.
 export function explored(castle) {
   const root = { key: START, line: [], parent: null, depth: 0, isCleared: true }
   const nodes = new Map([[START, root]])
   for (const node of nodes.values()) {
     node.doors = castle.doors(node.line)
     node.kids = []
-    for (const { uci, key, isOpen, san, isCleared, loot } of node.doors) {
+    for (const { uci, key, isOpen, san, isCleared } of node.doors) {
       if (!isOpen || nodes.has(key)) continue
-      const kid = { key, line: [...node.line, uci], san, isCleared, loot, parent: node, depth: node.depth + 1 }
+      const kid = { key, line: [...node.line, uci], san, isCleared, parent: node, depth: node.depth + 1 }
       node.kids.push(kid)
       nodes.set(key, kid)
     }
   }
   return nodes
 }
+
+// The keys of the explored halls where a brilliant move is left to be found.
+export const gemsOf = nodes => [...nodes.values()].filter(({ doors }) => doors.some(({ loot }) => loot === BRILLIANT)).map(({ key }) => key)
 
 // Places numbers that ascend by `gaps` at least, within a range, as near to where they want to be as they can.
 export function arrange(wanted, gaps, low, high) {

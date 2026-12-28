@@ -32,7 +32,7 @@ import { Speaker } from './speaker.js'
 import { drawGate, drawNews, drawQuest } from './townview.js'
 import { drawTree } from './treeview.js'
 import { captions, climb, ending, news, noteOnMove, pointing, remarks, rules, standing } from './voice.js'
-import { explored } from './warren.js'
+import { explored, gemsOf } from './warren.js'
 import { WarrenView } from './warrenview.js'
 import { evalFor, moveText } from './wording.js'
 
@@ -149,7 +149,7 @@ function renderGate({ element, color, map }) {
   const nodes = explored(castleOf(at))
   map.show({
     nodes, nameOf: key => book.name(key), way: journey?.line.length ? line(journey.line).at(-1).key : null,
-    graves: graves.map(grave => line(grave.line).at(-1).key), gems: [...nodes.values()].filter(({ key, loot }) => turnOf(key) === color && loot === BRILLIANT).map(({ key }) => key),
+    graves: graves.map(grave => line(grave.line).at(-1).key), gems: gemsOf(nodes),
   })
 }
 

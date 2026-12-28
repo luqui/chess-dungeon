@@ -30,7 +30,7 @@ const idOf = line => line.join(' ')
 // those that they came through above it.
 //
 // - An open door has the name of its move, and a candle if the room behind it is cleared. A shut door has a question mark.
-// - Light comes from behind doors that lead to loot: cold with a diamond for a brilliant move, and a line of gold for a best one.
+// - Light comes from behind the doors of moves that pay: cold with a diamond for a brilliant move, and a line of gold for a best one.
 // - A heap with an arrow lies on the way to loot that was dropped.
 export class HallsView {
   #walk = new Walk(STEP_MS)

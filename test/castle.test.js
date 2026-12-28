@@ -8,6 +8,7 @@ import { Explorer } from '../explorer.js'
 import { goodOptions } from '../judgement.js'
 import { BEST, BRILLIANT, GOOD } from '../merit.js'
 import { Quest } from '../quest.js'
+import { explored, gemsOf } from '../warren.js'
 import { at, makeBook, memoryStorage, seeded } from './fixture.js'
 import { book, walker } from './walker.js'
 
@@ -59,7 +60,7 @@ test('doors keep their order whatever the trainee learns, and it does not tell w
   assert.ok(Math.abs(first / halls.length - 0.5) < 0.04, `the best move is at ${first / halls.length}`)
 })
 
-test('a door tells what its move would be paid for, and a reply what is left in the room behind it', () => {
+test('a door tells what its move would be paid for, and that of a reply has no loot, whatever is in the room behind it', () => {
   const { castle, dungeon, explorer } = walker(1, 0)
   const line = ['e2e4', 'e7e5', 'g1f3', 'b8c6']
   const history = line.map((uci, i) => ({ from: at(...line.slice(0, i)), uci, key: at(...line.slice(0, i + 1)) }))
@@ -69,11 +70,13 @@ test('a door tells what its move would be paid for, and a reply what is left in 
   dungeon.appraise(at(...line), { f1b5: GOOD, d2d4: BEST, h2h3: BRILLIANT })
   const loot = () => [['f1b5', 4], ['d2d4', 4], ['h2h3', 4], ['b8c6', 3], ['g1f3', 2]].map(([uci, plies]) => doorAt(plies, uci).loot)
   assert.equal(doorAt(4, 'h2h3').isOpen, false, 'a good move outside the book has a door')
-  assert.deepEqual(loot(), [GOOD, BEST, BRILLIANT, BRILLIANT, 0], 'a move of the trainee is not paid for what comes after it')
+  assert.deepEqual(loot(), [GOOD, BEST, BRILLIANT, 0, 0], 'a move is not paid for what comes after it')
+  assert.deepEqual(gemsOf(explored(castle)), [at(...line)], 'from afar, the hall with the brilliant move is marked')
   dungeon.earn(history, 'd2d4')
-  assert.deepEqual(loot(), [0, 0, BRILLIANT, BRILLIANT, 0])
+  assert.deepEqual(loot(), [0, 0, BRILLIANT, 0, 0])
   dungeon.earn(history, 'h2h3')
   assert.deepEqual(loot(), [0, 0, 0, 0, 0])
+  assert.deepEqual(gemsOf(explored(castle)), [])
 })
 
 test('a door is lit exactly if its move pays, by as much as it does, whatever happened before', async () => {

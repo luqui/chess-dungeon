@@ -37,7 +37,7 @@ export class Castle {
   found(key) { return Object.keys(this.explorer.edges(this.color)[key] ?? {}) }
 
   // The doors of the hall at the end of a line, from left to right, as { uci, san, key, isOpen, isCleared, loot, hasGrave }.
-  // - `loot` is the merit that the move would be paid for now, or 0. For a reply it is the greatest one in the room behind it.
+  // - `loot` is the merit that the move would be paid for now, or 0. Replies are never paid for.
   // - `hasGrave` tells whether dropped loot lies that way.
   // The `taken` moves are open too, even if they were not recorded yet.
   doors(line, taken = []) {
@@ -50,13 +50,9 @@ export class Castle {
     return [...new Set([...found, ...shut])].map(uci => {
       const { key: next, san } = after(key, uci)
       const isOpen = found.includes(uci)
-      const loot = isMine ? offers[uci] ?? 0 : isOpen ? this.#mostOffered([...history, { from: key, uci, key: next }]) : 0
-      return { uci, san, key: next, isOpen, isCleared: isOpen && this.dungeon.isCleared(next), loot, hasGrave: this.waysToGraves.has(next), order: orderOf(key, uci) }
+      return { uci, san, key: next, isOpen, isCleared: isOpen && this.dungeon.isCleared(next), loot: offers[uci] ?? 0, hasGrave: this.waysToGraves.has(next), order: orderOf(key, uci) }
     }).sort((a, b) => a.order - b.order)
   }
-
-  // The greatest merit that a move from a room would be paid for now.
-  #mostOffered(history) { return Math.max(0, ...Object.values(this.dungeon.offers(history))) }
 
   #good(key, merits) {
     const best = Object.entries(merits ?? {}).sort((a, b) => b[1] - a[1]).map(([uci]) => uci)
