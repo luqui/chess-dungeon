@@ -84,7 +84,7 @@ export class WarrenView {
     }
   }
 
-  #drawRoom({ x, width, top, foot, depth, isOnWay, isHall, doors }) {
+  #drawRoom({ x, width, top, foot, depth, scale, isOnWay, isHall, doors }) {
     const { context } = this
     const { stones, size, door: leaf } = styleAt(depth)
     const [left, high] = [x - width / 2, foot - top]
@@ -101,9 +101,9 @@ export class WarrenView {
         context.fillStyle = textured(context, 'brick', 30, door.x, foot)
         context.fill()
         openDoor(context, door.x, foot, door.width, DOOR.hall, '#040305', '#2a180d')
-      } else openDoor(context, door.x, foot, door.width, DOOR.room, '#040305', '#1c100a')
+      } else openDoor(context, door.x, foot, door.width, DOOR.room * scale, '#040305', '#1c100a')
     }
-    if (!doors.length) openDoor(context, x, foot, 4.4, DOOR.room, '#0a060a', '#0a060a')
+    if (!doors.length) openDoor(context, x, foot, 4.4, DOOR.room * scale, '#0a060a', '#0a060a')
   }
 
   #isLit = door => door.nodes.some(node => node.isCleared)
@@ -111,10 +111,10 @@ export class WarrenView {
   #shine(layer, rooms, { gems, graves, trainee }) {
     const [{ x, foot, width }] = rooms
     lanternlight(layer, x, foot - 14, width / 2, 0.45, 0.35)
-    for (const { foot, isHall, doors, isOnWay, stairs, x, top } of rooms) {
+    for (const { foot, scale, isHall, doors, isOnWay, stairs, x, top } of rooms) {
       for (const door of doors) {
-        if (door.isOnWay) candlelight(layer, door.x, foot - 5, isHall ? 46 : 24, 0.95)
-        else if (this.#isLit(door)) candlelight(layer, door.x, foot - 4, isHall ? 30 : 15, isHall ? 0.6 : 0.5)
+        if (door.isOnWay) candlelight(layer, door.x, foot - 5 * scale, isHall ? 46 : 24 * scale, 0.95)
+        else if (this.#isLit(door)) candlelight(layer, door.x, foot - 4 * scale, isHall ? 30 : 15 * scale, isHall ? 0.6 : 0.5)
       }
       if (!isOnWay) continue
       const from = stairs.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a))
@@ -126,12 +126,12 @@ export class WarrenView {
   }
 
   // The light behind doors to rooms that are clear, and along the way.
-  #drawLights({ foot, isHall, doors }) {
+  #drawLights({ foot, scale, isHall, doors }) {
     const { context } = this
     for (const door of doors) {
       if (!door.nodes.length) continue
       const isLit = this.#isLit(door)
-      const height = isHall ? DOOR.hall : DOOR.room
+      const height = isHall ? DOOR.hall : DOOR.room * scale
       if (door.isOnWay) openDoor(context, door.x, foot, door.width, height, '#a85a1e', '#ffcf82')
       else if (isLit) openDoor(context, door.x, foot, door.width, height, isHall ? 'rgba(120,60,20,.15)' : '#5a2f12', isHall ? 'rgba(226,138,58,.75)' : '#d98a3c')
       if (!isHall || door.width < NAMED) continue
@@ -141,13 +141,13 @@ export class WarrenView {
   }
 
   // Signs are cut into the wall over the doors. On the way they are gilded.
-  #drawSign({ sign, x, width, top, isHall, isOnWay }) {
+  #drawSign({ sign, x, width, top, scale, isHall, isOnWay }) {
     if (!sign) return
     const { context } = this
-    const full = isHall ? SIGN.hall : SIGN.size
+    const full = isHall ? SIGN.hall : SIGN.size * scale
     const size = Math.min(full, full * (width - 6) / this.#widthOf(sign, full))
     if (size < SMALLEST) return
-    const y = top + (isHall ? 10 : 7)
+    const y = top + (isHall ? 10 : 7 * scale)
     const wide = this.#widthOf(sign, size)
     Object.assign(context, { textAlign: 'center', textBaseline: 'middle' })
     box(context, x - wide / 2 - 2, y - size / 2, wide + 4, size, isOnWay ? 'rgba(24,12,6,.72)' : 'rgba(20,12,10,.5)')

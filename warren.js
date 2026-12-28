@@ -1,10 +1,15 @@
 import { START } from './book.js'
 import { chanceOf } from './chance.js'
 
+// The most that a picture is high.
+export const TALLEST = 420
 const MARGIN = 6
+const BOTTOM = 14
 const HALL = { wall: 50, foot: 66, pitch: 80, dip: 16, least: 44, margin: 60, perDoor: 34 }
 const ROOM = { wall: 19, pitch: 48, wave: 9, dip: 2, least: 8 }
 export const SIGN = { height: 11, size: 11, hall: 15, pad: 7, pitch: 18 }
+// The smallest that signs may be, next to their full size.
+const LEGIBLE = 0.75
 const DOOR = { widest: 24, room: 6, shut: 10, alone: 27, share: 0.34 }
 const GAP = { least: 1.5, most: 7 }
 
@@ -49,12 +54,13 @@ export function arrange(wanted, gaps, low, high) {
 function signsOf(nodes, nameOf, isOnWay) {
   const signs = new Map()
   const all = [...nodes.values()]
+  // Halls count where there was a choice.
   for (const node of all) {
-    node.size = 1
+    node.size = node.parent?.kids.length === 1 ? 0 : 1
     node.family = nameOf(node.key)?.split(/[:,]/)[0] ?? node.parent?.family
   }
   for (const node of all.toReversed()) if (node.parent) node.parent.size += node.size
-  const least = Math.max(3, all.length / 40)
+  const least = Math.max(3, all[0].size / 40)
   const halls = all.filter(node => node.parent && node.family && node.family !== node.parent.family && (node.size >= least || isOnWay(node)))
   const named = new Set()
   for (const node of halls.sort((a, b) => isOnWay(b) - isOnWay(a) || b.size - a.size)) {
@@ -65,12 +71,39 @@ function signsOf(nodes, nameOf, isOnWay) {
   return signs
 }
 
+// A hall with those that the only ways on lead to, one after the other, as `members`. The others below are its `kids`,
+// joined likewise. The first two levels are never joined.
+function joined(node, row = 0) {
+  const members = [node]
+  if (row > 1) while (members.at(-1).kids.length === 1) members.push(members.at(-1).kids[0])
+  const { key, doors, isCleared, san, size } = node
+  const last = members.at(-1)
+  return { key, doors, isCleared, san, size: Math.max(1, size), members, depth: last.depth, kids: last.kids.map(kid => joined(kid, row + 1)) }
+}
+
+const rowsOf = ({ kids }) => 1 + Math.max(0, ...kids.map(rowsOf))
+
+// The largest ratio up to 1 between numbers, the first of which is itself, that keeps the sum of `count` below `most`.
+function ratioFor(count, most) {
+  let [low, high] = [0, 1]
+  const total = ratio => Array.from({ length: count }, (_, i) => ratio ** (i + 1)).reduce((a, b) => a + b, 0)
+  if (total(1) <= most) return 1
+  for (let i = 0; i < 30; i++) {
+    const middle = (low + high) / 2
+    if (total(middle) <= most) low = middle
+    else high = middle
+  }
+  return low
+}
+
 // Where all the halls that were found are, when the whole castle is seen from afar. Deeper halls are lower. Moves are
-// in the same order from left to right as their doors, so that no stairs cross.
+// in the same order from left to right as their doors, so that no stairs cross. Where there was no choice, many halls
+// are one room. If it is still too deep for `TALLEST`, the lower rows get smaller and smaller.
 //
 // `nodes` are from explored(), `way` is the key of the hall to mark the way to, if any, `nameOf(key)` gives the name of
 // an opening, and `widthOf(text, size)` the width of its sign. Returns { width, height, rooms, placeOf }.
-// - A room is { nodes, depth, x, width, top, foot, sign, isOnWay, isHall, doors, stairs }. Small rooms next to each other
+// - A room is { nodes, row, depth, scale, x, width, top, foot, sign, isOnWay, isHall, doors, stairs }. Its `nodes` have
+//   the halls that are one as `members`. Small rooms next to each other
 //   are one room where there is not enough space.
 // - Its `doors` are { x, width, nodes, isOnWay }. A shut one has no `nodes`. In small rooms several halls may share a door.
 // - Its `stairs` come down from { x, y, width }.
@@ -78,22 +111,28 @@ function signsOf(nodes, nameOf, isOnWay) {
 export function layoutWarren(nodes, { width, way = null, nameOf, widthOf }) {
   const onWay = new Set()
   for (let node = nodes.get(way); node; node = node.parent) onWay.add(node)
-  const isOnWay = node => onWay.has(node)
-  const signs = signsOf(nodes, nameOf, isOnWay)
-  const root = nodes.get(START)
+  const isOnWay = ({ members }) => members.some(node => onWay.has(node))
+  const signs = signsOf(nodes, nameOf, node => onWay.has(node))
+  const signOf = ({ members }) => signs.get(members.find(node => signs.has(node))) ?? null
+  const root = joined(nodes.get(START))
+  const space = TALLEST - BOTTOM - HALL.foot - 2 * HALL.pitch - ROOM.wave - ROOM.dip
+  const ratio = ratioFor(rowsOf(root) - 3, space / (ROOM.pitch + SIGN.pitch))
+  const scaleAt = row => ratio ** Math.max(0, row - 2)
   const rooms = [hallOf(root, { x: width / 2, y: 0, width: 34 }, width / 2, width - 2 * MARGIN, HALL.foot)]
   let [row, base] = [rooms, HALL.foot]
-  for (let depth = 1; ; depth++) {
+  for (let index = 1; ; index++) {
+    const scale = scaleAt(index)
     const stairs = row.flatMap(({ doors, foot }) => doors.flatMap(door => door.nodes.map(node => ({ node, from: { x: door.x, y: foot, width: door.width, span: door.span } }))))
     if (!stairs.length) break
-    const next = depth === 1 ? firstRow(stairs) : rowOf(stairs.map(roomOf))
-    base += depth <= 2 ? HALL.pitch : ROOM.pitch + (next.some(room => room.sign) ? SIGN.pitch : 0)
+    const next = index === 1 ? firstRow(stairs) : rowOf(stairs.map(stair => roomOf(stair, scale)))
+    base += index <= 2 ? HALL.pitch : scale * (ROOM.pitch + (next.some(room => room.sign) ? SIGN.pitch : 0))
     row = next.map(room => room.isHall ? hallOf(room.nodes[0], room.stairs[0], room.x, room.width, base + HALL.dip * chanceOf(`dip ${room.nodes[0].key}`))
-      : furnish(room, base + ROOM.wave * Math.sin(room.x / 46 + depth * 1.7) + 2 * ROOM.dip * (chanceOf(`dip ${room.nodes[0].key}`) - 0.5)))
+      : furnish(room, base + scale * (ROOM.wave * Math.sin(room.x / 46 + index * 1.7) + 2 * ROOM.dip * (chanceOf(`dip ${room.nodes[0].key}`) - 0.5))))
+      .map(room => ({ ...room, row: index }))
     rooms.push(...row)
   }
-  const places = new Map(rooms.flatMap(room => room.nodes.map(node => [node.key, room])))
-  return { width, height: Math.max(...rooms.map(({ foot }) => foot)) + 14, rooms, placeOf: key => places.get(key) }
+  const places = new Map(rooms.flatMap(room => room.nodes.flatMap(({ members }) => members.map(({ key }) => [key, room]))))
+  return { width, height: Math.max(...rooms.map(({ foot }) => foot)) + BOTTOM, rooms, placeOf: key => places.get(key) }
 
   // A hall whose doors are as far apart as there is behind them.
   function hallOf(node, stair, x, wide, foot) {
@@ -109,11 +148,11 @@ export function layoutWarren(nodes, { width, way = null, nameOf, widthOf }) {
       at += span
       return { x: at - span / 2, span, width: kid ? Math.min(DOOR.widest, span * 0.8) : each * 0.72, nodes: kid ? [kid] : [], isOnWay: !!kid && isOnWay(kid) }
     })
-    return { nodes: [node], depth: node.depth, x, width: wide, top: foot - HALL.wall, foot, sign: signs.get(node) ?? null, isOnWay: isOnWay(node), isHall: true, doors, stairs: [stair] }
+    return { nodes: [node], row: 0, depth: node.depth, scale: 1, x, width: wide, top: foot - HALL.wall, foot, sign: signOf(node), isOnWay: isOnWay(node), isHall: true, doors, stairs: [stair] }
   }
 
-  function roomOf({ node, from }) {
-    return { nodes: [node], depth: node.depth, stairs: [from], sign: signs.get(node) ?? null, isOnWay: isOnWay(node), most: Infinity }
+  function roomOf({ node, from }, scale) {
+    return { nodes: [node], depth: node.depth, scale, stairs: [from], sign: scale < LEGIBLE ? null : signOf(node), isOnWay: isOnWay(node), most: Infinity }
   }
 
   // Below the first hall, whatever has the space for it is a hall too, right below its door.
@@ -121,7 +160,7 @@ export function layoutWarren(nodes, { width, way = null, nameOf, widthOf }) {
     return rowOf(stairs.map(stair => {
       const { node, from } = stair
       const wide = Math.min(from.span - 3, HALL.margin + HALL.perDoor * node.doors.length)
-      return from.span < HALL.least ? roomOf(stair) : { nodes: [node], stairs: [from], sign: signs.get(node) ?? null, isHall: true, width: wide }
+      return from.span < HALL.least ? roomOf(stair, 1) : { nodes: [node], stairs: [from], sign: signOf(node), isHall: true, width: wide }
     }))
   }
 
@@ -182,6 +221,6 @@ export function layoutWarren(nodes, { width, way = null, nameOf, widthOf }) {
     const doors = groups.map((nodes, i) => ({
       x: room.x + (i - (count - 1) / 2) * DOOR.room, width: 4, nodes, isOnWay: nodes.some(isOnWay),
     }))
-    return { ...room, foot, top: foot - ROOM.wall - (room.sign ? SIGN.height : 0), doors }
+    return { ...room, foot, top: foot - room.scale * (ROOM.wall + (room.sign ? SIGN.height : 0)), doors }
   }
 }

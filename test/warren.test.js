@@ -1,14 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { arrange, explored, layoutWarren } from '../warren.js'
+import { TALLEST, arrange, explored, layoutWarren } from '../warren.js'
 import { at, seeded } from './fixture.js'
 import { book, walker } from './walker.js'
 
 const widthOf = (text, size) => 0.45 * size * text.length
 const nameOf = key => book.name(key)
 const warrens = []
-for (const width of [330, 520]) for (const color of ['w', 'b']) for (const games of [0, 1, 8, 60, 250]) {
-  const { castle, line } = walker(games + 3, games, { color, wander: 0.1, longest: 16 })
+for (const width of [330, 520]) for (const color of ['w', 'b']) for (const [games, longest] of [[0, 0], [1, 60], [8, 16], [30, 50], [60, 16], [250, 16]]) {
+  const { castle, line } = walker(games + 3, games, { color, wander: 0.1, longest, beyond: true })
   const nodes = explored(castle)
   const way = games ? at(...line) : null
   warrens.push({ name: `${games} games, ${color}, ${width}`, nodes, way, width, ...layoutWarren(nodes, { width, way, nameOf, widthOf }) })
@@ -16,10 +16,11 @@ for (const width of [330, 520]) for (const color of ['w', 'b']) for (const games
 
 test('every hall that was found is in the picture once, and lower the deeper it is', () => {
   for (const { name, nodes, rooms, width, height, placeOf } of warrens) {
-    assert.deepEqual(rooms.flatMap(room => room.nodes.map(n => n.key)).sort(), [...nodes.keys()].sort(), name)
+    assert.ok(height <= TALLEST, `${name}: ${height} high`)
+    assert.deepEqual(rooms.flatMap(room => room.nodes.flatMap(n => n.members.map(m => m.key))).sort(), [...nodes.keys()].sort(), name)
+    for (const { key, parent } of nodes.values()) if (parent && placeOf(key) !== placeOf(parent.key)) assert.ok(placeOf(parent.key).foot < placeOf(key).top, `${name}: a stair leads down`)
     for (const room of rooms) {
       assert.ok(room.x - room.width / 2 >= 0 && room.x + room.width / 2 <= width + 1e-6 && room.foot < height, name)
-      for (const node of room.nodes) if (node.parent) assert.ok(placeOf(node.parent.key).foot < room.top, `${name}: a stair leads down`)
       for (const door of room.doors) assert.ok(Math.abs(door.x - room.x) + door.width / 2 <= room.width / 2 + 1e-6, `${name}: doors are in the wall`)
     }
   }
@@ -27,11 +28,11 @@ test('every hall that was found is in the picture once, and lower the deeper it 
 
 test('rooms do not overlap, and stairs do not cross', () => {
   for (const { name, rooms } of warrens) {
-    for (const row of Map.groupBy(rooms, room => room.depth).values()) {
+    for (const row of Map.groupBy(rooms, room => room.row).values()) {
       row.forEach((room, i) => {
         const last = row[i - 1]
         if (!last) return
-        assert.ok(room.x - last.x >= (room.width + last.width) / 2 - 1e-6, `${name}, depth ${room.depth}`)
+        assert.ok(room.x - last.x >= (room.width + last.width) / 2 - 1e-6, `${name}, row ${room.row}`)
         assert.ok(room.stairs[0].x >= last.stairs.at(-1).x, name)
       })
     }
