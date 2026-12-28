@@ -285,6 +285,7 @@ body.dungeon {
 .cm-chessboard .square { transition: fill 0.8s; }
 body.dungeon .cm-chessboard.default .board .square.white { fill: hsl(var(--hue) 14% 70%); }
 body.dungeon .cm-chessboard.default .board .square.black { fill: hsl(var(--hue) 13% 46%); }
+#board .marker.marker-square { fill: var(--accent); opacity: 0.6; }
 body.preview #board .pieces { opacity: 0.6; }
 body.dungeon #board::after {
   content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0.25; transition: opacity 1s;
