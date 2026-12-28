@@ -193,7 +193,7 @@ export class HallsView {
     context.save()
     context.translate(origin.x, origin.y)
     for (const item of shown) this.#drawSigns(item, scene)
-    pawn(context, scene.trainee.x, scene.trainee.y, 1.15)
+    pawn(context, scene.trainee.x, scene.trainee.y, 1.15, this.#shown.castle.color)
     context.restore()
   }
 

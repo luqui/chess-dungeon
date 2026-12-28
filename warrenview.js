@@ -24,7 +24,7 @@ export class WarrenView {
   }
 
   // - `nodes` are the halls, as from explored() in warren.js, and `nameOf(key)` names openings.
-  // - `way` is the hall where the trainee is, or null if they are in town.
+  // - `way` is the hall where the trainee is, or null if they are in town. They play `color`.
   // - `graves` are the halls where loot was dropped, and `gems` those where a brilliant move is left to be found.
   show(shown) {
     this.#shown = shown
@@ -39,7 +39,7 @@ export class WarrenView {
   #draw() {
     const width = this.element.clientWidth
     if (!this.#shown || !width) return
-    const { nodes, nameOf, way, graves, gems } = this.#shown
+    const { nodes, nameOf, way, graves, gems, color } = this.#shown
     const { context } = this
     this.layout = layoutWarren(nodes, { width, way, nameOf, widthOf: (text, size) => this.#widthOf(text, size) })
     const { height, rooms, placeOf } = this.layout
@@ -70,7 +70,7 @@ export class WarrenView {
       context.restore()
       drawHeap(context, x, foot - 1, 15)
     }
-    if (places.trainee) pawn(context, places.trainee.x, places.trainee.foot + 2, 0.85)
+    if (places.trainee) pawn(context, places.trainee.x, places.trainee.foot + 2, 0.85, color)
   }
 
   #drawStairs({ stairs, x, width, top, depth, isOnWay, isHall }) {

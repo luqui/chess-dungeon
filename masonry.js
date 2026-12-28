@@ -200,7 +200,13 @@ export function candle(context, x, y, size, seconds = 0) {
   context.restore()
 }
 
-export function pawn(context, x, y, size) {
+const PAWNS = {
+  w: { body: ['#fffaf0', '#e2d6bf', '#8d7d66'], rim: '#0c0604' },
+  b: { body: ['#6d6874', '#2c2932', '#0d0b10'], rim: '#cdbfa6' },
+}
+
+export function pawn(context, x, y, size, color) {
+  const { body: shades, rim } = PAWNS[color]
   context.fillStyle = 'rgba(0,0,0,.6)'
   context.beginPath()
   context.ellipse(x, y + 1.5 * size, 9 * size, 2.6 * size, 0, 0, 2 * Math.PI)
@@ -216,8 +222,8 @@ export function pawn(context, x, y, size) {
   context.moveTo(x + 4.4 * size, y - 17.5 * size)
   context.arc(x, y - 17.5 * size, 4.4 * size, 0, 2 * Math.PI)
   const body = context.createLinearGradient(x - 6 * size, 0, x + 6 * size, 0)
-  for (const [at, color] of [[0, '#ffe9bf'], [0.5, '#cfa86c'], [1, '#5c3c22']]) body.addColorStop(at, color)
-  Object.assign(context, { strokeStyle: '#0c0604', lineWidth: 1.6, fillStyle: body })
+  shades.forEach((shade, i) => body.addColorStop(i / 2, shade))
+  Object.assign(context, { strokeStyle: rim, lineWidth: 1.6, fillStyle: body })
   context.stroke()
   context.fill()
 }

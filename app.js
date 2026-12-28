@@ -148,7 +148,7 @@ function renderGate({ element, color, map }) {
   })
   const nodes = explored(castleOf(at))
   map.show({
-    nodes, nameOf: key => book.name(key), way: journey?.line.length ? line(journey.line).at(-1).key : null,
+    color, nodes, nameOf: key => book.name(key), way: journey?.line.length ? line(journey.line).at(-1).key : null,
     graves: graves.map(grave => line(grave.line).at(-1).key), gems: gemsOf(nodes),
   })
 }
