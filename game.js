@@ -43,8 +43,9 @@ export class Game {
   // Whether a finished refutation waits for goBack().
   get paused() { return !this.outcome && !!this.recovery?.done }
   get lesson() { return this.outcome?.lesson ?? null }
-  get theirTurn() { return !this.outcome && !this.paused && !this.myTurn }
-  get myTurn() { return !this.outcome && !this.paused && turnOf(this.key) === this.side }
+  get theirTurn() { return this.#goesOn && turnOf(this.key) !== this.side }
+  get myTurn() { return this.#goesOn && turnOf(this.key) === this.side }
+  get #goesOn() { return !this.outcome && !this.paused && !this.recovery?.isSunk }
 
   // The move being reconsidered.
   get reviewed() { return this.review.moves[this.review.cursor] }
@@ -61,15 +62,23 @@ export class Game {
     return this.line.history.length - (turnOf(this.key) === this.color ? 2 : 1)
   }
 
+  // Whether there is a move to reconsider, earlier or later.
+  mayStep(direction) {
+    if (this.outcome || !this.review) return !this.outcome && !!this.recovery?.mayStep(direction)
+    return !!this.review.moves[this.review.cursor + direction]
+  }
+
   step(direction) {
-    const { moves, cursor } = this.review
-    this.review.cursor = Math.min(Math.max(cursor + direction, 0), moves.length - 1)
+    if (!this.mayStep(direction)) return
+    if (this.review) this.review.cursor += direction
+    else this.recovery.step(direction)
   }
 
   // Plays the trainee's move. Resolves to
   // - 'good' or 'over'
   // - 'mistake' or 'slide', which start a recovery or a review
   // - 'refuted', which ends a recovery, though the board stays until goBack()
+  // - 'sunk', when the trainee must step() back in a recovery
   // - 'repaired', which ends a review
   // - 'same' for repeating the move under review, which changes nothing.
   async play(uci) {

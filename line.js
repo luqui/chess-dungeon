@@ -21,9 +21,16 @@ export class Line {
 
   // `notes` stay with the move in the history.
   play(uci, notes = {}) {
+    this.#add(uci, notes)
+    this.onMove?.()
+  }
+
+  // Plays moves again that were taken back, unheard, as rewind() is.
+  replay(moves) { for (const uci of moves) this.#add(uci) }
+
+  #add(uci, notes) {
     this.history.push({ from: this.key, uci, ...applyUci(this.key, uci), ...notes })
     this.record.play(this.history.at(-1).san)
-    this.onMove?.()
   }
 
   rewind(length) {

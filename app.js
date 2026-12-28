@@ -288,7 +288,7 @@ function judged(from, uci, san, seen) {
 
 async function follow(current, result) {
   if (game !== current) return
-  if (['mistake', 'slide', 'refuted', 'back'].includes(result)) remark = {}
+  if (['mistake', 'slide', 'refuted', 'sunk', 'back'].includes(result)) remark = {}
   if (result === 'mistake' && dungeon) remark = remarks.hurt(current.hasDropped ? quest.multiplier : null)
   if (result === 'ambush') {
     const { from, san } = current.history.at(-1)
@@ -382,7 +382,7 @@ function render() {
   const last = history.at(-1)
   if (last) markMove(last.uci, MARKER_TYPE.square)
   board.removeMarkers(MARKER_TYPE.framePrimary)
-  if (review && !outcome) renderStepper(review)
+  renderStepper()
   if (game.refuted) markMove(game.refuted.uci, MARKER_TYPE.framePrimary)
   board.removeArrows()
   if (lesson) {
@@ -391,7 +391,6 @@ function render() {
   }
   if (recovery?.hint && !outcome) drawArrow(ARROW_TYPE.success, { uci: recovery.hint })
   $('go-back').hidden = !game.paused
-  $('stepper').hidden = !review || !!outcome
 
   $('opening').textContent = nameOf(history.map(h => h.key))
   const line = document.createElement('span')
@@ -452,11 +451,16 @@ function showHalls(history) {
 const drawArrow = (type, { uci }) => board.addArrow(type, uci.slice(0, 2), uci.slice(2, 4))
 const markMove = (uci, type) => [uci.slice(0, 2), uci.slice(2, 4)].forEach(square => board.addMarker(type, square))
 
-function renderStepper({ moves, cursor }) {
+function renderStepper() {
+  const { review, outcome } = game
+  const [mayGoBack, mayGoOn] = [-1, 1].map(direction => game.mayStep(direction))
+  $('stepper').hidden = !!outcome || !(review || mayGoBack || mayGoOn)
+  $('step-back').disabled = !mayGoBack
+  $('step-forward').disabled = !mayGoOn
+  $('reviewed').textContent = captions.retry
+  if (!review || outcome) return
   const { at, uci, san } = game.reviewed
   $('reviewed').textContent = `You played ${Math.floor(at / 2) + 1}${at % 2 ? '…' : '.'} ${san}`
-  $('step-back').disabled = cursor === 0
-  $('step-forward').disabled = cursor === moves.length - 1
   markMove(uci, MARKER_TYPE.framePrimary)
 }
 
@@ -610,6 +614,7 @@ board.enableMoveInput(event => {
 for (const [id, direction] of [['step-back', -1], ['step-forward', 1]]) {
   $(id).addEventListener('click', () => {
     if (busy) return
+    remark = {}
     game.step(direction)
     render()
   })

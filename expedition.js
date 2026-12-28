@@ -68,7 +68,7 @@ export class Expedition {
   get isInDanger() { return this.#wasInDanger && !this.outcome && !this.recovery }
 
   #isTurnOf(color) {
-    return !this.outcome && !this.paused && turnOf(this.key) === color && (!!this.recovery || !this.line.isOver)
+    return !this.outcome && !this.paused && !this.recovery?.isSunk && turnOf(this.key) === color && (!!this.recovery || !this.line.isOver)
   }
 
   // Plays the trainee's move. Resolves to
@@ -76,6 +76,7 @@ export class Expedition {
   // - 'mistake', which starts a recovery
   // - 'slip', a move in a recovery that fails and is not played
   // - 'refuted', which ends one, though the board stays until goBack().
+  // - 'sunk', when the trainee must step() back in one
   async play(uci) {
     Object.assign(this, { earned: null, hasDropped: false, reclaimed: 0, isWalking: false })
     if (this.recovery) return this.#afterRefuting(await this.recovery.play(uci))
@@ -146,6 +147,10 @@ export class Expedition {
     if (!this.free || !this.footing.portal) throw new Error('there is no portal here')
     return this.#goHome('portal')
   }
+
+  // Goes back or forward through the moves of a refutation.
+  mayStep(direction) { return !this.outcome && !!this.recovery?.mayStep(direction) }
+  step(direction) { if (this.mayStep(direction)) this.recovery.step(direction) }
 
   // Leaves a finished refutation for the position where the mistake was made.
   async goBack() {

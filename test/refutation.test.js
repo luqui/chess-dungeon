@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { winPercent } from '../book.js'
+import { applyUci, boardAt, turnOf, winPercent } from '../book.js'
+import { randomFrom } from '../chance.js'
 import { givesAway } from '../judgement.js'
 import { Line } from '../line.js'
 import { Refutation } from '../refutation.js'
+import { seeded } from './fixture.js'
 
 // What comes of refuting a mistake with a move that leaves the refuting side at `kept`.
 async function refuteWith(kept, { best, cp, advantage }) {
@@ -76,26 +78,88 @@ test('whoever lets the edge go has slipped, even if a closer look finds that no 
   }
 })
 
-test('the trainee is asked for a move only while some move holds', async () => {
-  const replies = ['a2a3', 'b2b3', 'c2c3', 'd2d3', 'e2e3', 'f2f3']
-  const moves = ['a7a6', 'b7b6', 'c7c6', 'd7d6', 'e7e6', 'f7f6']
-  for (let lost = 1; lost <= moves.length; lost++) {
-    const line = new Line({ moves: ['g2g4'] })
-    const best = async () => (refutation.held < lost ? 400 : refutation.hold - 10)
-    const analyst = {
-      best,
-      judge: async () => ({ cp: 400, best: 400, bestUci: 'd7d5' }),
-      isStable: async () => false,
-      lines: async () => [{ uci: replies[refutation.held - 1] }],
-      hint: async () => null,
-    }
-    const refutation = new Refutation({ analyst, advantage: 150, helper: 1300, line, best: 0, cp: -400 })
-    let result = 'good'
-    while (result === 'good') {
-      assert.ok(await best() >= refutation.hold, `no move holds after ${refutation.held}`)
-      assert.equal(await refutation.play(moves[refutation.held]), 'good')
-      result = await refutation.reply()
-    }
-    assert.deepEqual([result, refutation.held], ['refuted', lost])
+const legal = key => boardAt(key).moves({ verbose: true }).map(m => m.lan)
+
+// An analyst of a world where each position has an eval of its own, for Black, who refutes. It is between `low` and `high`.
+function worldOf(seed, low, high) {
+  const evalOf = key => Math.round(low + (high - low) * randomFrom(`${seed} ${key}`)())
+  const valueOf = key => (turnOf(key) === 'b' ? 1 : -1) * evalOf(key)
+  const graded = key => legal(key).slice(0, 4).map(uci => ({ uci, cp: -valueOf(applyUci(key, uci).key) })).sort((a, b) => b.cp - a.cp)
+  const judge = async (key, uci) => {
+    const cp = graded(key).find(m => m.uci === uci).cp
+    const [best] = graded(key)
+    return { cp, best: best.cp, bestUci: best.uci }
   }
+  return {
+    graded, judge, confirm: judge, lines: async key => graded(key), best: async key => valueOf(key), isStable: async () => false,
+    hint: async moves => (moves.length % 4 === 1 ? 'hint' : null),
+  }
+}
+
+const refutationIn = async analyst => {
+  const line = new Line({ moves: ['g2g4'] })
+  const refutation = new Refutation({ analyst, advantage: 150, helper: 1300, line, best: 0, cp: -400 })
+  await refutation.look()
+  return { line, refutation }
+}
+const stateOf = ({ line, refutation: { evals, held, hint, isSunk, done } }) => ({ key: line.key, evals, held, hint, isSunk, done })
+
+test('wherever the trainee goes in a refutation, all is as if they had come there at once', async () => {
+  const seen = { back: 0, forward: 0, replaced: 0, sunk: 0 }
+  for (let seed = 1; seed <= 40; seed++) {
+    const analyst = worldOf(seed, 100, 500)
+    const random = seeded(seed * 7919)
+    const wanderer = await refutationIn(analyst)
+    const { line, refutation } = wanderer
+    let tried = []
+    for (let i = 0; i < 25 && !refutation.done; i++) {
+      const direction = refutation.isSunk ? -1 : random() < 0.6 ? 0 : random() < 0.6 ? -1 : 1
+      const { held } = refutation
+      if (direction) {
+        const may = refutation.mayStep(direction)
+        assert.equal(may, direction < 0 ? held > 0 : held < tried.length)
+        refutation.step(direction)
+        assert.equal(refutation.held, held + (may ? direction : 0))
+        if (may) seen[direction < 0 ? 'back' : 'forward']++
+      } else {
+        const moves = analyst.graded(line.key)
+        const { uci } = moves[Math.floor(random() * moves.length)]
+        if (await refutation.play(uci) === 'slip') continue
+        if (held < tried.length) seen.replaced++
+        tried = [...tried.slice(0, held), uci]
+        await refutation.reply()
+        if (refutation.isSunk) seen.sunk++
+      }
+      const direct = await refutationIn(analyst)
+      for (const uci of tried.slice(0, refutation.held)) {
+        await direct.refutation.play(uci)
+        await direct.refutation.reply()
+      }
+      assert.deepEqual(stateOf(wanderer), stateOf(direct), `seed ${seed}, step ${i}`)
+    }
+  }
+  assert.ok(Object.values(seen).every(count => count > 10), JSON.stringify(seen))
+})
+
+test('when the edge sinks, the mistake stands refuted only if better moves would not have kept it', async () => {
+  const seen = { sunk: 0, refuted: 0 }
+  for (let seed = 1; seed <= 200; seed++) for (const isPerfect of [true, false]) {
+    const analyst = worldOf(seed, 100, 400)
+    const { line, refutation } = await refutationIn(analyst)
+    let wasted = 0
+    while (!refutation.done && !refutation.isSunk) {
+      const moves = analyst.graded(line.key).filter(({ cp }, i) => !i || cp >= refutation.hold)
+      const { uci, cp } = isPerfect ? moves[0] : moves.at(-1)
+      wasted += winPercent(moves[0].cp) - winPercent(cp)
+      assert.equal(await refutation.play(uci), 'good')
+      const result = await refutation.reply()
+      assert.equal(result, refutation.isSunk ? 'sunk' : refutation.done ? 'refuted' : 'good')
+    }
+    const now = refutation.evals.at(-1)
+    const isExplained = winPercent(now) + wasted >= winPercent(refutation.hold)
+    assert.equal(refutation.isSunk, now < refutation.hold && isExplained, `seed ${seed}`)
+    if (isPerfect) assert.ok(refutation.done, 'nobody who plays the best moves has to go back')
+    if (now < refutation.hold) seen[refutation.isSunk ? 'sunk' : 'refuted']++
+  }
+  assert.ok(seen.sunk > 10 && seen.refuted > 10, JSON.stringify(seen))
 })

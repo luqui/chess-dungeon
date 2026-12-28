@@ -30,6 +30,7 @@ const calm = { stable: true, portal: false, cp: 0 }
 const standings = {
   'Refute Nxe5': refuting(),
   Refuted: refuting({ done: true, held: 3, evals: [360, 330] }),
+  'Edge lost': refuting({ isSunk: true, held: 3, evals: [360, 90] }),
   'Try again': as('w', { refuted: { san: 'Nxe5' }, footing: calm, free: true }),
   'At the gate': as('b', { history: [] }),
   Safe: as('w', { footing: calm, free: true }),
@@ -90,7 +91,7 @@ test('all that is said is short, plain and in one style', () => {
     ...rules(500, 5).map(([title, detail]) => ({ title, detail })),
   ]
   const labels = [
-    captions.found(1, 8), captions.held(1, 6), captions.hearts(1, 5), captions.stake(1), captions.multiplier(3), captions.combo(3, 1, 4), captions.stake(6), captions.won(2, 'w'), gate.name('w'),
+    captions.found(1, 8), captions.held(1, 6), captions.retry, captions.hearts(1, 5), captions.stake(1), captions.multiplier(3), captions.combo(3, 1, 4), captions.stake(6), captions.won(2, 'w'), gate.name('w'),
     achieved.level(level), achieved.rating(1137), gate.closed('b'), achieved.progress({ home: 123, goal: 500 }, 2), achieved.haul({ best: 6, carried: 0 }), achieved.haul({ best: 6, carried: 2 }), achieved.haul({ best: 0, carried: 0 }), captions.progress({ home: 123, goal: 500 }), gate.graves(2, [place]), gate.graves(12, [place, place]), gate.action(true),
   ]
   for (const text of [...said.flatMap(words => Object.values(words).flat()), ...labels]) {

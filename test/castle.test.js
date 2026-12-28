@@ -104,6 +104,7 @@ test('a door is lit exactly if its move pays, by as much as it does, whatever ha
       for (let i = 0; i < 24 && !trip.outcome; i++) {
         await new Promise(setImmediate)
         if (trip.paused) await trip.goBack()
+        else if (trip.recovery?.isSunk) trip.step(-1)
         else if (trip.free && random() < 0.35) await trip.back()
         else if (!trip.myTurn) await trip.reply()
         else if (trip.recovery) await trip.play(pick(few(trip.key)))

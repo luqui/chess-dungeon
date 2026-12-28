@@ -149,6 +149,10 @@ test('whole games keep their promises, whatever the trainee plays', { timeout: 1
           if (result === 'repaired') assert.equal(game.history.length, worst.at + 1, context)
           if (result === 'same') result = await game.play(lines.find(m => m.uci !== worst.uci)?.uci ?? worst.uci)
           if (result === 'same') break
+        } else if (game.recovery?.isSunk) {
+          assert.ok(!game.myTurn && !game.theirTurn, context)
+          game.step(-1)
+          assert.ok(game.myTurn, context)
         } else if (game.recovery?.hint) {
           result = await game.play(game.recovery.hint)
           assert.notEqual(result, 'over', `${context}: a hint can be trusted`)

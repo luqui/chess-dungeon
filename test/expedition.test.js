@@ -489,6 +489,7 @@ test('whatever happens on random trips, the rules hold', async () => {
         const { carried } = dungeon.quest
         let result = null
         if (trip.paused) await trip.goBack()
+        else if (trip.recovery && (trip.recovery.isSunk || random() < 0.2)) trip.step(trip.recovery.isSunk ? -1 : pick([-1, 1]))
         else if (trip.free && random() < 0.4) {
           if (trip.footing?.portal && random() < 0.3) await trip.takePortal()
           else await trip.back()

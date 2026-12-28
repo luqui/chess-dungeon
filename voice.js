@@ -22,6 +22,9 @@ export function standing(game, isDungeon) {
     const { san, held, evals } = recovery
     return { title: 'Refuted', tone: 'good', detail: `${san} was a mistake. After ${plural(held, 'move')} it is still ${evalFor(side, evals.at(-1))}.` }
   }
+  if (recovery?.isSunk) {
+    return { title: 'Edge lost', tone: 'bad', detail: `It is only ${evalFor(side, recovery.evals.at(-1))} now. Better moves would have kept more. Go back and improve one.` }
+  }
   if (recovery) {
     const { san, best, cp, hold, held, hint } = recovery
     const cause = held ? '' : `It took you from ${drop(color, best, cp)}. `
@@ -83,6 +86,7 @@ export const pointing = {
 
 export const captions = {
   found: (found, all) => `Good moves found here: ${found} of ${all}`,
+  retry: 'Go back to try another move',
   held: (held, all) => `Moves held: ${held} of ${all}`,
   progress: ({ home, goal }) => `${home} of ${goal} elos`,
   hearts: (left, all) => `Hearts: ${left} of ${all}`,
@@ -154,7 +158,7 @@ export const rules = (goal, hearts) => [
   ['Danger', 'Players at your level often fall behind here. A chance to win is no danger. You must play on until it is safe. You keep the elos you earn there only if you get out.'],
   ['Ambush', 'You pass through halls where the opponent is to move. When you leave one, up or down, they may choose another reply. If it leads into danger, you are caught in it.'],
   ['Portal', 'A big advantage on safe ground opens a portal straight to town, at the end of the hall. Click it to step through. No move earns elos in that room, or beyond it.'],
-  ['Mistake', 'A move that gives away a big advantage. It costs a heart, and lowers your multiplier. Then you switch sides and must refute it. An arrow shows you any move that most somewhat stronger players would miss. Book moves never count.'],
+  ['Mistake', 'A move that gives away a big advantage. It costs a heart, and lowers your multiplier. Then you switch sides and must refute it. An arrow shows you any move that most somewhat stronger players would miss. You may go back to try another move at any time. Book moves never count.'],
   ['Hearts', `You set out with ${hearts}. Each mistake costs one, and so does each move that fails in a refutation. You get them all back in town.`],
   ['Death', 'You die when you run out of hearts, or are checkmated. You drop your elos where you fell, and the rooms of that run go dark. Reach that position to pick them up. They stay there until you do.'],
   ['Levels', `Bring home ${goal} elos to reach the next level. The opponent there is stronger. Ratings are those of rapid on Chess.com.`],
