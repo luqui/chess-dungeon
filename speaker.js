@@ -2,7 +2,7 @@ import { connect } from './remote.js'
 import { RATE } from './sfx.js'
 
 const COINS = ['coin-1', 'coin-2', 'coin-3', 'coin-4']
-const SINGLE = ['portal', 'move', 'capture']
+const SINGLE = ['portal', 'move', 'capture', 'swords', 'ambush']
 // Sounds that are always the same are made ahead.
 const FIXED = ['portal', 'move', 'capture', 'check', 'mistake', 'ambush', 'death']
 // Browsers only allow sound once the page has been used.

@@ -88,28 +88,6 @@ function stab() {
   return master(hall(mix([{ sound: blare }, { sound: drum(55, 0.9), gain: 1.4 }]), { seconds: 1.3, wet: 0.3 }), 0.8)
 }
 
-// A blade that slides out of its sheath for `seconds`, and then rings.
-function blade(seconds) {
-  const random = randomFrom('blade')
-  const hiss = make(seconds + 0.08, () => 2 * random() - 1)
-  const dull = muffle(hiss, t => 1500 + 5500 * t / seconds)
-  const scrape = hiss.map((x, i) => {
-    const t = i / RATE
-    return (x - dull[i]) * (t < seconds ? (t / seconds) ** 1.5 : Math.exp(-(t - seconds) / 0.015))
-  })
-  const ring = make(1.3, t => Math.min(1, t / 0.002) * [1240, 1253, 2170, 3390, 4730, 6180].reduce((sum, pitch, i) =>
-    sum + Math.sin(TAU * pitch * t) * Math.exp(-(3 + 1.2 * i) * t) / (1 + 0.4 * i), 0))
-  return mix([{ sound: master(scrape, 0.7) }, { sound: master(ring, 0.6), at: seconds }])
-}
-
-// Steel is drawn in the dark, and two drums beat.
-function ambush() {
-  const drawn = 0.24
-  return master(hall(mix([
-    { sound: blade(drawn) }, { sound: drum(62, 0.5), at: drawn, gain: 0.9 }, { sound: drum(48, 0.9), at: drawn + 0.17, gain: 1.2 },
-  ]), { seconds: 1.4, wet: 0.35 }), 0.75)
-}
-
 // Chords, as [semitones, at, seconds], by low strings.
 const strings = (chords, cutoff) => muffle(mix(chords.flatMap(([notes, at, seconds]) =>
   notes.map(n => ({ sound: section(note(n), seconds, { attack: 0.35, release: 0.7, vibrato: 0.004 }), at })))), () => cutoff)
@@ -120,12 +98,8 @@ function dirge() {
   return master(hall(mix([{ sound: strings(chords, 750) }, { sound: drum(41, 1.2), gain: 1.2 }, { sound: drum(41, 1.6), at: 2.2, gain: 1.2 }]), { seconds: 2, wet: 0.4 }), 0.7)
 }
 
-// A piece is put down, and an iron bell warns the king.
-const bell = () => make(1.4, t => Math.min(1, t / 0.004) *
-  [[392, 1, 1.2], [415, 0.55, 1], [932, 0.5, 0.7], [1180, 0.35, 0.5], [2090, 0.2, 0.25]]
-    .reduce((sum, [pitch, gain, seconds]) => sum + gain * Math.sin(TAU * pitch * t) * Math.exp(-6.9 * t / seconds), 0))
-const check = (_, { move }) =>
-  master(mix([{ sound: master(move, 1) }, { sound: hall(master(bell(), 0.45), { seconds: 0.9, wet: 0.25 }), at: 0.06 }]), 0.65)
+// A piece is put down, and swords clash.
+const check = (_, { move, swords }) => master(mix([{ sound: master(move, 0.6) }, { sound: master(swords, 0.6) }]), 0.75)
 
 // A tiny bell. Its second mode dies away sooner.
 const sparkle = pitch => make(0.9, t =>
@@ -170,9 +144,9 @@ function loot(count, { coins }, random) {
   return master(fitting[Math.floor(random() * fitting.length)], 0.9)
 }
 
-// The sound of a cue, as in cues.js. The `recordings` are { coins, portal, move, capture }, where the
+// The sound of a cue, as in cues.js. The `recordings` are { coins, portal, move, capture, swords, ambush }, where the
 // first two `coins` are small and the others larger.
 export function soundOf({ kind, count }, recordings, random = Math.random) {
   const recorded = peak => (_, recordings) => master(recordings[kind], peak)
-  return { loot, portal: recorded(0.6), move: recorded(0.6), capture: recorded(0.7), check, mistake: stab, ambush, death: dirge }[kind](count, recordings, random)
+  return { loot, portal: recorded(0.6), move: recorded(0.6), capture: recorded(0.7), check, ambush: recorded(0.45), mistake: stab, death: dirge }[kind](count, recordings, random)
 }

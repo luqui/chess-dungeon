@@ -7,7 +7,7 @@ import { seeded } from './fixture.js'
 const coins = [300, 400, 500, 600].map(pitch =>
   Float32Array.from({ length: RATE / 2 }, (_, i) => 0.5 * Math.sin(2 * Math.PI * pitch * i / RATE) * Math.exp(-8 * i / RATE)))
 const hit = pitch => Float32Array.from({ length: 0.3 * RATE }, (_, i) => 0.8 * Math.cos(2 * Math.PI * pitch * i / RATE) * Math.exp(-50 * i / RATE))
-const recordings = { coins, portal: coins[0], move: hit(250), capture: hit(300) }
+const recordings = { coins, portal: coins[0], move: hit(250), capture: hit(300), swords: hit(1500), ambush: hit(100) }
 const loot = (count, random = seeded(7919)) => soundOf({ kind: 'loot', count }, recordings, random)
 const peakOf = sound => sound.reduce((most, x) => Math.max(most, Math.abs(x)), 0)
 const crossings = sound => sound.reduce((sum, x, i) => sum + (i > 0 && x * sound[i - 1] < 0 ? 1 : 0), 0)
@@ -38,10 +38,9 @@ test('one loot is a small coin, a few are a larger one, and more go on for longe
   lengths.slice(1).forEach((length, i) => assert.ok(length > lengths[i] + 0.2, lengths.join()))
 })
 
-test('moves are short and softer than the events of the game, and check rings on', () => {
+test('moves are short, and softer than a mistake', () => {
   const [move, capture, check, mistake] = ['move', 'capture', 'check', 'mistake'].map(kind => soundOf({ kind }, recordings))
   assert.ok(lengthOf(move) < 0.25 && lengthOf(capture) < 0.35, `${lengthOf(move)}, ${lengthOf(capture)}`)
-  assert.ok(lengthOf(check) > 2 * lengthOf(move) && lengthOf(check) < 1.5, `${lengthOf(check)}`)
   for (const sound of [move, capture, check]) assert.ok(peakOf(sound) < peakOf(mistake))
   // They are heard as soon as the piece moves.
   for (const sound of [move, capture, check]) assert.ok(sound.findIndex(x => Math.abs(x) > peakOf(sound) / 2) < 0.02 * RATE)
