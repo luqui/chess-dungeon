@@ -144,9 +144,9 @@ function loot(count, { coins }, random) {
   return master(fitting[Math.floor(random() * fitting.length)], 0.9)
 }
 
-// The sound of a cue, as in cues.js. The `recordings` are { coins, portal, move, capture, swords, ambush }, where the
+// The sound of a cue, as in cues.js. The `recordings` are { coins, portal, move, capture, swords, ambush, level }, where the
 // first two `coins` are small and the others larger.
 export function soundOf({ kind, count }, recordings, random = Math.random) {
   const recorded = peak => (_, recordings) => master(recordings[kind], peak)
-  return { loot, portal: recorded(0.6), move: recorded(0.6), capture: recorded(0.7), check, ambush: recorded(0.45), mistake: stab, death: dirge }[kind](count, recordings, random)
+  return { loot, portal: recorded(0.6), move: recorded(0.6), capture: recorded(0.7), check, ambush: recorded(0.45), level: recorded(0.8), mistake: stab, death: dirge }[kind](count, recordings, random)
 }

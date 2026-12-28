@@ -137,7 +137,7 @@ function enterTown(trip = null) {
 
 async function openLevel({ level }) {
   await prepareScene(level.number)
-  await celebrate($('ceremony'), { level, goal: GOAL })
+  await celebrate($('ceremony'), { level, goal: GOAL, onCrown: () => speaker.play({ kind: 'level' }) })
 }
 
 function drawTown() {

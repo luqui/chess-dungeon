@@ -7,5 +7,6 @@ These are in the public domain (CC0), from Freesound. Each number is that of a p
 - `capture.mp3`: "Chess Pieces Drop" by IENBA (755250), with "Chess Pieces Move (Close)" by JJTaynos (733927).
 - `swords.mp3`: "Sword Clash" by Bird_man (275159).
 - `ambush.mp3`: "Gates of Hell 2 (Gate Slam 2)" by magnuswaker (530061).
+- `level.mp3`: "French horn and Timpani Fanfare short" by marlocarlo (803823).
 
 All other sounds are made in `sfx.js`.

@@ -7,7 +7,7 @@ const SECTIONS = {
   'On the board': [row('Move', 'move'), row('Capture', 'capture'), row('Check', 'check')],
   'In the dungeon': [
     ['Elos', [1, 3, 10, 40, 100].map(count => [count, () => speaker.play({ kind: 'loot', count })])],
-    row('Portal', 'portal'), row('Ambush', 'ambush'), row('Mistake', 'mistake'), row('Death', 'death'),
+    row('Portal', 'portal'), row('Ambush', 'ambush'), row('Mistake', 'mistake'), row('Death', 'death'), row('New level', 'level'),
   ],
 }
 

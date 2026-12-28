@@ -35,9 +35,10 @@ function count(element, goal) {
 }
 
 // Celebrates a new level on a dialog: the loot pours in, a pawn walks up the board and
-// becomes a queen, and the level opens. It cost `goal` loot. Resolves once
-// the trainee goes on. A click skips to the end.
-export function celebrate(dialog, { level, goal }) {
+// becomes a queen, and the level opens. It cost `goal` loot. Calls
+// `onCrown` as the pawn is crowned, or at once if nothing moves. Resolves once the trainee
+// goes on. A click skips to the end.
+export function celebrate(dialog, { level, goal, onCrown }) {
   const part = name => dialog.querySelector(`.${name}`)
   const { depth, name, detail } = ceremony(level)
   dialog.style.setProperty('--hue', level.hue)
@@ -54,6 +55,8 @@ export function celebrate(dialog, { level, goal }) {
     if (!target.closest('button')) dialog.getAnimations({ subtree: true }).forEach(animation => animation.finish())
   }
   dialog.addEventListener('click', skip)
+  part('flash').onanimationstart = onCrown
+  if (!part('flash').getAnimations().length) onCrown()
   return new Promise(resolve => dialog.addEventListener('close', () => {
     dialog.removeEventListener('click', skip)
     resolve()

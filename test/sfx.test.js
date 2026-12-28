@@ -7,7 +7,7 @@ import { seeded } from './fixture.js'
 const coins = [300, 400, 500, 600].map(pitch =>
   Float32Array.from({ length: RATE / 2 }, (_, i) => 0.5 * Math.sin(2 * Math.PI * pitch * i / RATE) * Math.exp(-8 * i / RATE)))
 const hit = pitch => Float32Array.from({ length: 0.3 * RATE }, (_, i) => 0.8 * Math.cos(2 * Math.PI * pitch * i / RATE) * Math.exp(-50 * i / RATE))
-const recordings = { coins, portal: coins[0], move: hit(250), capture: hit(300), swords: hit(1500), ambush: hit(100) }
+const recordings = { coins, portal: coins[0], move: hit(250), capture: hit(300), swords: hit(1500), ambush: hit(100), level: coins[0] }
 const loot = (count, random = seeded(7919)) => soundOf({ kind: 'loot', count }, recordings, random)
 const peakOf = sound => sound.reduce((most, x) => Math.max(most, Math.abs(x)), 0)
 const crossings = sound => sound.reduce((sum, x, i) => sum + (i > 0 && x * sound[i - 1] < 0 ? 1 : 0), 0)
@@ -18,7 +18,7 @@ const lengthOf = sound => {
 }
 
 test('every sound is loud enough, does not clip, and ends in silence', () => {
-  const cues = [{ kind: 'move' }, { kind: 'capture' }, { kind: 'check' }, { kind: 'mistake' }, { kind: 'ambush' }, { kind: 'death' }, { kind: 'portal' }, ...[1, 2, 5, 6, 40, 500, 5000].map(count => ({ kind: 'loot', count }))]
+  const cues = [{ kind: 'move' }, { kind: 'capture' }, { kind: 'check' }, { kind: 'mistake' }, { kind: 'ambush' }, { kind: 'death' }, { kind: 'portal' }, { kind: 'level' }, ...[1, 2, 5, 6, 40, 500, 5000].map(count => ({ kind: 'loot', count }))]
   for (const cue of cues) {
     const sound = soundOf(cue, recordings, seeded(7919))
     const name = JSON.stringify(cue)
