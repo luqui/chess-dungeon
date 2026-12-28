@@ -46,7 +46,7 @@ const merits = { [GOOD]: 'a good move', [BEST]: 'the best move', [BRILLIANT]: 'a
 
 // `earned` tells the merit of the move and how many elos came of it, if it could earn any.
 export const noteOnMove = (color, { san, isTheory, seen, cost, earned }) =>
-  earned?.count ? `${san} is ${merits[earned.merit]}. You earn ${elos(earned.count)}.`
+  earned?.count ? `${san} is ${isTheory ? 'a book move' : merits[earned.merit]}. You earn ${elos(earned.count)}.`
   : cost ? `${san}: a book move, but it goes from ${drop(color, ...cost)}.`
   : !isTheory ? ''
   : `${san}: a book move, ${seen ? `played ${plural(seen, 'time')} before` : 'new to you'}.`
@@ -141,7 +141,7 @@ export const gate = {
 export const rules = (goal, hearts) => [
   ['Goal', 'Clear rooms and bring elos back to town. A room is a position where it is your move.'],
   ['Gates', 'You go in as White or as Black. Elos and levels count for both.'],
-  ['Elos', `A good move earns 1 elo, the best move 2, and a brilliant move 3 elos. A move is brilliant when few players at your level would find it, and most would go wrong. It leaves a diamond among your elos. A seal on the board tells which it was: bronze, gold or blue. It is dull if you earn nothing for it. The best move earns only 1 where it is obvious, in the book, or no better than two others. Each position pays for the best move you have found there. You start with a rating of ${levelInfo(1).rating}, and each elo you bring home adds 1.`],
+  ['Elos', `A good move earns 1 elo, the best move 2, and a brilliant move 3 elos. A move is brilliant when few players at your level would find it, and most would go wrong. It leaves a diamond among your elos. A seal on the board tells which it was: bronze, gold or blue. A book move has a seal with a book. A seal is dull if you earn nothing for it. The best move earns only 1 where it is obvious, in the book, or no better than two others. Each position pays for the best move you have found there. You start with a rating of ${levelInfo(1).rating}, and each elo you bring home adds 1.`],
   ['Safe', 'Few players at your level would go wrong here. Reaching safe ground clears the rooms behind you, but they only stay cleared if you get home. You may climb or go deeper.'],
   ['Danger', 'Players at your level often fall behind here. A chance to win is no danger. You must play on until it is safe. You keep the elos you earn there only if you get out.'],
   ['Ambush', 'You pass through halls where the opponent is to move. When you leave one, up or down, they may choose another reply. If it leads into danger, you are caught in it.'],

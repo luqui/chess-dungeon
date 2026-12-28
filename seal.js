@@ -4,14 +4,16 @@ import { BEST, BRILLIANT, GOOD } from './merit.js'
 export const SIZE = 0.46
 const KINDS = { [GOOD]: 'good', [BEST]: 'best', [BRILLIANT]: 'brilliant' }
 const SIGNS = {
+  book: '<path class="solid" d="M11.3 8C9.4 6.8 7 6.5 4.6 6.9v9.6c2.4-.4 4.8-.1 6.7 1.1zM12.7 8c1.9-1.2 4.3-1.5 6.7-1.1v9.6c-2.4-.4-4.8-.1-6.7 1.1z"/>',
   good: '<path class="line" d="M7 12.6l3.4 3.4L17 8.8"/>',
   best: '<path class="solid" d="M12 5.2l2.1 4.5 4.9.6-3.6 3.4.9 4.9-4.3-2.4-4.3 2.4.9-4.9L5 10.3l4.9-.6z"/>',
   brilliant: '<path class="solid" d="M8 6.8h8l3.2 4L12 18.8 4.8 10.8z"/><path class="facet" d="M4.8 10.8h14.4M8 6.8l1.6 4L12 18.8l2.4-8 1.6-4M9.6 10.8L12 6.8l2.4 4"/>',
 }
 
-// The seal on a move, as { square, kind, isPaid }, or null if it has no merit, or none that is known.
-export function sealFor(uci, merits, earned) {
-  const kind = KINDS[merits?.[uci]]
+// The seal on a move, as { square, kind, isPaid }, or null if there is nothing to tell. A book move
+// (`isTheory`) is marked as one, and any other by its merit, if that is known.
+export function sealFor(uci, { merits, earned, isTheory = false }) {
+  const kind = isTheory ? 'book' : KINDS[merits?.[uci]]
   return kind ? { square: uci.slice(2, 4), kind, isPaid: !!earned?.count } : null
 }
 

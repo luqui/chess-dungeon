@@ -58,6 +58,12 @@ test('a refutation tells of the arrow only when there is one', () => {
   assert.doesNotMatch(standing(refuting(), true).detail, /arrow/)
 })
 
+test('a book move is called one, also when it is paid for', () => {
+  const earned = { merit: 1, count: 1 }
+  assert.equal(noteOnMove('w', { san: 'e4', isTheory: true, earned }), 'e4 is a book move. You earn 1 elo.')
+  assert.equal(noteOnMove('w', { san: 'a4', isTheory: false, earned }), 'a4 is a good move. You earn 1 elo.')
+})
+
 test('a trainee who dies is told where the elos lie, and that they stay there', () => {
   assert.match(news({ result: 'died', lost: 3 }, { place }).detail, /3\. Bc4 in the Italian Game\. They stay there/)
   assert.match(gate.graves(8, [place]), /8 elos .* after 3\. Bc4$/)

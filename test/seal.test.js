@@ -17,12 +17,18 @@ test('a seal is whole on the board, and over a part of its own square, the same 
   assert.equal(new Set(squares.map(square => Object.values(placeOfSeal(square, 'w')).join())).size, 64)
 })
 
-test('each merit has its own seal, which is dull if the move paid nothing', () => {
-  const merits = { a2a3: GOOD, e2e4: BEST, 'b7b8q': BRILLIANT }
-  const kinds = Object.keys(merits).map(uci => sealFor(uci, merits, { count: 1 }).kind)
-  assert.equal(new Set(kinds).size, 3)
-  assert.deepEqual(sealFor('b7b8q', merits, { count: 0 }), { square: 'b8', kind: 'brilliant', isPaid: false })
-  assert.equal(sealFor('e2e4', merits, null).isPaid, false)
-  assert.equal(sealFor('h2h4', merits, null), null, 'nothing is said of a move without merit')
-  assert.equal(sealFor('e2e4', null, null), null, 'nor of one that nobody graded')
+test('each merit has its own seal, and so has the book, which are dull if the move paid nothing', () => {
+  const merits = { a2a3: GOOD, e2e4: BEST, b7b8q: BRILLIANT }
+  const [paid, unpaid] = [{ count: 1 }, { count: 0 }]
+  const kinds = Object.keys(merits).map(uci => sealFor(uci, { merits, earned: paid }).kind)
+  for (const uci of [...Object.keys(merits), 'h2h4']) {
+    const { kind, isPaid } = sealFor(uci, { merits, earned: paid, isTheory: true })
+    assert.deepEqual([kind, isPaid], ['book', true], 'a book move is one, whatever its merit')
+  }
+  assert.equal(new Set([...kinds, 'book']).size, 4)
+  assert.deepEqual(sealFor('b7b8q', { merits, earned: unpaid }), { square: 'b8', kind: 'brilliant', isPaid: false })
+  assert.equal(sealFor('e2e4', { merits, earned: null }).isPaid, false)
+  assert.equal(sealFor('e2e4', { merits: null, earned: null, isTheory: true }).kind, 'book')
+  assert.equal(sealFor('h2h4', { merits, earned: null }), null, 'nothing is said of a move without merit')
+  assert.equal(sealFor('e2e4', { merits: null, earned: null }), null, 'nor of one that nobody graded')
 })

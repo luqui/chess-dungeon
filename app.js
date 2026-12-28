@@ -259,10 +259,11 @@ async function attempt(uci, isWalking = false) {
   remark = {}
   const result = await (isWalking ? current.walk(uci) : current.play(uci))
   if (game !== current) return
+  const about = judged(from, uci, san, seen)
   if (result === 'good') remark = current.recovery ? remarks.held(san) : {
-    note: noteOnMove(current.color, { ...judged(from, uci, san, seen), earned: current.earned }),
+    note: noteOnMove(current.color, { ...about, earned: current.earned }),
     isBrilliant: !!current.earned?.count && current.earned.merit === BRILLIANT,
-    seal: dungeon && sealFor(uci, dungeon.merits(from), current.earned),
+    seal: dungeon && sealFor(uci, { merits: dungeon.merits(from), earned: current.earned, isTheory: about.isTheory }),
   }
   if (result === 'slip') remark = remarks.slip(san)
   if (result === 'same') remark = remarks.same(san)
