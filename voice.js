@@ -1,4 +1,5 @@
 import { boardAt, other } from './book.js'
+import { MOST, STEP } from './combo.js'
 import { LEVELS, levelInfo } from './levels.js'
 import { BRILLIANT, GOOD, GREAT } from './merit.js'
 import { evalFor, limitFor, plural, colorName } from './wording.js'
@@ -10,6 +11,7 @@ import { evalFor, limitFor, plural, colorName } from './wording.js'
 // Rooms stay where they are.
 
 const drop = (color, from, to) => `${evalFor(color, from)} to ${evalFor(color, to)}`
+const times = multiplier => `\u00d7${multiplier}`
 const elos = count => plural(count, 'elo')
 const RECORD = 'Best haul yet'
 
@@ -45,9 +47,10 @@ export function standing(game, isDungeon) {
 const merits = { [GOOD]: 'a good move', [GREAT]: 'a great move', [BRILLIANT]: 'a brilliant move' }
 const praise = ({ merit, isBest }) => (isBest && merit < BRILLIANT ? 'the best move' : merits[merit])
 
-// `earned` tells the merit of the move, whether it is the best, and how many elos came of it, if it could earn any.
+// `earned` tells the merit of the move, whether it is the best, and how many elos came of it, and by
+// what multiplier, if it could earn any.
 export const noteOnMove = (color, { san, isTheory, seen, cost, earned }) =>
-  earned?.count ? `${san} is ${isTheory ? 'a book move' : praise(earned)}. You earn ${elos(earned.count)}.`
+  earned?.count ? `${san} is ${isTheory ? 'a book move' : praise(earned)}. You earn ${elos(earned.count)}${earned.times > 1 ? `, at ${times(earned.times)}` : ''}.`
   : cost ? `${san}: a book move, but it goes from ${drop(color, ...cost)}.`
   : !isTheory ? ''
   : `${san}: a book move, ${seen ? `played ${plural(seen, 'time')} before` : 'new to you'}.`
@@ -57,7 +60,7 @@ export const remarks = {
   reclaimed: { title: 'Elos recovered', tone: 'good', detail: 'You pick up the elos you dropped here.' },
   repaired: (san, old) => ({ title: 'Repaired', tone: 'good', detail: `${san} improves on ${old}.` }),
   same: san => ({ detail: `You already played ${san}. Try another move.` }),
-  hurt: { note: 'You lose a heart.' },
+  hurt: multiplier => ({ note: `You lose a heart.${multiplier ? ` Your multiplier falls to ${times(multiplier)}.` : ''}` }),
   slip: san => ({ note: `${san} does not hold. You lose a heart.` }),
   held: san => ({ note: `${san} holds.` }),
   failure: message => ({ title: 'Error', tone: 'bad', detail: message }),
@@ -83,6 +86,8 @@ export const captions = {
   held: (held, all) => `Moves held: ${held} of ${all}`,
   progress: ({ home, goal }) => `${home} of ${goal} elos`,
   hearts: (left, all) => `Hearts: ${left} of ${all}`,
+  multiplier: times,
+  combo: (multiplier, points, all) => `Multiplier ${times(multiplier)}, ${points} of ${all} towards the next`,
   stake: count => (count ? `+${elos(count)}` : ''),
   won: (count, color) => `Lines won as ${colorName(color)}: ${count}`,
 }
@@ -144,11 +149,12 @@ export const rules = (goal, hearts) => [
   ['Goal', 'Clear rooms and bring elos back to town. A room is a position where it is your move.'],
   ['Gates', 'You go in as White or as Black. Elos and levels count for both.'],
   ['Elos', `A good move earns 1 elo, a great move 2, and a brilliant move 3 elos. That depends on how many players of your rating would do as well. The elos you carry count towards it. For a good move it is at most 70%, and for a great one 40%. A brilliant move is the best there is, and at most 10% find one as good. It leaves a diamond among your elos. A move that most players find earns nothing. A book move earns 1 at most. A seal on the board tells what a move was: bronze for good, silver for great, and blue for brilliant. A gold seal marks the best move, which earns as a good or great one. A book move has a seal with a book. A seal is dull if you earn nothing for it. Each position pays for the best move you have found there. You start with a rating of ${levelInfo(1).rating}, and each elo you bring home adds 1.`],
+  ['Multiplier', `Each good, great or brilliant move also fills a bar, by 1, 2 or 3 points. Every ${STEP} points raise your multiplier by one, up to ${times(MOST)} at most. A move that pays earns that many times its elos. A mistake lowers the multiplier by two, and empties the bar. It stays with you from run to run.`],
   ['Safe', 'Few players at your level would go wrong here. Reaching safe ground clears the rooms behind you, but they only stay cleared if you get home. You may climb or go deeper.'],
   ['Danger', 'Players at your level often fall behind here. A chance to win is no danger. You must play on until it is safe. You keep the elos you earn there only if you get out.'],
   ['Ambush', 'You pass through halls where the opponent is to move. When you leave one, up or down, they may choose another reply. If it leads into danger, you are caught in it.'],
   ['Portal', 'A big advantage on safe ground opens a portal straight to town, at the end of the hall. Click it to step through. No move earns elos in that room, or beyond it.'],
-  ['Mistake', 'A move that gives away a big advantage. It costs a heart. Then you switch sides and must refute it. An arrow shows you any move that most somewhat stronger players would miss. Book moves never count.'],
+  ['Mistake', 'A move that gives away a big advantage. It costs a heart, and lowers your multiplier. Then you switch sides and must refute it. An arrow shows you any move that most somewhat stronger players would miss. Book moves never count.'],
   ['Hearts', `You set out with ${hearts}. Each mistake costs one, and so does each move that fails in a refutation. You get them all back in town.`],
   ['Death', 'You die when you run out of hearts, or are checkmated. You drop your elos where you fell, and the rooms of that run go dark. Reach that position to pick them up. They stay there until you do.'],
   ['Levels', `Bring home ${goal} elos to reach the next level. The opponent there is stronger. Ratings are those of rapid on Chess.com.`],

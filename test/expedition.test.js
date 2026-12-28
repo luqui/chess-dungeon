@@ -58,12 +58,12 @@ test('moves earn what they merit, once', async () => {
   const { trip, dungeon } = start({ replies: ['e7e5', ...Array(5).fill('b8c6')], merits: { e2e4: 2, g1f3: 0, b1c3: 3 } })
   const { quest } = dungeon
   const play = async uci => { await turn(trip, uci); return [trip.earned, quest.carried] }
-  assert.deepEqual(await play('e2e4'), [{ merit: 2, isBest: false, count: 2 }, 2])
-  assert.deepEqual(await play('g1f3'), [{ merit: 0, isBest: false, count: 0 }, 2])
+  assert.deepEqual(await play('e2e4'), [{ merit: 2, isBest: false, times: 1, count: 2 }, 2])
+  assert.deepEqual(await play('g1f3'), [{ merit: 0, isBest: false, times: 1, count: 0 }, 2])
   await climb(trip)
-  assert.deepEqual(await play('b1c3'), [{ merit: 3, isBest: false, count: 3 }, 5], 'a better move in the same room')
+  assert.deepEqual(await play('b1c3'), [{ merit: 3, isBest: false, times: 1, count: 3 }, 5], 'a better move in the same room')
   await climb(trip)
-  assert.deepEqual(await play('b1c3'), [{ merit: 0, isBest: false, count: 0 }, 5])
+  assert.deepEqual(await play('b1c3'), [{ merit: 0, isBest: false, times: 2, count: 0 }, 5])
 })
 
 test('moves are graded for players rated as the trainee would be with all that they carry', async () => {
@@ -104,6 +104,18 @@ test('neither mistakes nor their refutations earn anything', async () => {
   await refute(trip)
   await trip.goBack()
   assert.deepEqual([trip.earned, dungeon.quest.carried], [null, 1])
+})
+
+test('a mistake lowers the multiplier, and a slip in its refutation does not', async () => {
+  const { trip, dungeon: { quest } } = start({ replies: ['e7e5'], moves: { g2g4: -250, a7a6: -400 }, better: 'd7d5' })
+  quest.state.points = 18
+  await turn(trip, 'e2e4')
+  assert.deepEqual([trip.earned.count, quest.multiplier, trip.hasDropped], [5, 5, false])
+  await trip.play('g2g4')
+  assert.deepEqual([quest.multiplier, quest.points, trip.hasDropped, quest.carried], [3, 8, true, 5], 'what was earned stays')
+  trip.analyst.best = async () => 250
+  assert.equal(await trip.play('a7a6'), 'slip')
+  assert.deepEqual([quest.points, trip.hasDropped], [8, false])
 })
 
 test('on unstable ground the trainee must play on, and clears it by getting out', async () => {

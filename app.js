@@ -9,7 +9,7 @@ import { celebrate, prepareScene } from './ceremony.js'
 import { cueOfStep, listenTo } from './cues.js'
 import { descend } from './descent.js'
 import { Dungeon } from './dungeon.js'
-import { drawDungeon, drawStake } from './dungeonview.js'
+import { drawCombo, drawDungeon, drawStake } from './dungeonview.js'
 import { GOAL, HEARTS, Quest } from './quest.js'
 import { drawDuel, drawHeld } from './duelview.js'
 import { Engine } from './engine.js'
@@ -289,7 +289,7 @@ function judged(from, uci, san, seen) {
 async function follow(current, result) {
   if (game !== current) return
   if (['mistake', 'slide', 'refuted', 'back'].includes(result)) remark = {}
-  if (result === 'mistake' && dungeon) remark = remarks.hurt
+  if (result === 'mistake' && dungeon) remark = remarks.hurt(current.hasDropped ? quest.multiplier : null)
   if (result === 'ambush') {
     const { from, san } = current.history.at(-1)
     remark = { ...remarks.ambush({ color: turnOf(from), san }), seal: remark.seal }
@@ -472,6 +472,8 @@ function renderTree() {
   document.body.classList.toggle('duel', isRefuting)
   $('caption').textContent = isRefuting || dungeon || !options.length ? '' : captions.found(found, options.length)
   $('stake').hidden = !!outcome
+  $('combo').hidden = !dungeon || !!outcome
+  if (dungeon) drawCombo($('combo'), quest)
   if (dungeon) drawStake($('stake'), quest.purse)
   else $('stake').textContent = captions.won(explorer.wins(color), color)
   $('map').hidden = !dungeon

@@ -15,6 +15,8 @@ const FINDERS = { [GOOD]: 0.7, [GREAT]: 0.4, [BRILLIANT]: 0.1 }
 // The names of the elos that a merit is worth at a position: the first, the second and so on, so
 // that all the moves found there are worth as much as the best of them.
 export const elosFor = (key, merit) => Array.from({ length: merit }, (_, i) => `${key} #${i + 1}`)
+// The names of all that an elo comes to when it is paid several times over.
+export const timesOver = (elo, times) => [elo, ...Array.from({ length: times - 1 }, (_, i) => `${elo} x${i + 2}`)]
 // Whether it took a brilliant move to earn an elo.
 export const isBrilliant = elo => elo.endsWith(` #${BRILLIANT}`)
 

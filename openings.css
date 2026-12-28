@@ -117,6 +117,15 @@ body.over #words { min-height: 0; }
 #standing { font: 400 1.7rem/1.1 var(--serif); font-variant-numeric: tabular-nums; }
 body.thinking #talk button { opacity: 0.45; }
 figcaption { display: flex; justify-content: space-between; gap: 1rem; padding: 0.2rem 0 0.5rem; font-size: 0.8rem; color: var(--dim); }
+#combo { display: flex; align-items: center; gap: 0.2rem; margin-left: auto; white-space: nowrap; }
+#combo[hidden] { display: none; }
+#combo b { font: 400 1.15rem/1 var(--serif); margin-right: 0.15rem; }
+#combo.active b { color: #f4c95d; }
+#combo i { width: 0.7rem; height: 0.35rem; border-radius: 0.1rem; background: rgb(255 255 255 / 0.16); transition: background 0.4s; }
+#combo i.lit { background: #f4c95d; }
+#combo.up { animation: gain 1.2s ease-out; }
+#combo.down { animation: drop 0.9s ease-out; }
+@keyframes drop { 0% { transform: translateY(-0.3rem); } 25% { transform: translateY(0.3rem); filter: brightness(0.6) sepia(1) hue-rotate(-40deg) saturate(5); } }
 #stake { color: var(--text); display: flex; align-items: flex-end; white-space: nowrap; }
 .pile { max-width: 100%; height: auto; filter: drop-shadow(0 1px 1px #000); }
 .pile[width='0'] { display: none; }

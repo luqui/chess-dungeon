@@ -112,12 +112,14 @@ export class Dungeon {
     return Object.fromEntries(Object.entries(this.merits(key) ?? {}).filter(([, merit]) => this.quest.unearned(key, merit).length))
   }
 
-  // Pays for a move from a place, if it is on offer. Returns { merit, isBest, count }, with how many elos are new.
+  // Pays for a move from a place, if it is on offer. Returns { merit, isBest, times, count },
+  // with how many elos it earns, and by what multiplier.
   earn(history, uci) {
     this.quest.setOut(this.color)
     const merit = this.offers(history)[uci] ?? 0
     const key = keysOf(history).at(-1)
-    return { merit, isBest: this.isBest(key, uci), count: this.quest.earn(key, merit) }
+    const { multiplier: times } = this.quest
+    return { merit, isBest: this.isBest(key, uci), times, count: this.quest.earn(key, merit) }
   }
 
   // The moves from a place that the trainee has refuted, and that did not prove sound since.

@@ -115,10 +115,10 @@ test('a door is lit exactly if its move pays, by as much as it does, whatever ha
           const { loot } = new Castle({ book: none, dungeon, explorer, advantage: 200 }).doors(trip.history.map(h => h.uci), [uci]).find(d => d.uci === uci)
           const result = await trip.play(uci)
           if (isPaying && !merits) continue
-          const earned = trip.earned ?? { merit: 0, count: 0 }
+          const earned = trip.earned ?? { merit: 0, times: 1, count: 0 }
           const context = `seed ${seed}, trip ${n}, move ${i}`
           assert.deepEqual([earned.merit, earned.count > 0], [loot, loot > 0], context)
-          assert.equal(earned.count, before - quest.unearned(key, BRILLIANT).length, context)
+          assert.equal(earned.count, (before - quest.unearned(key, BRILLIANT).length) * earned.times, context)
           if (isPaying && merits[uci]) assert.equal(result, 'good', `${context}: what was graded as good is no mistake`)
           seen[!isPaying ? 'barred' : loot ? 'lit' : 'dark']++
         }
