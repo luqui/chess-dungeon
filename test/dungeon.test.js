@@ -208,6 +208,28 @@ test('a lost trip takes its rooms with it, but not those brought home before', a
   assert.ok(dungeon.side.rooms[roomsOn(second)[0]], 'the trainee still remembers them')
 })
 
+test('a room has something left until its best move is earned, wherever the elos are now', async () => {
+  const [line] = await apart()
+  for (const worth of [0, 1, 2, 3]) {
+    const dungeon = dungeonOf()
+    const [here, key] = [history(line.slice(0, 2)), after(line.slice(0, 2))]
+    assert.equal(dungeon.left(key), 0, 'nobody knows yet')
+    dungeon.clear(here)
+    dungeon.appraise(key, worth)
+    for (let earned = 0; earned <= worth; earned++) {
+      dungeon.earn(here, earned)
+      assert.equal(dungeon.left(key), earned < worth ? worth : 0, `${earned} of ${worth}`)
+    }
+    await dungeon.die(here)
+    assert.equal(dungeon.left(key), 0, 'dropped elos are not earned again')
+  }
+  const { quest, white } = gatesOf(memoryStorage(), 1)
+  travel(white, line)
+  white.appraise(after(line.slice(0, 2)), 3)
+  assert.ok(quest.goHome().rose)
+  assert.equal(white.left(after(line.slice(0, 2))), 0, 'other players make other moves hard to find')
+})
+
 test('loot lost by dying waits at the place of death until the trainee gets there', async () => {
   const [first, second] = await apart()
   const lose = async () => {
@@ -227,7 +249,7 @@ test('loot lost by dying waits at the place of death until the trainee gets ther
   assert.equal(travel(back, first), 0, 'only once')
 
   const again = await lose()
-  assert.deepEqual(await again.die(history(second.slice(0, 2))), { lost: 0 })
+  assert.deepEqual(await again.die(history(second.slice(0, 2))), { lost: 0, elos: [] })
   assert.deepEqual(again.graves.map(g => g.count), [count], 'whoever dies with nothing leaves nothing, and takes nothing away')
   travel(again, second)
   await again.die(history(second))
@@ -282,7 +304,7 @@ test('loot is in one place at a time, and what was dropped is only picked up whe
       }
       const [carried, home, graves] = [quest.state.purse, [...quest.state.hoard], dungeon.graves]
       if (random() < 0.5) {
-        assert.deepEqual(await dungeon.die(history(line.slice(0, 2 * depth))), { lost: carried.length }, context)
+        assert.deepEqual(await dungeon.die(history(line.slice(0, 2 * depth))), { lost: carried.length, elos: carried }, context)
         assert.deepEqual(dungeon.graves.slice(0, graves.length), graves, `${context}: older piles stay`)
         assert.deepEqual(dungeon.graves.slice(graves.length).map(g => g.loot), carried.length ? [carried] : [], `${context}: all that was carried is dropped`)
         assert.deepEqual(quest.state.hoard, home, context)
@@ -359,7 +381,7 @@ test('a trip and a grave belong to the gate they began at', async () => {
   assert.deepEqual([quest.away, white.graves[0].count, black.graves, black.waysToGraves.size], [null, 2, [], 0])
   assert.equal(travel(black, blackLine), 0)
   assert.deepEqual([white.graves[0].count, quest.carried], [2, 2], 'what lies on one side does not count on the other')
-  assert.deepEqual(await black.die(history(blackLine)), { lost: 2 })
+  assert.deepEqual((await black.die(history(blackLine))).lost, 2)
   assert.deepEqual([white, black].map(d => d.graves.map(g => g.count)), [[2], [2]], 'the next death leaves it alone')
 })
 

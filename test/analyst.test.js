@@ -59,10 +59,10 @@ test('the chance of a slip is how often people play moves that do not hold, othe
 test('merit tells how good a move is, and how hard to find', () => withEngine(async engine => {
   const maia = await loadMaia(readFileSync(new URL('../vendor/maia/maia-1100.pb.gz', import.meta.url)))
   const analyst = new Analyst(book, engine, { predict: async (rating, moves) => maia(moves) })
-  const merit = (line, uci) => analyst.merit(line.split(' '), uci, 1100)
+  const merit = (line, uci) => analyst.merits(line.split(' '), 1100).then(merits => merits[uci] ?? 0)
   const scholar = 'e2e4 e7e5 d1h5 b8c6 f1c4 g8f6'
   const recapture = 'e2e4 d7d5 e4d5 g8f6 d2d4 f6d5 c2c4 d5b6 g1f3 c8g4 f1e2 g4f3'
-  await analyst.prepare(recapture.split(' '))
+  await analyst.merits(recapture.split(' '), 1100)
   assert.deepEqual([await merit(scholar, 'h5f7'), await merit(scholar, 'h5e5')], [2, 0], 'a third of the players miss this mate')
   assert.deepEqual([await merit(recapture, 'e2f3'), await merit(recapture, 'a2a3')], [1, 0])
   // The pin on the knight is not real, but few see that.
@@ -79,7 +79,7 @@ test('book moves earn one elo at most, and better moves that the book leaves out
   })
   const merits = chances => {
     const analyst = new Analyst(book, null, { predict: async () => chances })
-    return Promise.all(['e2e4', 'd2d4', 'g2g4', 'b1c3'].map(uci => analyst.merit([], uci, 1100)))
+    return Promise.all(['e2e4', 'd2d4', 'g2g4', 'b1c3'].map(uci => analyst.merits([], 1100).then(merits => merits[uci] ?? 0)))
   }
   assert.deepEqual(await merits({ e2e4: 0.5, d2d4: 0.5 }), [1, 1, 0, 2])
   assert.deepEqual(await merits({ e2e4: 0.05, g2g4: 0.95 }), [1, 1, 0, 3])

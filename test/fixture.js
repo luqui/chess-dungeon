@@ -14,7 +14,14 @@ export function makeBook(root) {
   return new Book({ source: 'fixture', positions })
 }
 
-export const at = (...line) => line.reduce((key, uci) => applyUci(key, uci).key, START)
+const places = new Map([['', START]])
+
+// The position after a line.
+export function at(...line) {
+  const id = line.join(' ')
+  if (!places.has(id)) places.set(id, applyUci(at(...line.slice(0, -1)), line.at(-1)).key)
+  return places.get(id)
+}
 
 // A reproducible source of randomness.
 export function seeded(state) {

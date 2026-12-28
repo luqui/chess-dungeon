@@ -19,9 +19,10 @@ import { Game } from './game.js'
 import { givesAway, goodOptions } from './judgement.js'
 import { levelInfo } from './levels.js'
 import { Line } from './line.js'
-import { loadArt } from './loot.js'
+import { DIAMOND, loadArt, lootIcon } from './loot.js'
 import { MapView } from './mapview.js'
 import { RATINGS } from './maia.js'
+import { BRILLIANT } from './merit.js'
 import { humanStyle, opponent, perfectStyle } from './opponent.js'
 import { watchPointer } from './pointer.js'
 import { analysisUrl } from './record.js'
@@ -123,7 +124,7 @@ function enterTown(trip = null) {
   show('town')
   drawNews($('news'), trip && news(trip.outcome, {
     color: trip.color, level: quest.level, place: placeOf(trip.soundHistory),
-  }), trip?.outcome.banked ?? trip?.outcome.lost)
+  }), trip?.outcome.elos)
   if (trip) $('news').querySelector('.analysis').href = analysisOf(trip)
   drawTown()
   if (trip?.outcome.rose) openLevel(quest)
@@ -251,7 +252,10 @@ const attempt = uci => run(async () => {
   remark = {}
   const result = await current.play(uci)
   if (game !== current) return
-  if (result === 'good') remark = current.recovery ? remarks.held(san) : { note: noteOnMove(current.color, { ...judged(from, uci, san, seen), earned: current.earned }) }
+  if (result === 'good') remark = current.recovery ? remarks.held(san) : {
+    note: noteOnMove(current.color, { ...judged(from, uci, san, seen), earned: current.earned }),
+    isBrilliant: !!current.earned?.count && current.earned.merit === BRILLIANT,
+  }
   if (result === 'slip') remark = remarks.slip(san)
   if (result === 'same') remark = remarks.same(san)
   if (result === 'repaired') {
@@ -294,10 +298,10 @@ function save(current, line, result) {
 // What there is to add to where the game stands, until the next move.
 let remark = {}
 
-function say({ title, detail = '', note = '', tone = '' }) {
+function say({ title, detail = '', note = '', tone = '', isBrilliant = false }) {
   $('state').textContent = title ?? $('state').textContent
   $('detail').textContent = detail
-  $('note').textContent = note
+  $('note').replaceChildren(note, ...(isBrilliant ? [lootIcon(DIAMOND)] : []))
   $('words').className = tone
 }
 
@@ -448,7 +452,7 @@ function renderTree() {
     : options.length ? captions.found(found, options.length)
     : outcome || book.has(here) ? '' : captions.outside
   $('stake').hidden = !!outcome
-  if (dungeon) drawStake($('stake'), quest.carried)
+  if (dungeon) drawStake($('stake'), quest.purse)
   else $('stake').textContent = captions.won(explorer.wins(color), color)
   $('map').hidden = !dungeon
   $('clearing').hidden = !dungeon || isRefuting

@@ -6,14 +6,14 @@ import { achieved, gate } from './voice.js'
 const setter = element => (name, text) => { element.querySelector(`.${name}`).textContent = text }
 
 // Draws what the trainee has achieved.
-export function drawQuest(element, { level, rating, progress, best, carried }) {
+export function drawQuest(element, { level, rating, progress, best, carried, hoard }) {
   const set = setter(element)
   drawProgress(element, { progress, hue: level.hue })
   set('rating', achieved.rating(rating))
   set('depth', achieved.level(level))
   set('progress', achieved.progress(progress, level.number))
   set('best', achieved.haul({ best, carried }))
-  element.querySelector('.hoard').replaceChildren(lootPile(progress.home))
+  element.querySelector('.hoard').replaceChildren(lootPile(hoard))
   element.querySelector('.levels').innerHTML = Array.from({ length: LEVELS }, (_, i) =>
     `<i class="${i + 1 < level.number ? 'done' : i + 1 === level.number ? 'here' : ''}" style="--hue: ${levelInfo(i + 1).hue}"></i>`).join('')
 }
@@ -30,8 +30,8 @@ export function drawGate(element, { color, level, away, dropped, places }) {
   set('action', isClosed ? '' : gate.action(!!away))
 }
 
-// `loot` is how much loot the news is about.
-export function drawNews(element, news, loot = 0) {
+// `loot` are the elos that the news is about.
+export function drawNews(element, news, loot = []) {
   element.hidden = !news
   if (!news) return
   element.className = news.tone

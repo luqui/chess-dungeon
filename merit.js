@@ -11,6 +11,12 @@ const TEMPTING = 0.5
 
 export const [GOOD, BEST, BRILLIANT] = [1, 2, 3]
 
+// The names of the elos that a merit is worth at a position: the first, the second and so on, so
+// that all the moves found there are worth as much as the best of them.
+export const elosFor = (key, merit) => Array.from({ length: merit }, (_, i) => `${key} #${i + 1}`)
+// Whether it took a brilliant move to earn an elo.
+export const isBrilliant = elo => elo.endsWith(` #${BRILLIANT}`)
+
 // What a move deserves, or 0. `moves` are { uci, cp }, and those left out are taken to be wrong.
 // `chances` tells how likely players are to play each move, as { uci: probability }.
 // - A good move is close to the best one, or is one of the best that most players would find.

@@ -91,6 +91,19 @@ export class Dungeon {
     this.quest.save()
   }
 
+  // Remembers the merit of the best move at a place.
+  appraise(key, worth) {
+    this.side.rooms[key].worth = worth
+    this.quest.save()
+  }
+
+  // The merit of the best move at a place, if there is more to earn by it, or 0. It is also 0
+  // where the trainee has not been at this level.
+  left(key) {
+    const worth = this.side.rooms[key]?.worth ?? 0
+    return this.quest.unearned(key, worth).length ? worth : 0
+  }
+
   // Gives the trainee the elos of a move from a place. Returns how many are new.
   earn(history, merit) {
     this.quest.setOut(this.color)
@@ -135,7 +148,8 @@ export class Dungeon {
     this.quest.save()
   }
 
-  // Loses a trip at the end of a line. Resolves to { lost }: how much loot went with it.
+  // Loses a trip at the end of a line. Resolves to { lost, elos }: how much loot went with
+  // it, and which elos.
   async die(history) {
     const { quest, side } = this
     const { carried: lost } = quest
@@ -146,7 +160,7 @@ export class Dungeon {
     if (place !== START && !side.fallen.includes(place)) side.fallen.push(place)
     quest.endTrip()
     quest.save()
-    return { lost }
+    return { lost, elos: purse }
   }
 
   // The opponent of this level, as a style.
