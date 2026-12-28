@@ -65,7 +65,8 @@ test('all that is said is short, plain and in one style', () => {
     remarks.ambush({ color: 'b', san: 'c5' }), remarks.reclaimed, remarks.repaired('Nf3', 'h3'), remarks.same('h3'), remarks.held('Nxe5'), remarks.hurt, remarks.slip('Nxe5'),
     pointing.back, pointing.fog, pointing.stuck, pointing.move('Nf3', true), pointing.move('Nf3', false),
     ...['died', 'won', 'drawn', 'lost'].map(result => ending({ result, cp: 200, lost: 12 }, { side: 'w', key: at('e2e4') })),
-    ...[{ seen: 0, isTheory: true }, { seen: 3, isTheory: true }, { isTheory: false }, { isTheory: true, cost: [20, -130] }]
+    ...[{ seen: 0, isTheory: true }, { seen: 3, isTheory: true }, { isTheory: false }, { isTheory: true, cost: [20, -130] },
+      ...[1, 2, 3].flatMap(merit => [{ isTheory: true, earned: { merit, count: 1 } }, { isTheory: false, earned: { merit, count: merit } }])]
       .map(about => ({ note: noteOnMove('w', { san: 'Nf3', ...about }) })),
     news({ result: 'died', lost: 12 }, { place }), news({ result: 'died', lost: 1 }, { place }), news({ result: 'died', lost: 0 }, { place }),
     ...['portal', 'walk'].map(via => news({ result: 'home', via, cp: 200, banked: 3, isRecord: true, rose: true }, { color: 'w', level })),

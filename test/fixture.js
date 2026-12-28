@@ -21,9 +21,6 @@ export function seeded(state) {
   return () => (state = (state * 48271) % 2147483647) / 2147483647
 }
 
-// For a Quest where every room holds an elo, so that what is found can be told from the way.
-export const everyRoom = { pays: () => true }
-
 export function memoryStorage(initial = {}) {
   const items = new Map(Object.entries(initial))
   return { getItem: k => items.get(k) ?? null, setItem: (k, v) => items.set(k, v), removeItem: k => items.delete(k) }

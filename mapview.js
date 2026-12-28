@@ -1,4 +1,4 @@
-import { around, boxIn, widen } from './atlas.js'
+import { boxIn, widen } from './atlas.js'
 import { frame, inside as within, sideways } from './camera.js'
 import { newlyCleared } from './dungeon.js'
 import { Survey, drawGlow } from './ground.js'
@@ -68,9 +68,9 @@ export class MapView {
 
   // Shows a dungeon's plan, and the place that a line of moves has led to.
   // - `levelOf` maps a room's position to its level. It is only asked again for a new plan.
-  // - `isExplored`, `isCleared` and `hasLoot` tell that about a wing.
-  // - `graves` are where loot was dropped, as { line, loot }. `loot` are its rooms.
-  // - `carried` are the rooms whose loot the trainee has. What is new flies to the element
+  // - `isExplored` and `isCleared` tell that about a wing.
+  // - `graves` are where loot was dropped, as { line, loot }. `loot` are the names of its elos.
+  // - `carried` are the names of the elos that the trainee has. What is new flies to the element
   //   `purse`, and flies from there when it is dropped.
   // - `focus` is the element whose place on the page is clear, and `namesIn` the one
   //   where names may lie.
@@ -94,7 +94,7 @@ export class MapView {
     if (this.#shown && hasChanged && width && height) this.#lookWhenCharted()
   }
 
-  #lookAt(plan, line, { levelOf, isExplored, isCleared, hasLoot = () => true, focus, namesIn = focus, share = SHARES.whole, graves = [], carried = [], purse = null }) {
+  #lookAt(plan, line, { levelOf, isExplored, isCleared, focus, namesIn = focus, share = SHARES.whole, graves = [], carried = [], purse = null }) {
     const { width, height, left, top } = this.element.getBoundingClientRect()
     const resized = this.panel?.width !== width || this.panel?.height !== height
     if (resized) this.#resize(width, height)
@@ -113,7 +113,7 @@ export class MapView {
       if (!sameDungeon) this.#view = null
       Object.assign(this, { plan, levelOf })
     }
-    Object.assign(this, { isExplored, isCleared, hasLoot, here: this.atlas.find(line) })
+    Object.assign(this, { isExplored, isCleared, here: this.atlas.find(line) })
     const piles = graves.map(({ line, loot }) => ({ wing: this.atlas.find(line), loot: new Set(loot) }))
     this.#carry(carried, piles, sameDungeon)
     Object.assign(this, { piles })
@@ -140,9 +140,8 @@ export class MapView {
     const found = carried.filter(key => !before.has(key))
     const pileOf = (list, key) => list?.find(({ loot }) => loot.has(key))?.wing
     const lost = [...before].filter(key => !now.has(key) && pileOf(piles, key))
-    const path = around(this.here)
     if (!sameDungeon) this.#flights = []
-    else this.#flights.push(...fly(found, false, key => pileOf(this.piles, key) ?? path.find(wing => wing.key === key) ?? this.here), ...fly(lost, true, key => pileOf(piles, key)))
+    else this.#flights.push(...fly(found, false, key => pileOf(this.piles, key) ?? this.here), ...fly(lost, true, key => pileOf(piles, key)))
     this.carried = carried
   }
 

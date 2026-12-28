@@ -22,8 +22,8 @@ const RISKY = 0.05
 //   the refutation costs another heart, and is taken back at once.
 // - The trainee dies when no hearts are left, or when the game is lost on the board.
 // - A stable advantage opens a portal to town.
-// - The trainee takes the loot of each room on entering it, stable or not. `reclaimed` tells
-//   how much of it was dropped on a lost trip.
+// - The trainee earns elos by good moves, on any ground. `earned` tells the `merit` of the last
+//   move and the `count` of new elos. `reclaimed` tells how many were picked up from a lost trip.
 //
 // `outcome` is null, or what the dungeon made of the trip, with a `result` of 'home'
 // or 'died'. `lesson` compares a move that ended something with a better one.
@@ -35,7 +35,7 @@ export class Expedition {
     Object.assign(this, { analyst, dungeon, opponent, color, advantage, random, onEnter })
     const { line, mistake } = dungeon.journey ?? { line: [] }
     this.line = new Line({ moves: line })
-    Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, reclaimed: 0 })
+    Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, earned: null, reclaimed: 0 })
     if (mistake) this.#err(mistake)
     this.line.onMove = onMove
   }
@@ -64,6 +64,7 @@ export class Expedition {
   // - 'slip', a move in a recovery that fails and is not played
   // - 'refuted', which ends one, though the board stays until goBack().
   async play(uci) {
+    this.earned = null
     if (this.recovery) return this.#afterRefuting(await this.recovery.play(uci))
     const { analyst, line } = this
     let verdict = await analyst.judge(this.key, uci)
@@ -76,6 +77,7 @@ export class Expedition {
       this.#err({ uci, best, cp })
       return boardAt(this.key).isGameOver() ? this.#die() : 'mistake'
     }
+    this.earned = await this.#reward(uci)
     this.footing = null
     line.play(uci)
     if (line.isOver) await this.arrive()
@@ -129,8 +131,17 @@ export class Expedition {
     if (this.recovery || !this.line.length || (this.theirTurn && !this.line.isOver)) return
     this.footing = await this.#survey(this.history.map(h => h.uci), this.key, this.line.isOver)
     const { stable, portal } = this.footing
-    this.reclaimed = stable ? this.dungeon.clear(this.history, portal) : this.dungeon.take(this.history)
+    this.reclaimed = stable ? this.dungeon.clear(this.history, portal) : this.dungeon.reach(this.history)
     this.#save()
+    // A failure shows once the merit is asked for.
+    if (this.myTurn && this.dungeon.pays(this.history)) this.analyst.prepare(this.history.map(h => h.uci)).catch(() => {})
+  }
+
+  async #reward(uci) {
+    const { analyst, dungeon, history } = this
+    if (!dungeon.pays(history)) return null
+    const merit = await analyst.merit(history.map(h => h.uci), uci, dungeon.quest.level.rating)
+    return { merit, count: dungeon.earn(history, merit) }
   }
 
   async #survey(line, key, isOver) {

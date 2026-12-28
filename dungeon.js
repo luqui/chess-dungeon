@@ -32,10 +32,10 @@ const keysOf = history => [START, ...history.map(h => h.key)]
 // which of them the trainee has cleared. The `quest` is common to both gates. `predict`
 // maps a rating and the moves so far to { uci: probability }.
 //
-// The trainee takes the loot of each room that they enter, but rooms are only cleared from
-// stable ground, and only stay cleared once the trainee is home. If they die, the loot of the trip
-// lies in a grave there. Whoever reaches that place takes all of it. Until then it stays
-// there, even if its rooms are entered again, or the trainee dies elsewhere.
+// The trainee earns loot by good moves. Rooms are only cleared from stable ground, and only stay
+// cleared once the trainee is home. If they die, the loot of the trip lies in a grave there.
+// Whoever reaches that place takes all of it. Until then it stays there, even if its moves are
+// played again, or the trainee dies elsewhere.
 //
 // A door is an opponent's reply. It is open when the opponent of the level leads
 // there with a chance of at least the level's cutoff, given the trainee's moves.
@@ -53,23 +53,18 @@ export class Dungeon {
   get side() { return this.quest.side(this.color) }
   // Where the trainee is, or null if they are not here.
   get journey() { return this.quest.away === this.color ? this.quest.state.journey : null }
-  // Where loot can be picked up, as { line, loot, count }. `loot` are its rooms.
+  // Where loot can be picked up, as { line, loot, count }. `loot` are its elos.
   get graves() {
-    return this.quest.state.graves.filter(({ color }) => color === this.color).map(({ line, rooms }) => {
-      const loot = this.quest.lootOf(this.color, rooms)
-      return { line, loot, count: loot.length }
-    })
+    return this.quest.state.graves.filter(({ color }) => color === this.color)
+      .map(({ line, elos }) => ({ line, loot: elos, count: elos.length }))
   }
   get waysToGraves() { return new Set(this.graves.flatMap(({ line }) => keysAlong(line))) }
   get #trip() { return new Set(this.quest.away === this.color ? this.quest.state.trip : []) }
 
   isCleared(key) { return !!this.side.rooms[key]?.cleared }
   hasPortal(key) { return !!this.side.rooms[key]?.portal }
-  // Whether loot lies in the last room on a way, given by its positions.
-  hasLoot(way) {
-    const room = way.at(-1)
-    return !this.isCleared(room) && !this.#trip.has(room) && this.quest.undropped(this.quest.lootOf(this.color, [room])).length > 0 && !way.some(key => this.hasPortal(key))
-  }
+  // Whether moves from a place earn elos. They do not from a portal on.
+  pays(history) { return !keysOf(history).some(key => this.hasPortal(key)) }
 
   // The rooms of this level, nested as { uci, key, state, fallen, share, answers, final,
   // rooms }, each entered by the move `uci`.
@@ -96,9 +91,15 @@ export class Dungeon {
     this.quest.save()
   }
 
-  // Takes the loot on the way to a place, which may have a portal. Returns how much of it was
-  // lost before and came back by reaching graves.
-  take(history, hasPortal = false) {
+  // Gives the trainee the elos of a move from a place. Returns how many are new.
+  earn(history, merit) {
+    this.quest.setOut(this.color)
+    return this.quest.earn(keysOf(history).at(-1), merit)
+  }
+
+  // Comes to a place, which may have a portal, and picks up the loot of the graves on the way.
+  // Returns how much that is.
+  reach(history, hasPortal = false) {
     const { side, quest: { state } } = this
     this.quest.setOut(this.color)
     this.enter(history)
@@ -107,23 +108,20 @@ export class Dungeon {
     const isNew = key => !this.isCleared(key) && !trip.has(key)
     const here = way.at(-1)
     if (hasPortal && isNew(here)) side.rooms[here].portal = true
-    let isBarren = false
-    for (const key of way) {
-      isBarren ||= this.hasPortal(key)
-      if (isBarren && isNew(key)) side.rooms[key].barren = true
-    }
     const isReached = ({ color, line }) => color === this.color && way.includes(keysAlong(line).at(-1))
-    const regained = state.graves.filter(isReached).flatMap(({ rooms }) => rooms)
+    const reached = state.graves.filter(isReached)
     state.graves = state.graves.filter(grave => !isReached(grave))
-    state.trip = [...new Set([...trip, ...way.filter(isNew), ...regained])]
+    state.trip = [...new Set([...trip, ...way.filter(isNew), ...reached.flatMap(({ rooms }) => rooms)])]
+    const regained = reached.flatMap(({ elos }) => elos)
+    state.purse.push(...regained)
     this.quest.save()
-    return this.quest.lootOf(this.color, regained).length
+    return regained.length
   }
 
-  // Clears the rooms on the way to a place, and takes their loot, as take() does.
+  // Clears the rooms on the way to a place, and comes there, as reach() does.
   clear(history, hasPortal = false) {
     const { side } = this
-    const regained = this.take(history, hasPortal)
+    const regained = this.reach(history, hasPortal)
     const passed = new Set(keysOf(history))
     for (const key of passed) if (side.rooms[key]) side.rooms[key].cleared = true
     side.fallen = side.fallen.filter(key => !passed.has(key))
@@ -141,8 +139,8 @@ export class Dungeon {
   async die(history) {
     const { quest, side } = this
     const { carried: lost } = quest
-    const { trip, graves } = quest.state
-    if (lost) graves.push({ color: this.color, line: history.map(h => h.uci), rooms: quest.undropped(trip) })
+    const { trip, purse, graves } = quest.state
+    if (lost) graves.push({ color: this.color, line: history.map(h => h.uci), rooms: trip, elos: purse })
     for (const key of trip) side.rooms[key].cleared = false
     const place = keysOf(history).at(-1)
     if (place !== START && !side.fallen.includes(place)) side.fallen.push(place)

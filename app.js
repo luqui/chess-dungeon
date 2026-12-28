@@ -4,7 +4,7 @@ import { MARKER_TYPE, Markers } from './vendor/cm-chessboard/src/extensions/mark
 import { PromotionDialog } from './vendor/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
 import { Analyst } from './analyst.js'
 import { Book, START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
-import { Atlas, around } from './atlas.js'
+import { Atlas } from './atlas.js'
 import { celebrate, prepareScene } from './ceremony.js'
 import { listenTo } from './cues.js'
 import { Dungeon } from './dungeon.js'
@@ -251,7 +251,7 @@ const attempt = uci => run(async () => {
   remark = {}
   const result = await current.play(uci)
   if (game !== current) return
-  if (result === 'good') remark = current.recovery ? remarks.held(san) : { note: noteOnMove(current.color, judged(from, uci, san, seen)) }
+  if (result === 'good') remark = current.recovery ? remarks.held(san) : { note: noteOnMove(current.color, { ...judged(from, uci, san, seen), earned: current.earned }) }
   if (result === 'slip') remark = remarks.slip(san)
   if (result === 'same') remark = remarks.same(san)
   if (result === 'repaired') {
@@ -418,7 +418,6 @@ function knowledgeOf(color) {
       return nodes.get(key)?.level || quest.level.number
     },
     isExplored: ({ parent, uci }) => explorer.count(color, parent.key, uci) > 0,
-    hasLoot: wing => dungeons[color].hasLoot(around(wing).map(({ key }) => key).reverse()),
     isCleared: ({ parent, uci }) => dungeons[color].isCleared(applyUci(parent.key, uci).key),
   }
 }
