@@ -288,9 +288,24 @@ async function follow(current, result) {
   if (current.reclaimed) remark = remarks.reclaimed
   if (result === 'over') {
     await conclude(current)
-    if (current.outcome.result === 'home') return enterTown(current)
+    if (current.outcome.result === 'home') {
+      if (current.outcome.via === 'walk') await climbToTown()
+      return game === current && enterTown(current)
+    }
   }
   if (game === current) render()
+}
+
+// Shows the last climb of a trip that is over, up the stair from the first hall.
+function climbToTown() {
+  say(pointing.home)
+  for (const id of ['back', 'yield', 'portal']) $(id).hidden = true
+  board.setPosition(START, true)
+  board.removeMarkers(MARKER_TYPE.square)
+  $('opening').textContent = nameOf([])
+  $('moves').replaceChildren()
+  showHalls([])
+  return hallsView.ascend()
 }
 
 function save(current, line, result) {
@@ -319,7 +334,7 @@ function announce() {
 }
 
 function render() {
-  if (!game) return
+  if (!game || game.outcome?.result === 'home') return
   announce()
   const { history, key, outcome, recovery, review, lesson } = game
   const wasPreviewed = !!previewed

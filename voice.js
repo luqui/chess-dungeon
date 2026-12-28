@@ -65,6 +65,7 @@ export const remarks = {
 export const climb = halls => `\u2191 Climb \u00b7 ${halls} to town`
 
 export const pointing = {
+  home: { title: 'To town', detail: 'You climb the last stair.', tone: '' },
   back: { title: 'Climb', detail: 'One hall closer to town.', tone: '' },
   move: (san, isCleared) => ({ title: `Play ${san}`, detail: isCleared ? 'You have cleared this room.' : 'You have not cleared this room.', tone: '' }),
   reply: (san, isCleared) => ({ title: `Follow ${san}`, detail: isCleared ? 'You have cleared this room.' : 'You have not cleared this room.', tone: '' }),

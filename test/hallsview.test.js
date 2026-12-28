@@ -82,6 +82,49 @@ test('the map waits while its place on the page is hidden', () => {
   assert.deepEqual([clearing, boxAt(0, 0, 0, 0), clearing].map(drawnIn), [true, false, true])
 })
 
+test('on the way to town the trainee climbs out of view, step by step, and starts at the stair the next time', async () => {
+  for (const [panel, clearing] of Object.values(SCREENS)) {
+    const page = fakePage(panel)
+    const view = new HallsView(page.element)
+    const { castle } = walker(1, 0)
+    const show = line => view.show({ line, castle, doorsOf: (moves, taken) => castle.doors(moves, taken), focus: { getBoundingClientRect: () => clearing } })
+    const isDone = async promise => { let done = false; promise.then(() => { done = true }); await new Promise(setImmediate); return done }
+    show(['a2a4'])
+    page.run(3000)
+    show([])
+    const climb = view.ascend()
+    const heights = []
+    for (let i = 0; i < 250 && !await isDone(climb); i++) {
+      page.run(20)
+      heights.push(view.trainee.y)
+    }
+    assert.ok(await isDone(climb), 'they arrive')
+    assert.ok(heights.at(-1) < 0, 'above the view')
+    const [first, ...rest] = heights.slice(heights.findLastIndex((y, i) => i && y > heights[i - 1]) + 1)
+    assert.ok(rest.length > 20)
+    rest.reduce((last, y) => { assert.ok(y <= last && last - y < 25, `from ${last} to ${y}`); return y }, first)
+    show([])
+    page.run(100)
+    assert.ok(view.trainee.y > 0 && view.facing === null)
+    const cut = view.ascend()
+    page.run(100)
+    assert.equal(await isDone(cut), false)
+    show(['h2h4'])
+    assert.ok(await isDone(cut), 'nobody waits for a climb that is cut short')
+  }
+})
+
+test('nobody waits for a climb that cannot be seen', async () => {
+  const [panel, clearing] = SCREENS.phone
+  const { castle } = walker(1, 0)
+  for (const [place, matches] of [[clearing, true], [boxAt(0, 0, 0, 0), false]]) {
+    const view = new HallsView(fakePage(panel).element)
+    globalThis.matchMedia = () => ({ matches })
+    view.show({ line: [], castle, doorsOf: (moves, taken) => castle.doors(moves, taken), focus: { getBoundingClientRect: () => place } })
+    await view.ascend()
+  }
+})
+
 test('the trainee walks along the doors of a hall, and comes back up by the one they took', () => {
   const [panel, clearing] = SCREENS.desktop
   const page = fakePage(panel)

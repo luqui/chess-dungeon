@@ -11,6 +11,8 @@ import { Walk } from './walk.js'
 export const STEP_MS = 700
 // How fast the trainee walks along a hall, per millisecond.
 const PACE = 0.25
+// How fast they climb the stair to town, per millisecond, and how long that takes at most.
+const CLIMB = { pace: PITCH / STEP_MS, longest: 1800 }
 // How long to wait between frames while nothing moves but the flames.
 const REST_MS = 70
 const LONGEST_FRAME_MS = 50
@@ -43,11 +45,16 @@ export class HallsView {
   #posts = new Map()
   // How far they still are from there.
   #away = 0
+  // The climb to town, as { risen, arrive }, or null. `risen` is how far they are above the first hall.
+  #ascent = null
   #highlight = null
   #frame = null
   #timer = null
   #clock = 0
   #lastFrame = null
+
+  // Where the feet of the trainee are on the panel, at the scale of the view.
+  trainee = null
 
   constructor(element) {
     this.element = element
@@ -60,6 +67,7 @@ export class HallsView {
   // - `isDanger` tells whether the trainee is in danger. The hall is red then, and those above are dark.
   // - `isBarred` tells whether a grate is down on the way back.
   show(shown) {
+    this.#endAscent()
     const isElsewhere = this.#shown?.castle !== shown.castle
     if (isElsewhere) this.#posts.clear()
     if (idOf(this.#shown?.line ?? []) !== idOf(shown.line)) this.#leave(this.#shown?.line ?? [], shown.line)
@@ -68,6 +76,36 @@ export class HallsView {
     this.#walk.go(shown.line, isElsewhere || matchMedia('(prefers-reduced-motion: reduce)').matches)
     this.halls = new Halls(shown.doorsOf, this.#walk.stops)
     this.#request()
+  }
+
+  // Takes the trainee from the first hall up the stair to town. Resolves once they are out of view, or at once if that cannot be seen.
+  ascend() {
+    this.#endAscent()
+    if (!this.view || matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve()
+    return new Promise(arrive => {
+      this.#ascent = { risen: 0, arrive }
+      this.#request()
+    })
+  }
+
+  #endAscent() {
+    this.#ascent?.arrive()
+    this.#ascent = null
+  }
+
+  // They climb once they have come to the first hall and crossed it to its stair.
+  #climb(ms) {
+    if (!this.#ascent || !this.#walk.isDone) return
+    const { line } = this.#shown
+    const hall = this.halls.at(line)
+    if (this.#postIn(hall)) {
+      this.#away += this.#standIn(hall) - hall.bay.x
+      this.#posts.delete(idOf(line))
+    }
+    if (this.#away) return
+    const height = this.view.foot + WALL
+    this.#ascent.risen += ms * Math.max(CLIMB.pace, height / CLIMB.longest)
+    if (this.#ascent.risen >= height) this.#ascent.arrive()
   }
 
   // The step that a place on the page stands for, as in halls.js.
@@ -150,9 +188,10 @@ export class HallsView {
         this.#lastFrame = null
         return
       }
+      this.#climb(passed)
       this.#clock = now / 1000
       this.#draw()
-      if (!this.#walk.isDone || this.#away) return this.#request()
+      if (!this.#walk.isDone || this.#away || this.#ascent) return this.#request()
       this.#lastFrame = null
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.#timer = setTimeout(() => this.#request(), REST_MS)
     })
@@ -177,7 +216,9 @@ export class HallsView {
         const presence = from === to ? Number(line.length === to.length) : line.length === to.length ? t : line.length === from.length ? 1 - t : 0
         return { hall, strength, presence, isHere: line.length === here.length, style: styleAt(line.length), isWay }
       }).filter(({ strength }) => strength > 0.01)
-    const scene = { shown, here, origin, deepest, panel, trainee: this.#place(from, to, t) }
+    const trainee = this.#place(from, to, t)
+    this.trainee = { x: origin.x + trainee.x, y: origin.y + trainee.y }
+    const scene = { shown, here, origin, deepest, panel, trainee }
 
     context.setTransform(scale * density, 0, 0, scale * density, 0, 0)
     box(context, 0, 0, panel.width, panel.height, textured(context, 'mud', 120, origin.x, origin.y))
@@ -204,7 +245,10 @@ export class HallsView {
   #place(from, to, t) {
     const spotIn = (hall, x) => ({ x, y: (hall.sections.find(({ from, to }) => x >= from && x <= to) ?? hall.bay).foot + FLOOR - 5 })
     const { halls } = this
-    if (from === to) return spotIn(halls.at(to), this.#standIn(halls.at(to)) + this.#away)
+    if (from === to) {
+      const spot = spotIn(halls.at(to), this.#standIn(halls.at(to)) + this.#away)
+      return { ...spot, y: spot.y - (this.#ascent?.risen ?? 0) }
+    }
     const isDown = to.length > from.length
     const [upper, lower] = (isDown ? [from, to] : [to, from]).map(line => halls.at(line))
     const way = isDown ? t : 1 - t
