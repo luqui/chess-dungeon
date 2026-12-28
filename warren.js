@@ -109,7 +109,7 @@ function ratioFor(count, most) {
 // - A room is { nodes, row, depth, scale, x, width, top, foot, sign, isOnWay, isHall, doors, stairs }. Its `nodes` have
 //   the halls that are one as `members`. Small rooms next to each other
 //   are one room where there is not enough space.
-// - Its `doors` are { x, width, nodes, isOnWay }. A shut one has no `nodes`. In small rooms several halls may share a door.
+// - Its `doors` are { x, width, nodes, isOnWay }, and `isRefuted` in halls. A shut one has no `nodes`. In small rooms several halls may share a door.
 // - Its `stairs` come down from { x, y, width }.
 // - `placeOf(key)` is the room that a hall is part of.
 export function layoutWarren(nodes, { width, way = null, nameOf, widthOf }) {
@@ -146,11 +146,11 @@ export function layoutWarren(nodes, { width, way = null, nameOf, widthOf }) {
     const each = shut && (found.size ? Math.min(DOOR.shut, DOOR.share * wide / shut) : Math.min(DOOR.alone, wide / shut))
     const shares = sum([...found.values()], ({ size }) => Math.sqrt(size))
     let at = x - (found.size ? wide : each * shut) / 2
-    const doors = list.map(({ key, isOpen }) => {
+    const doors = list.map(({ key, isOpen, isRefuted }) => {
       const kid = isOpen && found.get(key)
       const span = kid ? (wide - each * shut) * Math.sqrt(kid.size) / shares : each
       at += span
-      return { x: at - span / 2, span, width: kid ? Math.min(DOOR.widest, span * 0.8) : each * 0.72, nodes: kid ? [kid] : [], isOnWay: !!kid && isOnWay(kid) }
+      return { x: at - span / 2, span, width: kid ? Math.min(DOOR.widest, span * 0.8) : each * 0.72, nodes: kid ? [kid] : [], isRefuted, isOnWay: !!kid && isOnWay(kid) }
     })
     return { nodes: [node], row: 0, depth: node.depth, scale: 1, x, width: wide, top: foot - HALL.wall, foot, sign: signOf(node), isOnWay: isOnWay(node), isHall: true, doors, stairs: [stair] }
   }

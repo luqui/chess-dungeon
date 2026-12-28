@@ -2,7 +2,7 @@ import { randomFrom } from './chance.js'
 import { BAY, DOOR, FLOOR, Halls, PITCH, STAIR, WALL } from './halls.js'
 import { DIAMOND, drawHeap, drawLoot } from './loot.js'
 import {
-  COLD, GOLD, Light, archway, arrow, box, candle, candlelight, dangerlight, flicker, glow, lanternlight, openDoor, pawn, portcullis, shade, shutDoor, steps,
+  COLD, GOLD, Light, archway, arrow, boards, box, candle, candlelight, dangerlight, flicker, glow, lanternlight, openDoor, pawn, portcullis, shade, shutDoor, steps,
   styleAt, textured, write,
 } from './masonry.js'
 import { BEST, BRILLIANT } from './merit.js'
@@ -19,7 +19,7 @@ const LARGEST = 1.6
 const BELOW = { least: FLOOR + 6, most: 76 }
 const SHARPEST = 2
 const DUSK = '#45465e'
-const COLORS = { here: '#f3dcae', past: '#b09a74', way: '#ffe7b4', shut: '#a9a2b8', shutPast: '#6f6a7e' }
+const COLORS = { here: '#f3dcae', past: '#b09a74', way: '#ffe7b4', refuted: '#ff9d86', refutedPast: '#a5685c', shut: '#a9a2b8', shutPast: '#6f6a7e' }
 
 const ease = t => t * t * (3 - 2 * t)
 const mix = (a, b, t) => a + (b - a) * t
@@ -30,6 +30,7 @@ const idOf = line => line.join(' ')
 // those that they came through above it.
 //
 // - An open door has the name of its move, and a candle if the room behind it is cleared. A shut door has a question mark.
+// - The door of a refuted move is boarded up, and has its name.
 // - Light comes from behind the doors of moves that pay: cold with a diamond for a brilliant move, and a line of gold for a best one.
 // - A heap with an arrow lies on the way to loot that was dropped.
 export class HallsView {
@@ -225,15 +226,16 @@ export class HallsView {
     box(context, bay.x - 11, bay.foot - WALL, 22, WALL, '#050306')
     steps(context, { x: bay.x, y: bay.foot - WALL, width: 18 }, { x: bay.x, y: bay.foot + 6, width: 18 }, style)
     shade(context, bay.x - 11, bay.foot - WALL, 22, WALL, [[0, 'rgba(0,0,0,.75)'], [1, 'rgba(0,0,0,.1)']])
-    for (const { uci, x, foot, width, isOpen } of doors) {
+    for (const { uci, x, foot, width, isOpen, isRefuted } of doors) {
       archway(context, x, foot, width + 5, DOOR.height + 3)
       context.fillStyle = textured(context, 'brick', 34, x, foot)
       context.fill()
       context.fillStyle = isOpen ? 'rgba(60,44,30,.35)' : 'rgba(6,4,8,.6)'
       context.fill()
-      if (!isOpen) shutDoor(context, style.door, x, foot, width, DOOR.height)
+      if (!isOpen && !isRefuted) shutDoor(context, style.door, x, foot, width, DOOR.height)
       else if (isWay(uci)) openDoor(context, x, foot, width, DOOR.height, '#a85a1e', '#ffcf82')
       else openDoor(context, x, foot, width, DOOR.height, '#040305', '#24150c')
+      if (isRefuted) boards(context, x, foot, width, DOOR.height)
     }
     context.globalAlpha = 1
   }
@@ -288,7 +290,8 @@ export class HallsView {
       }
       this.#drawLoot(door)
       const y = door.foot - (door.loot === BRILLIANT ? 22 : 18)
-      if (door.isOpen) write(context, door.san, door.x, y, { size: 18, room: door.width - 1, color: isWay(door.uci) ? COLORS.way : isHere ? COLORS.here : COLORS.past })
+      if (door.isRefuted) write(context, door.san, door.x, y, { size: 18, room: door.width - 1, color: isHere ? COLORS.refuted : COLORS.refutedPast })
+      else if (door.isOpen) write(context, door.san, door.x, y, { size: 18, room: door.width - 1, color: isWay(door.uci) ? COLORS.way : isHere ? COLORS.here : COLORS.past })
       else write(context, '?', door.x, y, { size: 19, color: isHere ? COLORS.shut : COLORS.shutPast })
       if (door.hasGrave) this.#drawGrave(door.x, door.foot + 9)
       if (isPlace && this.#highlight?.uci === door.uci) this.#outline(door.x, door.foot, door.width)

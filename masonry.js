@@ -87,6 +87,24 @@ export function shutDoor(context, name, x, foot, width, height) {
   context.restore()
 }
 
+// Planks nailed across a doorway, `count` of them.
+export function boards(context, x, foot, width, height, count = 3) {
+  const thick = height * 0.6 / count
+  for (let i = 0; i < count; i++) {
+    context.save()
+    context.translate(x, foot - height * (i + 0.55) / count)
+    context.rotate((i % 2 ? 1 : -1) * 0.13)
+    const half = width / 2 + 2
+    box(context, -half - 0.7, -thick / 2 - 0.7, 2 * half + 1.4, thick + 2, '#0c0705')
+    shade(context, -half, -thick / 2, 2 * half, thick, [[0, '#b98a58'], [0.25, '#94683d'], [1, '#5f3f24']])
+    if (thick > 4) {
+      for (const y of [-0.18, 0.2]) box(context, -half, y * thick, 2 * half, 0.6, 'rgba(40,20,8,.55)')
+      for (const side of [-1, 1]) box(context, side * (half - 2.4) - 0.8, -0.8, 1.6, 1.6, '#1a1412')
+    }
+    context.restore()
+  }
+}
+
 // Steps from one place down to another, which are { x, y, width }. They wind if `bend` maps parts of the way so.
 // - `fade` tells how much of them vanishes on the way, and `dark` how dark they are.
 export function steps(context, from, to, { floor, tile, tread = 3.6, bend = t => t, fade = 0, dark = 0, edge = '#0a080b' }) {

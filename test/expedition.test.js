@@ -170,6 +170,23 @@ test('a mistake must be refuted, which leads back to where it was made', async (
   assert.deepEqual([trip.key, trip.side, trip.refuted.san, trip.free], [at('e2e4', 'e7e5'), 'w', 'g4', true])
 })
 
+test('a refuted move is remembered, costs a heart again, and is forgiven once it proves sound', async () => {
+  const [here, moves] = [at('e2e4', 'e7e5'), { g2g4: -250 }]
+  const { trip, dungeon, storage } = start({ replies: ['e7e5', 'b8c6'], moves })
+  await turn(trip, 'e2e4')
+  for (const hearts of [HEARTS - 1, HEARTS - 2]) {
+    assert.equal(await trip.play('g2g4'), 'mistake')
+    assert.deepEqual([trip.hearts, dungeon.refuted(here)], [hearts, hearts === HEARTS - 1 ? [] : ['g2g4']], 'it takes a whole refutation')
+    await refute(trip)
+    assert.deepEqual([dungeon.refuted(here), start({ storage }).dungeon.refuted(here)], [['g2g4'], ['g2g4']])
+    await trip.goBack()
+  }
+  assert.deepEqual(dungeon.refuted(START), [])
+  delete moves.g2g4
+  assert.equal(await turn(trip, 'g2g4'), 'good')
+  assert.deepEqual(start({ storage }).dungeon.refuted(here), [])
+})
+
 test('running out of hearts loses the trip and its rooms, but not those brought home', async () => {
   const storage = memoryStorage()
   const first = start({ storage, replies: ['e7e5', 'e7e5'] })

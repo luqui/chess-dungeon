@@ -66,6 +66,7 @@ export const climb = rooms => `\u2191 Climb \u00b7 ${rooms} to town`
 export const pointing = {
   back: { title: 'Climb', detail: 'One room closer to town.', tone: '' },
   move: (san, isCleared) => ({ title: `Play ${san}`, detail: isCleared ? 'You have cleared this room.' : 'You have not cleared this room.', tone: '' }),
+  refuted: san => ({ title: `Play ${san}`, detail: 'You have refuted this move. It costs a heart again.', tone: 'bad' }),
   fog: { title: 'Shut door', detail: 'Find the move on the board.', tone: '' },
   stuck: { title: 'Danger', detail: 'The way home is barred until it is safe.', tone: 'bad' },
 }
@@ -144,5 +145,5 @@ export const rules = (goal, hearts) => [
   ['Hearts', `You set out with ${hearts}. Each mistake costs one, and so does each move that fails in a refutation. You get them all back in town.`],
   ['Death', 'You die when you run out of hearts, or are checkmated. You drop your elos where you fell, and the rooms of that run go dark. Reach that position to pick them up. They stay there until you do.'],
   ['Levels', `Bring home ${goal} elos to reach the next level. The opponent there is stronger.`],
-  ['Map', 'You are in the lowest hall. Each door is a move, and a shut one is a good move you have not found. A candle marks a room that is still clear. A gold line leads to a best move, and a diamond to a brilliant one. An arrow and a heap of gold point to elos you dropped. Click a door to go there, or anywhere above to climb one room. On a touch screen, tap twice.'],
+  ['Map', 'You are in the lowest hall. Each door is a move, and a shut one is a good move you have not found. A boarded-up one is a mistake you have refuted. A candle marks a room that is still clear. A gold line leads to a best move, and a diamond to a brilliant one. An arrow and a heap of gold point to elos you dropped. Click a door to go there, or anywhere above to climb one room. On a touch screen, tap twice.'],
 ]

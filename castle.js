@@ -25,7 +25,8 @@ const historyOf = line => {
 const orderOf = (key, uci) => chanceOf(`${uci} ${key}`)
 
 // The dungeon of one colour as a building. Every position is a hall, and the moves from there are its doors. The
-// doors of moves that were played stand open. Those of other good moves are shut, and so are those of likely replies.
+// doors of moves that were played stand open. Those of other good moves are shut, and so are those of likely replies. Those of
+// refuted moves are boarded up.
 //
 // `guess(line)` gives the likely replies outside the book.
 export class Castle {
@@ -36,7 +37,7 @@ export class Castle {
 
   found(key) { return Object.keys(this.explorer.edges(this.color)[key] ?? {}) }
 
-  // The doors of the hall at the end of a line, from left to right, as { uci, san, key, isOpen, isCleared, loot, hasGrave }.
+  // The doors of the hall at the end of a line, from left to right, as { uci, san, key, isOpen, isRefuted, isCleared, loot, hasGrave }.
   // - `loot` is the merit that the move would be paid for now, or 0. Replies are never paid for.
   // - `hasGrave` tells whether dropped loot lies that way.
   // The `taken` moves are open too, even if they were not recorded yet.
@@ -45,12 +46,13 @@ export class Castle {
     const key = history.at(-1)?.key ?? START
     const found = [...new Set([...this.found(key), ...taken])]
     const isMine = turnOf(key) === this.color
+    const refuted = this.dungeon.refuted(key)
     const shut = isMine ? this.#good(key, this.dungeon.merits(key)) : this.book.theory(key).length ? this.#likely(key) : this.guess(line)
     const offers = isMine ? this.dungeon.offers(history) : {}
-    return [...new Set([...found, ...shut])].map(uci => {
+    return [...new Set([...found, ...shut, ...refuted])].map(uci => {
       const { key: next, san } = after(key, uci)
       const isOpen = found.includes(uci)
-      return { uci, san, key: next, isOpen, isCleared: isOpen && this.dungeon.isCleared(next), loot: offers[uci] ?? 0, hasGrave: this.waysToGraves.has(next), order: orderOf(key, uci) }
+      return { uci, san, key: next, isOpen, isRefuted: refuted.includes(uci), isCleared: isOpen && this.dungeon.isCleared(next), loot: offers[uci] ?? 0, hasGrave: this.waysToGraves.has(next), order: orderOf(key, uci) }
     }).sort((a, b) => a.order - b.order)
   }
 

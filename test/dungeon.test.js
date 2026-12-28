@@ -447,6 +447,17 @@ test('past the last door the opponent plays on like a person', async () => {
   assert.deepEqual(Object.fromEntries((await dungeon.style(history(line))).map(m => [m.uci, m.weight])), expected)
 })
 
+test('progress from before refuted moves were remembered has none, and takes them', () => {
+  const storage = memoryStorage()
+  const before = dungeonOf(storage)
+  for (const side of Object.values(before.quest.state.sides)) delete side.refuted
+  before.quest.save()
+  const dungeon = dungeonOf(storage)
+  assert.deepEqual(dungeon.refuted(START), [])
+  dungeon.refute(START, 'g2g4')
+  assert.deepEqual(dungeonOf(storage).refuted(START), ['g2g4'])
+})
+
 test('forgetting returns to an untouched first level', async () => {
   const storage = memoryStorage()
   const dungeon = dungeonOf(storage)

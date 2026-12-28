@@ -8,7 +8,7 @@ export const GOAL = 100
 // How many hearts the trainee sets out with.
 export const HEARTS = 5
 
-const untouched = () => ({ rooms: {}, fallen: [], replies: {}, merits: {} })
+const untouched = () => ({ rooms: {}, fallen: [], replies: {}, merits: {}, refuted: {} })
 
 // What the trainee has achieved in the dungeon, by whichever gate they went in. There is
 // one of them, so they are on one trip at a time, and have one level.
@@ -27,12 +27,13 @@ export class Quest {
     //   { color, line, rooms, elos }.
     // - `sides` has what the trainee knows as each colour: `rooms` maps positions to
     //   { cleared, moves, portal }, with their moves there, and whether a portal opened. `fallen` lists
-    //   where trips were lost. For this level, `replies` caches predictions, and `merits` maps positions
+    //   where trips were lost, and `refuted` maps positions to the moves that were refuted there. For this level, `replies` caches predictions, and `merits` maps positions
     //   to what the moves there deserve, as { uci: merit }, by the `rules` with that number.
     this.state = {
       level: 1, spent: 0, best: 0, away: null, trip: [], journey: null, hearts: HEARTS,
       hoard: [], purse: [], graves: [], sides: { w: untouched(), b: untouched() }, ...readSaved(storage),
     }
+    for (const [color, side] of Object.entries(this.state.sides)) this.state.sides[color] = { ...untouched(), ...side }
     if (this.state.rules !== RULES) for (const side of Object.values(this.state.sides)) side.merits = {}
     this.state.rules = RULES
   }

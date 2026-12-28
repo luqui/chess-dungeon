@@ -61,6 +61,13 @@ test('pointing at a door means that door, and pointing anywhere above means one 
   })
 })
 
+test('a boarded-up door can be entered, though nothing behind it is open', () => {
+  const doorsOf = () => [{ uci: 'e2e4', isOpen: true }, { uci: 'g2g4', isRefuted: true }, { uci: 'd2d4' }]
+  const halls = new Halls(doorsOf, [])
+  const steps = halls.at([]).doors.map(({ x }) => halls.stepAt([], { x, y: -10 }))
+  assert.deepEqual(steps, [{ uci: 'e2e4' }, { uci: 'g2g4' }, { fog: true }])
+})
+
 test('a route goes one move at a time, by the hall where two lines part', () => {
   assert.deepEqual(route(['a', 'b', 'c'], ['a', 'd']), [['a', 'b', 'c'], ['a', 'b'], ['a'], ['a', 'd']])
   assert.deepEqual(route(['a'], ['a']), [['a']])

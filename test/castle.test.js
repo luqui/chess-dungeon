@@ -128,6 +128,26 @@ test('a door is lit exactly if its move pays, by as much as it does, whatever ha
   assert.ok(seen.lit > 50 && seen.dark > 50 && seen.barred > 20, JSON.stringify(seen))
 })
 
+test('each refuted move has a door that is marked, and refuting changes nothing else', () => {
+  const random = seeded(4242)
+  for (const color of ['w', 'b']) {
+    const { castle, dungeon, lines } = walker(5, 10, { color, wander: 0.2 })
+    const mine = lines.flatMap(line => line.map((_, ply) => line.slice(0, ply))).filter(line => turnOf(at(...line)) === color)
+    const before = new Map(mine.map(line => [line, castle.doors(line)]))
+    for (const line of mine) {
+      const moves = boardAt(at(...line)).moves({ verbose: true })
+      dungeon.refute(at(...line), moves[Math.floor(random() * moves.length)].lan)
+    }
+    for (const line of mine) {
+      const doors = castle.doors(line)
+      assert.deepEqual(sorted(doors.filter(d => d.isRefuted).map(uciOf)), sorted(dungeon.refuted(at(...line))))
+      const known = before.get(line)
+      assert.deepEqual(doors.filter(d => known.some(({ uci }) => uci === d.uci)).map(d => ({ ...d, isRefuted: false })), known)
+      for (const door of doors) if (!known.some(({ uci }) => uci === door.uci)) assert.deepEqual([door.isRefuted, door.isOpen, door.loot], [true, false, 0])
+    }
+  }
+})
+
 test('dropped loot shows on each door that leads there, and on no other', async () => {
   const { castle: before, dungeon, explorer } = walker(5, 10)
   const line = ['e2e4', 'c7c5', 'g1f3', 'd7d6']

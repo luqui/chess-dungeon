@@ -82,6 +82,7 @@ export class Expedition {
       await this.recovery.look()
       return 'mistake'
     }
+    this.dungeon.absolve(this.key, uci)
     this.earned = await this.#reward(uci)
     this.footing = null
     line.play(uci)
@@ -193,7 +194,11 @@ export class Expedition {
   async #afterRefuting(result) {
     if (result === 'failed') return this.#die()
     if (result === 'slip' && !this.dungeon.quest.hurt()) return this.#die(this.recovery.lesson)
-    if (result === 'refuted') this.#save()
+    if (result === 'refuted') {
+      const { from, uci } = this.history[this.recovery.at]
+      this.dungeon.refute(from, uci)
+      this.#save()
+    }
     return result
   }
 

@@ -92,7 +92,7 @@ export class Halls {
     return { x: clamp(lean, stair.x + EDGE - width / 2, stair.x - EDGE + width / 2), y }
   }
 
-  // What pointing at a place means to someone in a hall: an open door, as { uci }, one to be found, as { fog: true },
+  // What pointing at a place means to someone in a hall: an open or boarded-up door, as { uci }, one to be found, as { fog: true },
   // or the way back, as { back: true }. Everything above the hall is the way back, and so is its stair.
   stepAt(line, { x, y }) {
     const { half, doors, bay, ...hall } = this.at(line)
@@ -102,6 +102,6 @@ export class Halls {
     if (Math.abs(x - hall.x) > half + REACH || y > hall.y + FLOOR + STAIR) return null
     const door = doors.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a), { x: Infinity })
     if (Math.abs(door.x - x) > door.width / 2 + REACH) return null
-    return door.isOpen ? { uci: door.uci } : { fog: true }
+    return door.isOpen || door.isRefuted ? { uci: door.uci } : { fog: true }
   }
 }

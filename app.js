@@ -489,7 +489,9 @@ function preview(step) {
   if (step.uci) markMove(step.uci, MARKER_TYPE.square)
   board.setPosition(keys.at(-1) ?? START)
   $('opening').textContent = keys.length ? nameOf(keys) : 'Town gate'
-  say(step.back ? pointing.back : pointing.move(applyUci(key, step.uci).san, dungeon.isCleared(keys.at(-1))))
+  if (step.back) return say(pointing.back)
+  const { san } = applyUci(key, step.uci)
+  say(dungeon.refuted(key).includes(step.uci) ? pointing.refuted(san) : pointing.move(san, dungeon.isCleared(keys.at(-1))))
 }
 
 const goBack = () => run(async () => {

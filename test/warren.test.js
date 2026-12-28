@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { TALLEST, arrange, explored, layoutWarren } from '../warren.js'
+import { boardAt, turnOf } from '../book.js'
 import { at, seeded } from './fixture.js'
 import { book, walker } from './walker.js'
 
@@ -24,6 +25,15 @@ test('every hall that was found is in the picture once, and lower the deeper it 
       for (const door of room.doors) assert.ok(Math.abs(door.x - room.x) + door.width / 2 <= room.width / 2 + 1e-6, `${name}: doors are in the wall`)
     }
   }
+})
+
+test('refuted moves are boarded up from afar too, in every hall that shows its doors', () => {
+  const { castle, dungeon } = walker(9, 8)
+  for (const { key } of explored(castle).values()) if (turnOf(key) === 'w') dungeon.refute(key, boardAt(key).moves({ verbose: true })[0].lan)
+  const { rooms } = layoutWarren(explored(castle), { width: 520, nameOf, widthOf })
+  const halls = rooms.filter(room => room.isHall)
+  assert.ok(halls.some(({ nodes: [{ key }] }) => turnOf(key) === 'w'))
+  for (const { nodes: [{ key }], doors } of halls) assert.equal(doors.filter(d => d.isRefuted).length, dungeon.refuted(key).length)
 })
 
 test('rooms do not overlap, and stairs do not cross', () => {

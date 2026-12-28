@@ -108,6 +108,18 @@ export class Dungeon {
     return { merit, count: this.quest.earn(keysOf(history).at(-1), merit) }
   }
 
+  // The moves from a place that the trainee has refuted, and that did not prove sound since.
+  refuted(key) { return this.side.refuted[key] ?? [] }
+
+  refute(key, uci) { this.#setRefuted(key, [...new Set([...this.refuted(key), uci])]) }
+
+  absolve(key, uci) { if (this.refuted(key).includes(uci)) this.#setRefuted(key, this.refuted(key).filter(move => move !== uci)) }
+
+  #setRefuted(key, moves) {
+    this.side.refuted[key] = moves
+    this.quest.save()
+  }
+
   // Comes to a place, which may have a portal, and picks up the loot of the graves on the way.
   // Returns how much that is.
   reach(history, hasPortal = false) {
