@@ -6,7 +6,7 @@ import { Dungeon } from '../dungeon.js'
 import { Expedition } from '../expedition.js'
 import { Explorer } from '../explorer.js'
 import { goodOptions } from '../judgement.js'
-import { BEST, BRILLIANT, GOOD } from '../merit.js'
+import { BRILLIANT, GOOD, GREAT } from '../merit.js'
 import { Quest } from '../quest.js'
 import { explored, gemsOf } from '../warren.js'
 import { at, makeBook, memoryStorage, seeded } from './fixture.js'
@@ -68,10 +68,10 @@ test('a door tells what its move would be paid for, and that of a reply has no l
   explorer.record('w', history)
   dungeon.clear(history)
   const doorAt = (plies, uci) => castle.doors(line.slice(0, plies)).find(d => d.uci === uci)
-  dungeon.appraise(at(...line), { f1b5: GOOD, d2d4: BEST, h2h3: BRILLIANT })
+  dungeon.appraise(at(...line), { merits: { f1b5: GOOD, d2d4: GREAT, h2h3: BRILLIANT } })
   const loot = () => [['f1b5', 4], ['d2d4', 4], ['h2h3', 4], ['b8c6', 3], ['g1f3', 2]].map(([uci, plies]) => doorAt(plies, uci).loot)
   assert.equal(doorAt(4, 'h2h3').isOpen, false, 'a good move outside the book has a door')
-  assert.deepEqual(loot(), [GOOD, BEST, BRILLIANT, 0, 0], 'a move is not paid for what comes after it')
+  assert.deepEqual(loot(), [GOOD, GREAT, BRILLIANT, 0, 0], 'a move is not paid for what comes after it')
   assert.deepEqual(gemsOf(explored(castle)), [at(...line)], 'from afar, the hall with the brilliant move is marked')
   dungeon.earn(history, 'd2d4')
   assert.deepEqual(loot(), [0, 0, BRILLIANT, 0, 0])
@@ -95,7 +95,7 @@ test('a door is lit exactly if its move pays, by as much as it does, whatever ha
     const analyst = {
       judge, confirm: judge, best: async () => 300 * (random() < 0.25), slips: async () => 0, isStable: async () => true, hint: async () => null,
       lines: async key => [{ uci: legal(key)[0], cp: 0 }],
-      merits: async line => Object.fromEntries(legal(at(...line)).map(uci => [uci, pick([0, 1, 2, 3])]).filter(([, merit]) => merit)),
+      grades: async line => ({ merits: Object.fromEntries(legal(at(...line)).map(uci => [uci, pick([0, 1, 2, 3])]).filter(([, merit]) => merit)) }),
     }
     for (let n = 0; n < 8; n++) {
       const [dungeon, explorer] = [new Dungeon(new Quest(storage), color, async () => ({})), new Explorer(storage, none)]
@@ -115,10 +115,10 @@ test('a door is lit exactly if its move pays, by as much as it does, whatever ha
           const { loot } = new Castle({ book: none, dungeon, explorer, advantage: 200 }).doors(trip.history.map(h => h.uci), [uci]).find(d => d.uci === uci)
           const result = await trip.play(uci)
           if (isPaying && !merits) continue
-          const earned = trip.earned ?? { merit: 0, count: 0 }
+          const earned = trip.earned ?? { merit: 0, times: 1, count: 0 }
           const context = `seed ${seed}, trip ${n}, move ${i}`
           assert.deepEqual([earned.merit, earned.count > 0], [loot, loot > 0], context)
-          assert.equal(earned.count, before - quest.unearned(key, BRILLIANT).length, context)
+          assert.equal(earned.count, (before - quest.unearned(key, BRILLIANT).length) * earned.times, context)
           if (isPaying && merits[uci]) assert.equal(result, 'good', `${context}: what was graded as good is no mistake`)
           seen[!isPaying ? 'barred' : loot ? 'lit' : 'dark']++
         }
@@ -154,7 +154,7 @@ test('each door that leads to dropped loot tells how many levels down the neares
   const line = ['e2e4', 'c7c5', 'g1f3', 'd7d6']
   const history = line.map((uci, i) => ({ from: at(...line.slice(0, i)), uci, key: at(...line.slice(0, i + 1)) }))
   explorer.record('w', history)
-  dungeon.appraise(START, { e2e4: BEST })
+  dungeon.appraise(START, { merits: { e2e4: GREAT } })
   dungeon.earn([], 'e2e4')
   dungeon.reach(history)
   await dungeon.die(history)
@@ -163,7 +163,7 @@ test('each door that leads to dropped loot tells how many levels down the neares
     const expected = ply < line.length ? [[line[ply], line.length - ply]] : []
     assert.deepEqual(castle.doors(line.slice(0, ply)).filter(d => d.depthOfGrave).map(d => [d.uci, d.depthOfGrave]), expected)
   }
-  dungeon.appraise(at('e2e4', 'c7c5'), { d2d4: BEST })
+  dungeon.appraise(at('e2e4', 'c7c5'), { merits: { d2d4: GREAT } })
   dungeon.earn(history.slice(0, 2), 'd2d4')
   await dungeon.die(history.slice(0, 2))
   const both = new before.constructor({ ...before, dungeon, explorer })

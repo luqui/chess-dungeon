@@ -95,11 +95,15 @@ export class Dungeon {
 
   // Grades the moves from a place. The first grades stay for as long as the level does, so that
   // a move is paid as it was announced.
-  appraise(key, merits) {
+  appraise(key, { merits, best = [] }) {
     if (this.merits(key)) return
     this.side.merits[key] = merits
+    this.side.best[key] = best
     this.quest.save()
   }
+
+  // Whether a move was graded as tied for best.
+  isBest(key, uci) { return !!this.side.best[key]?.includes(uci) }
 
   // The moves from a place that would pay if they were played now, as { uci: merit }, as far as is known.
   offers(history) {
@@ -108,11 +112,14 @@ export class Dungeon {
     return Object.fromEntries(Object.entries(this.merits(key) ?? {}).filter(([, merit]) => this.quest.unearned(key, merit).length))
   }
 
-  // Pays for a move from a place, if it is on offer. Returns { merit, count }, with how many elos are new.
+  // Pays for a move from a place, if it is on offer. Returns { merit, isBest, times, count },
+  // with how many elos it earns, and by what multiplier.
   earn(history, uci) {
     this.quest.setOut(this.color)
     const merit = this.offers(history)[uci] ?? 0
-    return { merit, count: this.quest.earn(keysOf(history).at(-1), merit) }
+    const key = keysOf(history).at(-1)
+    const { multiplier: times } = this.quest
+    return { merit, isBest: this.isBest(key, uci), times, count: this.quest.earn(key, merit) }
   }
 
   // The moves from a place that the trainee has refuted, and that did not prove sound since.

@@ -73,13 +73,12 @@ test('people often miss a trap that they could spring, but it does not endanger 
 
 test('merit tells how good a move is, and how hard to find', () => withEngine(async engine => {
   const analyst = new Analyst(book, engine, { predict: maia })
-  const merit = (line, uci, rating = 1100) => analyst.merits(line.split(' '), rating).then(merits => merits[uci] ?? 0)
+  const merit = (line, uci, rating = 1100) => analyst.grades(line.split(' '), rating, 150).then(({ merits }) => merits[uci] ?? 0)
   const scholar = 'e2e4 e7e5 d1h5 b8c6 f1c4 g8f6'
   const recapture = 'e2e4 d7d5 e4d5 g8f6 d2d4 f6d5 c2c4 d5b6 g1f3 c8g4 f1e2 g4f3'
-  await analyst.merits(recapture.split(' '), 1100)
   assert.deepEqual([await merit(hanging, 'e8e4', 1600), await merit(hanging, 'a6a5', 1600)], [2, 0], 'most players miss this knight')
-  assert.deepEqual([await merit(scholar, 'h5f7', 1800), await merit(scholar, 'h5e5', 1800)], [1, 0], 'most of these see this mate')
-  assert.deepEqual([await merit(recapture, 'e2f3'), await merit(recapture, 'a2a3')], [1, 0])
+  assert.deepEqual([await merit(scholar, 'h5f7', 1800), await merit(scholar, 'h5e5', 1800)], [0, 0], 'most of these see this mate')
+  assert.deepEqual([await merit(recapture, 'e2f3'), await merit(recapture, 'a2a3')], [0, 0], 'nor is it hard to take back')
   // The pin on the knight is not real, but few see that.
   const legal = 'e2e4 e7e5 g1f3 d7d6 f1c4 c8g4 b1c3 g7g6'
   const chances = await maia(1100, legal.split(' '))
@@ -106,9 +105,9 @@ test('book moves earn one elo at most, and better moves that the book leaves out
   })
   const merits = chances => {
     const analyst = new Analyst(book, null, { predict: async () => chances })
-    return Promise.all(['e2e4', 'd2d4', 'g2g4', 'b1c3'].map(uci => analyst.merits([], 1100).then(merits => merits[uci] ?? 0)))
+    return Promise.all(['e2e4', 'd2d4', 'g2g4', 'b1c3'].map(uci => analyst.grades([], 1100, 150).then(({ merits }) => merits[uci] ?? 0)))
   }
-  assert.deepEqual(await merits({ e2e4: 0.5, d2d4: 0.5 }), [1, 1, 0, 2])
+  assert.deepEqual(await merits({ e2e4: 0.3, d2d4: 0.7 }), [1, 0, 0, 2])
   assert.deepEqual(await merits({ e2e4: 0.05, g2g4: 0.95 }), [1, 1, 0, 3])
 })
 

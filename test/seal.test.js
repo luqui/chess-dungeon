@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BEST, BRILLIANT, GOOD } from '../merit.js'
+import { BRILLIANT, GOOD, GREAT } from '../merit.js'
 import { SIZE, placeOfSeal, sealFor } from '../seal.js'
 
 const squares = [...'abcdefgh'].flatMap(file => [...'12345678'].map(rank => file + rank))
@@ -18,7 +18,7 @@ test('a seal is whole on the board, and over a part of its own square, the same 
 })
 
 test('each merit has its own seal, and so has the book, which are dull if the move paid nothing', () => {
-  const merits = { a2a3: GOOD, e2e4: BEST, b7b8q: BRILLIANT }
+  const merits = { a2a3: GOOD, e2e4: GREAT, b7b8q: BRILLIANT }
   const [paid, unpaid] = [{ count: 1 }, { count: 0 }]
   const kinds = Object.keys(merits).map(uci => sealFor(uci, { merits, earned: paid }).kind)
   for (const uci of [...Object.keys(merits), 'h2h4']) {
@@ -26,6 +26,9 @@ test('each merit has its own seal, and so has the book, which are dull if the mo
     assert.deepEqual([kind, isPaid], ['book', true], 'a book move is one, whatever its merit')
   }
   assert.equal(new Set([...kinds, 'book']).size, 4)
+  const best = Object.keys(merits).map(uci => sealFor(uci, { merits, isBest: true, earned: paid }).kind)
+  assert.deepEqual(best, ['best', 'best', 'brilliant'], 'the best move is one, unless it is more')
+  assert.equal(sealFor('h2h4', { merits, isBest: true, earned: null }), null, 'nothing is said of what most would find')
   assert.deepEqual(sealFor('b7b8q', { merits, earned: unpaid }), { square: 'b8', kind: 'brilliant', isPaid: false })
   assert.equal(sealFor('e2e4', { merits, earned: null }).isPaid, false)
   assert.equal(sealFor('e2e4', { merits: null, earned: null, isTheory: true }).kind, 'book')

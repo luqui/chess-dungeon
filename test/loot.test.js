@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DIAMOND, pileOf } from '../loot.js'
-import { BEST, BRILLIANT, elosFor } from '../merit.js'
+import { GREAT, BRILLIANT, elosFor } from '../merit.js'
 
 const gold = count => Array.from({ length: count }, (_, i) => elosFor(`room ${i}`, 1)).flat()
 
@@ -35,7 +35,7 @@ test('all kinds of pieces are mixed throughout a pile', () => {
 })
 
 test('there is a diamond for each brilliant move, and for no other', () => {
-  const merits = [BRILLIANT, BEST, 1, BRILLIANT, BEST]
+  const merits = [BRILLIANT, GREAT, 1, BRILLIANT, GREAT]
   const { pieces } = pileOf(merits.flatMap((merit, i) => elosFor(`room ${i}`, merit)))
   assert.deepEqual(pieces.flatMap(({ kind }, i) => (kind === DIAMOND ? [i] : [])), [2, 8])
 })

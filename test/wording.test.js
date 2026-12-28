@@ -59,9 +59,12 @@ test('a refutation tells of the arrow only when there is one', () => {
 })
 
 test('a book move is called one, also when it is paid for', () => {
-  const earned = { merit: 1, count: 1 }
+  const earned = { merit: 1, isBest: false, count: 1 }
   assert.equal(noteOnMove('w', { san: 'e4', isTheory: true, earned }), 'e4 is a book move. You earn 1 elo.')
   assert.equal(noteOnMove('w', { san: 'a4', isTheory: false, earned }), 'a4 is a good move. You earn 1 elo.')
+  const told = (merit, isBest) => noteOnMove('w', { san: 'a4', isTheory: false, earned: { merit, isBest, count: 1 } }).split('.')[0]
+  assert.deepEqual([1, 2, 3].map(merit => told(merit, true)), ['a4 is the best move', 'a4 is the best move', 'a4 is a brilliant move'])
+  assert.equal(told(2, false), 'a4 is a great move')
 })
 
 test('a trainee who dies is told where the elos lie, and that they stay there', () => {
@@ -75,11 +78,11 @@ test('all that is said is short, plain and in one style', () => {
     ...Object.values(standings).map(game => standing(game, true)),
     ...[0, 1].map(held => standing(refuting({ held, hint: 'd7d5' }), true)),
     ...Object.values(standings).map(game => standing({ ...game, side: 'w', color: 'w' }, true)),
-    remarks.ambush({ color: 'b', san: 'c5' }), remarks.reclaimed, remarks.repaired('Nf3', 'h3'), remarks.same('h3'), remarks.held('Nxe5'), remarks.hurt, remarks.slip('Nxe5'),
+    remarks.ambush({ color: 'b', san: 'c5' }), remarks.reclaimed, remarks.repaired('Nf3', 'h3'), remarks.same('h3'), remarks.held('Nxe5'), remarks.hurt(null), remarks.hurt(3), remarks.slip('Nxe5'),
     pointing.home, pointing.portal, pointing.back, pointing.fog, pointing.unmet('Nf3'), pointing.reply('Nf3', true), pointing.reply('Nf3', false), pointing.stuck, pointing.move('Nf3', true), pointing.move('Nf3', false), pointing.refuted('Nf3'), pointing.loot(1), pointing.loot(4),
     ...['died', 'won', 'drawn', 'lost'].map(result => ending({ result, cp: 200, lost: 12 }, { side: 'w', key: at('e2e4') })),
     ...[{ seen: 0, isTheory: true }, { seen: 3, isTheory: true }, { isTheory: false }, { isTheory: true, cost: [20, -130] },
-      ...[1, 2, 3].flatMap(merit => [{ isTheory: true, earned: { merit, count: 1 } }, { isTheory: false, earned: { merit, count: merit } }])]
+      ...[1, 2, 3].flatMap(merit => [{ isTheory: true, earned: { merit, count: 1 } }, { isTheory: false, earned: { merit, count: merit } }, { isTheory: false, earned: { merit, times: 3, count: 3 * merit } }])]
       .map(about => ({ note: noteOnMove('w', { san: 'Nf3', ...about }) })),
     news({ result: 'died', lost: 12 }, { place }), news({ result: 'died', lost: 1 }, { place }), news({ result: 'died', lost: 0 }, { place }),
     ...['portal', 'walk'].map(via => news({ result: 'home', via, cp: 200, banked: 3, isRecord: true, rose: true }, { color: 'w', level })),
@@ -87,7 +90,7 @@ test('all that is said is short, plain and in one style', () => {
     ...rules(500, 5).map(([title, detail]) => ({ title, detail })),
   ]
   const labels = [
-    captions.found(1, 8), captions.held(1, 6), captions.hearts(1, 5), captions.stake(1), captions.stake(6), captions.won(2, 'w'), gate.name('w'),
+    captions.found(1, 8), captions.held(1, 6), captions.hearts(1, 5), captions.stake(1), captions.multiplier(3), captions.combo(3, 1, 4), captions.stake(6), captions.won(2, 'w'), gate.name('w'),
     achieved.level(level), achieved.rating(1137), gate.closed('b'), achieved.progress({ home: 123, goal: 500 }, 2), achieved.haul({ best: 6, carried: 0 }), achieved.haul({ best: 6, carried: 2 }), achieved.haul({ best: 0, carried: 0 }), captions.progress({ home: 123, goal: 500 }), gate.graves(2, [place]), gate.graves(12, [place, place]), gate.action(true),
   ]
   for (const text of [...said.flatMap(words => Object.values(words).flat()), ...labels]) {

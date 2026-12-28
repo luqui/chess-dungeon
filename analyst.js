@@ -1,6 +1,6 @@
 import { START, applyUci, boardAt, other } from './book.js'
 import { MATE_CP } from './engine.js'
-import { GOOD, meritOf } from './merit.js'
+import { GOOD, bestOf, meritOf } from './merit.js'
 
 const LINES = 6
 const ORDINARY_MOVES = 4
@@ -65,13 +65,14 @@ export class Analyst {
     return this.#moves.get(key)
   }
 
-  // What the moves from a place deserve among players with a rating, as meritOf() tells, by their
-  // names. Those left out deserve nothing. Book moves are known and not found, so they are good at most.
-  async merits(line, rating) {
+  // Grades the moves from a place among players with a rating, as { merits, best }. The `merits` are what
+  // they deserve, as meritOf() tells, by their names. Those left out deserve nothing. Book moves are known
+  // and not found, so they are good at most. The `best` are the names of those tied for best.
+  async grades(line, rating, advantage) {
     const key = after(line)
     const [moves, chances] = await Promise.all([this.#allMoves(key), this.predict(rating, line)])
-    const merits = moves.map(({ uci }) => [uci, Math.min(meritOf(uci, moves, chances), this.#isTheory(key, uci) ? GOOD : Infinity)])
-    return Object.fromEntries(merits.filter(([, merit]) => merit))
+    const merits = moves.map(({ uci }) => [uci, Math.min(meritOf(uci, moves, chances, advantage), this.#isTheory(key, uci) ? GOOD : Infinity)])
+    return { merits: Object.fromEntries(merits.filter(([, merit]) => merit)), best: bestOf(moves) }
   }
 
   async best(key) { return (await this.#value(key)).cp }

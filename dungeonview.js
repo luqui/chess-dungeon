@@ -1,3 +1,4 @@
+import { STEP, towardNext } from './combo.js'
 import { lootPile } from './loot.js'
 import { HEARTS } from './quest.js'
 import { captions } from './voice.js'
@@ -25,6 +26,22 @@ export function drawDungeon(element, { level, progress, hearts }) {
   element.querySelector('#level').textContent = level.name
   element.querySelector('#depth').textContent = `Level ${level.number}`
   element.querySelector('#progress').textContent = captions.progress(progress)
+}
+
+// Shows the multiplier and how far the next one is, and marks when it goes up or down.
+export function drawCombo(element, { points, multiplier }) {
+  if (!element.children.length) element.append(document.createElement('b'), ...Array.from({ length: STEP }, () => document.createElement('i')))
+  const before = Number(element.dataset.multiplier ?? multiplier)
+  const [label, ...pips] = element.children
+  label.textContent = captions.multiplier(multiplier)
+  pips.forEach((pip, i) => pip.classList.toggle('lit', i < towardNext(points)))
+  element.setAttribute('aria-label', captions.combo(multiplier, towardNext(points), STEP))
+  element.classList.toggle('active', multiplier > 1)
+  element.dataset.multiplier = multiplier
+  if (multiplier === before) return
+  element.classList.remove('up', 'down')
+  void element.offsetWidth
+  element.classList.add(multiplier > before ? 'up' : 'down')
 }
 
 // Shows the elos that the trainee carries, and marks when there are more of them.

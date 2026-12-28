@@ -23,10 +23,12 @@ const RISKY = 0.05
 //   costs a heart, and the trainee must refute it (`recovery`) to take it back. Each slip in
 //   the refutation costs another heart, and is taken back at once.
 //   They get hints for moves that players rated `helper` would miss.
+// - A mistake also lowers the multiplier of what moves earn. `hasDropped` tells whether the last move did.
 // - The trainee dies when no hearts are left, or when the game is lost on the board.
 // - A stable advantage opens a portal to town.
 // - The trainee earns elos by good moves, on any ground. `earned` tells the `merit` of the last
-//   move and the `count` of new elos. `reclaimed` tells how many were picked up from a lost trip.
+//   move, whether it `isBest`, and the `count` of new elos,
+//   which is so many `times` over what it merits. `reclaimed` tells how many were picked up from a lost trip.
 //
 // - `onAppraise` hears when the dungeon knows what the moves from where they stand deserve.
 //
@@ -43,7 +45,7 @@ export class Expedition {
     Object.assign(this, { analyst, dungeon, opponent, color, advantage, helper, random, onEnter, onAppraise })
     const { line, mistake } = dungeon.journey ?? { line: [] }
     this.line = new Line({ moves: line })
-    Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, earned: null, reclaimed: 0, ambushes: 0 })
+    Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, earned: null, hasDropped: false, reclaimed: 0, ambushes: 0 })
     this.isWalking = !!line.length && !mistake
     if (mistake) this.#err(mistake)
     this.line.onMove = onMove
@@ -75,7 +77,7 @@ export class Expedition {
   // - 'slip', a move in a recovery that fails and is not played
   // - 'refuted', which ends one, though the board stays until goBack().
   async play(uci) {
-    Object.assign(this, { earned: null, reclaimed: 0, isWalking: false })
+    Object.assign(this, { earned: null, hasDropped: false, reclaimed: 0, isWalking: false })
     if (this.recovery) return this.#afterRefuting(await this.recovery.play(uci))
     const { analyst, line } = this
     let verdict = await analyst.judge(this.key, uci)
@@ -83,6 +85,7 @@ export class Expedition {
     const { best, cp } = verdict
     this.refuted = null
     if (this.#isMistake(verdict) && !await this.#isGood(uci)) {
+      this.hasDropped = this.dungeon.quest.stumble()
       if (!this.dungeon.quest.hurt()) return this.#die(line.miss(uci, verdict))
       this.#save({ uci, best, cp })
       this.#err({ uci, best, cp })
@@ -175,7 +178,7 @@ export class Expedition {
   // Has the moves from here graded, unless they were.
   async #grade() {
     const { key, dungeon, history } = this
-    if (!dungeon.merits(key)) dungeon.appraise(key, await this.analyst.merits(history.map(h => h.uci), dungeon.quest.level.rating))
+    if (!dungeon.merits(key)) dungeon.appraise(key, await this.analyst.grades(history.map(h => h.uci), dungeon.quest.promise, this.advantage))
   }
 
   async #isGood(uci) {

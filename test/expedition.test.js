@@ -22,7 +22,7 @@ function scripted({ moves = {}, merits = {}, theory = [], sharp = [], winning = 
     slips: async line => (sharp.includes(at(...line)) ? 0.3 : 0.01),
     isStable: async () => true,
     hint: async () => hint,
-    merits: async line => Object.fromEntries(boardAt(at(...line)).moves({ verbose: true }).map(({ lan }) => [lan, merits[lan] ?? (moves[lan] < 0 ? 0 : 1)])),
+    grades: async line => ({ merits: Object.fromEntries(boardAt(at(...line)).moves({ verbose: true }).map(({ lan }) => [lan, merits[lan] ?? (moves[lan] < 0 ? 0 : 1)])), best: [better] }),
   }
 }
 function start({ replies = [], color = 'w', storage = memoryStorage(), hearts, random, onMove, ...script } = {}) {
@@ -58,12 +58,24 @@ test('moves earn what they merit, once', async () => {
   const { trip, dungeon } = start({ replies: ['e7e5', ...Array(5).fill('b8c6')], merits: { e2e4: 2, g1f3: 0, b1c3: 3 } })
   const { quest } = dungeon
   const play = async uci => { await turn(trip, uci); return [trip.earned, quest.carried] }
-  assert.deepEqual(await play('e2e4'), [{ merit: 2, count: 2 }, 2])
-  assert.deepEqual(await play('g1f3'), [{ merit: 0, count: 0 }, 2])
+  assert.deepEqual(await play('e2e4'), [{ merit: 2, isBest: false, times: 1, count: 2 }, 2])
+  assert.deepEqual(await play('g1f3'), [{ merit: 0, isBest: false, times: 1, count: 0 }, 2])
   await climb(trip)
-  assert.deepEqual(await play('b1c3'), [{ merit: 3, count: 3 }, 5], 'a better move in the same room')
+  assert.deepEqual(await play('b1c3'), [{ merit: 3, isBest: false, times: 1, count: 3 }, 5], 'a better move in the same room')
   await climb(trip)
-  assert.deepEqual(await play('b1c3'), [{ merit: 0, count: 0 }, 5])
+  assert.deepEqual(await play('b1c3'), [{ merit: 0, isBest: false, times: 2, count: 0 }, 5])
+})
+
+test('moves are graded for players rated as the trainee would be with all that they carry', async () => {
+  const storage = memoryStorage({ 'openings-dungeon': JSON.stringify({ level: 3, spent: 0, currency: 'elos', hoard: Array.from({ length: 40 }, (_, i) => `old ${i}`) }) })
+  const { trip, dungeon } = start({ storage, replies: ['e7e5', 'b8c6'], merits: { e2e4: 2, g1f3: 1 } })
+  const asked = []
+  const { grades } = trip.analyst
+  trip.analyst.grades = (line, rating) => { asked.push(rating); return grades(line) }
+  await turn(trip, 'e2e4')
+  await turn(trip, 'g1f3')
+  await new Promise(setImmediate)
+  assert.deepEqual(asked, [0, 2, 3].map(carried => dungeon.quest.level.rating + 40 + carried))
 })
 
 test('the trainee learns what their room is worth, but not in a room that they have left', async () => {
@@ -72,9 +84,9 @@ test('the trainee learns what their room is worth, but not in a room that they h
   const [first, second] = [at('e2e4', 'e7e5'), at('e2e4', 'e7e5', 'g1f3', 'b8c6')]
   trip.onAppraise = () => heard.push(trip.key)
   // What is known of the first room only comes once the trainee is in the second one.
-  const { merits } = trip.analyst
+  const { grades } = trip.analyst
   const late = []
-  trip.analyst.merits = line => (line.length === 2 && !late.length ? new Promise(resolve => late.push(() => resolve(merits(line)))) : merits(line))
+  trip.analyst.grades = line => (line.length === 2 && !late.length ? new Promise(resolve => late.push(() => resolve(grades(line)))) : grades(line))
   await turn(trip, 'e2e4')
   assert.deepEqual(dungeon.merits(first), null)
   await turn(trip, 'g1f3')
@@ -92,6 +104,18 @@ test('neither mistakes nor their refutations earn anything', async () => {
   await refute(trip)
   await trip.goBack()
   assert.deepEqual([trip.earned, dungeon.quest.carried], [null, 1])
+})
+
+test('a mistake lowers the multiplier, and a slip in its refutation does not', async () => {
+  const { trip, dungeon: { quest } } = start({ replies: ['e7e5'], moves: { g2g4: -250, a7a6: -400 }, better: 'd7d5' })
+  quest.state.points = 18
+  await turn(trip, 'e2e4')
+  assert.deepEqual([trip.earned.count, quest.multiplier, trip.hasDropped], [5, 5, false])
+  await trip.play('g2g4')
+  assert.deepEqual([quest.multiplier, quest.points, trip.hasDropped, quest.carried], [3, 8, true, 5], 'what was earned stays')
+  trip.analyst.best = async () => 250
+  assert.equal(await trip.play('a7a6'), 'slip')
+  assert.deepEqual([quest.points, trip.hasDropped], [8, false])
 })
 
 test('on unstable ground the trainee must play on, and clears it by getting out', async () => {
@@ -447,7 +471,7 @@ test('whatever happens on random trips, the rules hold', async () => {
       isStable: async () => random() < 0.5,
       hint: async () => null,
       lines: async key => [{ uci: pick(legal(key)), cp: 0 }],
-      merits: async line => Object.fromEntries(legal(at(...line)).map(uci => [uci, pick([0, 1, 2, 3])])),
+      grades: async line => ({ merits: Object.fromEntries(legal(at(...line)).map(uci => [uci, pick([0, 1, 2, 3])])) }),
     }
     analyst.judge = analyst.confirm = async key => ({ best: 0, cp: pick([0, 0, 0, -60, -100, -250]), bestUci: legal(key)[0] })
     const dungeon = new Dungeon(new Quest(storage), color, async () => ({}))

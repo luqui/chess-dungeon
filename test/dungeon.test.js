@@ -41,9 +41,10 @@ const roomsOn = line => history(line).filter(h => turnOf(h.key) === 'w').map(h =
 // The elos of the moves of one colour on a line, when each of them merits as many.
 const elosOn = (line, merit = 1, color = 'w') => history(line).filter(h => turnOf(h.from) === color)
   .flatMap(({ from }) => Array.from({ length: merit }, (_, i) => `${from} #${i + 1}`))
-// Earns by a move of some merit from a place. Returns how many elos are new.
+// Earns by a move of some merit from a place, with no multiplier. Returns how many elos are new.
 function earn(dungeon, way, merit) {
-  dungeon.appraise(way.at(-1)?.key ?? START, { move1: 1, move2: 2, move3: 3 })
+  dungeon.appraise(way.at(-1)?.key ?? START, { merits: { move1: 1, move2: 2, move3: 3 } })
+  dungeon.quest.state.points = 0
   return dungeon.earn(way, `move${merit}`).count
 }
 // Plays a line with moves of some merit, which ends on safe ground. Returns how much was regained.
@@ -162,6 +163,51 @@ test('the rating of the trainee rises by each elo brought home, and meets that o
   assert.ok(quest.level.number > 2, 'some levels opened')
 })
 
+test('a move pays its merit times the multiplier before it, which rises by what is new and is kept', async () => {
+  const random = seeded(7919)
+  const storage = memoryStorage()
+  const places = ['e2e4', 'd2d4', 'c2c4', 'g1f3', 'b1c3'].flatMap(first => ['a7a6', 'b7b6', 'c7c6', 'd7d6'].map(reply => history([first, reply])))
+  let [points, expected, peak] = [0, 0, 0]
+  const found = new Map()
+  for (let i = 0; i < 200; i++) {
+    const dungeon = dungeonOf(storage)
+    const { quest } = dungeon
+    assert.equal(quest.points, points, 'also after leaving the page')
+    if (random() < 0.15) {
+      const before = quest.multiplier
+      assert.equal(quest.stumble(), before > 1)
+      points = quest.points
+      assert.equal(quest.multiplier, Math.max(1, before - 2))
+    }
+    const way = places[Math.floor(random() * places.length)]
+    const merit = Math.floor(random() * 4)
+    const { key } = way.at(-1)
+    const fresh = Math.max(0, merit - (found.get(key) ?? 0))
+    found.set(key, Math.max(merit, found.get(key) ?? 0))
+    const times = 1 + Math.floor(points / 4)
+    dungeon.appraise(key, { merits: { move1: 1, move2: 2, move3: 3 } })
+    assert.equal(dungeon.earn(way, `move${merit}`).count, fresh * times)
+    expected += fresh * times
+    points = Math.min(28, points + fresh)
+    peak = Math.max(peak, points)
+    assert.deepEqual([quest.carried, new Set(quest.purse).size, quest.points], [expected, expected, points], 'each elo has its own name')
+  }
+  assert.ok(peak > 8, `${peak}`)
+  const { quest } = dungeonOf(storage)
+  quest.state.points = 9
+  quest.goHome()
+  assert.equal(quest.points, 9)
+})
+
+test('a haul can open several levels at once', () => {
+  const quest = new Quest(memoryStorage(), { goal: 5 })
+  quest.setOut('w')
+  quest.state.points = 28
+  quest.earn(START, 2)
+  assert.equal(quest.goHome().rose, true)
+  assert.deepEqual([quest.level.number, quest.progress.home], [4, 1])
+})
+
 test('progress from when rooms held loot keeps its level, its rating and its piles', () => {
   const { positions } = JSON.parse(readFileSync(new URL('../book.json', import.meta.url)))
   const keys = Object.keys(positions).filter(key => key !== START && turnOf(key) === 'w')
@@ -220,10 +266,10 @@ test('a room offers the moves that would earn more than was earned there, wherev
   const above = least => Object.fromEntries(Object.entries(merits).filter(([, merit]) => merit > least))
   const dungeon = dungeonOf()
   assert.deepEqual(dungeon.offers(here), {}, 'nobody knows yet')
-  dungeon.appraise(key, merits)
-  dungeon.appraise(key, { bad: 3 })
+  dungeon.appraise(key, { merits, best: ['best'] })
+  dungeon.appraise(key, { merits: { bad: 3 }, best: ['bad'] })
   for (const [i, uci] of Object.keys(merits).entries()) {
-    assert.deepEqual(dungeon.earn(here, uci), { merit: i, count: Math.min(i, 1) })
+    assert.deepEqual(dungeon.earn(here, uci), { merit: i, isBest: uci === 'best', times: 1, count: Math.min(i, 1) })
     assert.deepEqual(dungeon.offers(here), above(i), 'the first grades stay')
   }
   dungeon.clear(here)
@@ -237,18 +283,18 @@ test('a room offers the moves that would earn more than was earned there, wherev
 
 test('grades and replies are kept, but not those from before the rules for them changed', async () => {
   const storage = memoryStorage()
-  dungeonOf(storage).appraise(START, { e2e4: 2 })
+  dungeonOf(storage).appraise(START, { merits: { e2e4: 2 }, best: ['e2e4'] })
   dungeonOf(storage).earn([], 'e2e4')
   dungeonOf(storage).clear(history(['e2e4', 'a7a6']))
   const again = dungeonOf(storage)
   await again.plan()
   again.quest.save()
-  assert.deepEqual(again.merits(START), { e2e4: 2 })
+  assert.deepEqual([again.merits(START), again.isBest(START, 'e2e4')], [{ e2e4: 2 }, true])
   assert.ok(Object.keys(again.side.replies).length)
   const { rules, ...older } = again.quest.state
   const dungeon = dungeonOf(memoryStorage({ 'openings-dungeon': JSON.stringify(older) }))
   assert.deepEqual([dungeon.merits(START), dungeon.quest.state.purse], [null, elosOn(['e2e4'], 2)], 'what was earned stays')
-  assert.deepEqual(dungeon.side.replies, {})
+  assert.deepEqual([dungeon.side.replies, dungeon.isBest(START, 'e2e4')], [{}, false])
 })
 
 test('loot lost by dying waits at the place of death until the trainee gets there', async () => {
