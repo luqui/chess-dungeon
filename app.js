@@ -6,6 +6,7 @@ import { Analyst } from './analyst.js'
 import { Book, START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
 import { Castle } from './castle.js'
 import { celebrate, prepareScene } from './ceremony.js'
+import { CREDITS, SOURCE } from './credits.js'
 import { cueOfStep, listenTo } from './cues.js'
 import { Dungeon } from './dungeon.js'
 import { drawCombo, drawDungeon, drawStake } from './dungeonview.js'
@@ -692,6 +693,15 @@ $('guide').querySelector('.rules').replaceChildren(...rules.map(text => {
   paragraph.textContent = text
   return paragraph
 }))
+const linkTo = (href, text) => Object.assign(document.createElement('a'), { href, textContent: text, target: '_blank', rel: 'noopener' })
+$('credits').querySelector('.source').href = SOURCE
+$('credits').querySelector('ul').replaceChildren(...CREDITS.map(({ title, by, license, source, text }) => {
+  const item = document.createElement('li')
+  item.append(source ? linkTo(source, title) : title, `, by ${by}. `, text ? linkTo(text, license) : license)
+  return item
+}))
+$('show-credits').addEventListener('click', () => $('credits').showModal())
+
 $('show-guide').addEventListener('click', () => $('guide').showModal())
 
 // The arrow keys, and those on the pad, take the pawn through the dungeon, one step for each press.
