@@ -8,7 +8,9 @@ export const GOAL = 100
 // How many hearts the trainee sets out with.
 export const HEARTS = 5
 
-const untouched = () => ({ rooms: {}, fallen: [], replies: {}, merits: {}, refuted: {} })
+// What is only known for one level, and by one number of the rules.
+const ungraded = () => ({ replies: {}, merits: {}, best: {} })
+const untouched = () => ({ rooms: {}, fallen: [], refuted: {}, ...ungraded() })
 
 // What the trainee has achieved in the dungeon, by whichever gate they went in. There is
 // one of them, so they are on one trip at a time, and have one level.
@@ -29,13 +31,13 @@ export class Quest {
     //   { cleared, moves, portal }, with their moves there, and whether a portal opened. `fallen` lists
     //   where trips were lost, and `refuted` maps positions to the moves that were refuted there. For
     //   this level, and by the `rules` with that number, `replies` caches predictions, and `merits`
-    //   maps positions to what the moves there deserve, as { uci: merit }.
+    //   maps positions to what the moves there deserve, as { uci: merit }, and `best` to those tied for best.
     this.state = {
       level: 1, spent: 0, best: 0, away: null, trip: [], journey: null, hearts: HEARTS,
       hoard: [], purse: [], graves: [], sides: { w: untouched(), b: untouched() }, ...readSaved(storage),
     }
     for (const [color, side] of Object.entries(this.state.sides)) this.state.sides[color] = { ...untouched(), ...side }
-    if (this.state.rules !== RULES) for (const side of Object.values(this.state.sides)) Object.assign(side, { replies: {}, merits: {} })
+    if (this.state.rules !== RULES) for (const side of Object.values(this.state.sides)) Object.assign(side, ungraded())
     this.state.rules = RULES
   }
 
@@ -95,7 +97,7 @@ export class Quest {
     const rose = this.progress.home >= this.goal
     if (rose) {
       Object.assign(this.state, { level: this.state.level + 1, spent: this.state.spent + this.goal })
-      for (const side of Object.values(this.state.sides)) Object.assign(side, { replies: {}, merits: {} })
+      for (const side of Object.values(this.state.sides)) Object.assign(side, ungraded())
     }
     this.save()
     return { banked, elos, isRecord, rose }

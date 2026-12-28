@@ -21,13 +21,13 @@ async function seeker(drops, { color = 'w', replies = {}, sharp = [], bad = [] }
     const history = historyOf(line)
     explorer.record(color, history)
     dungeon.reach(history)
-    dungeon.appraise(at(...line.slice(0, -1)), { [line.at(-1)]: 1 })
+    dungeon.appraise(at(...line.slice(0, -1)), { merits: { [line.at(-1)]: 1 } })
     dungeon.earn(history.slice(0, -1), line.at(-1))
     await dungeon.die(history)
   }
   const judge = async (key, uci) => ({ best: 0, cp: bad.includes(uci) ? -900 : 0 })
   const analyst = {
-    judge, confirm: judge, best: async () => 0, isStable: async () => false, hint: async () => null, merits: async () => ({}),
+    judge, confirm: judge, best: async () => 0, isStable: async () => false, hint: async () => null, grades: async () => ({ merits: {} }),
     lines: async key => [{ uci: boardAt(key).moves({ verbose: true })[0].lan, cp: 0 }],
     slips: async line => (sharp.some(other => other.join() === line.join()) ? 0.3 : 0),
   }

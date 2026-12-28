@@ -5,7 +5,7 @@ import {
   COLD, GOLD, Light, MAGIC, arch, archway, arrow, boards, box, candle, candlelight, dangerlight, flicker, glow, lanternlight, openDoor, pawn, portcullis, shade, shutDoor, steps,
   styleAt, textured, vortex, write,
 } from './masonry.js'
-import { BEST, BRILLIANT } from './merit.js'
+import { BRILLIANT, GREAT } from './merit.js'
 import { Walk } from './walk.js'
 
 export const STEP_MS = 700
@@ -460,7 +460,7 @@ export class HallsView {
   }
 
   #drawLoot({ loot, x, foot, width }) {
-    if (loot < BEST) return
+    if (loot < GREAT) return
     const { context } = this
     const isBrilliant = loot === BRILLIANT
     const rgb = isBrilliant ? COLD : GOLD

@@ -26,7 +26,7 @@ const RISKY = 0.05
 // - The trainee dies when no hearts are left, or when the game is lost on the board.
 // - A stable advantage opens a portal to town.
 // - The trainee earns elos by good moves, on any ground. `earned` tells the `merit` of the last
-//   move and the `count` of new elos. `reclaimed` tells how many were picked up from a lost trip.
+//   move, whether it `isBest`, and the `count` of new elos. `reclaimed` tells how many were picked up from a lost trip.
 //
 // - `onAppraise` hears when the dungeon knows what the moves from where they stand deserve.
 //
@@ -175,7 +175,7 @@ export class Expedition {
   // Has the moves from here graded, unless they were.
   async #grade() {
     const { key, dungeon, history } = this
-    if (!dungeon.merits(key)) dungeon.appraise(key, await this.analyst.merits(history.map(h => h.uci), dungeon.quest.level.rating))
+    if (!dungeon.merits(key)) dungeon.appraise(key, await this.analyst.grades(history.map(h => h.uci), dungeon.quest.level.rating, this.advantage))
   }
 
   async #isGood(uci) {

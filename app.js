@@ -266,7 +266,7 @@ async function attempt(uci, isWalking = false) {
   if (result === 'good') remark = current.recovery ? remarks.held(san) : {
     note: noteOnMove(current.color, { ...about, earned: current.earned }),
     isBrilliant: !!current.earned?.count && current.earned.merit === BRILLIANT,
-    seal: dungeon && sealFor(uci, { merits: dungeon.merits(from), earned: current.earned, isTheory: about.isTheory }),
+    seal: dungeon && sealFor(uci, { merits: dungeon.merits(from), isBest: dungeon.isBest(from, uci), earned: current.earned, isTheory: about.isTheory }),
   }
   if (result === 'slip') remark = remarks.slip(san)
   if (result === 'same') remark = remarks.same(san)

@@ -287,6 +287,7 @@ body.preview #board .pieces { opacity: 0.6; }
 #seal .facet { fill: none; stroke: var(--seal); stroke-width: 0.9; stroke-linejoin: round; }
 #seal .book { --seal: #f0dfb8; --sign: #6b3d1c; }
 #seal .good { --seal: #8a4f24; --sign: #ffdcb5; }
+#seal .great { --seal: #aeb8c4; --sign: #26303c; }
 #seal .best { --seal: #f2b824; --sign: #4a2c00; }
 #seal .brilliant { --seal: #1673c9; --sign: #e4f8ff; }
 #seal .dull { filter: grayscale(0.75) brightness(0.75); }

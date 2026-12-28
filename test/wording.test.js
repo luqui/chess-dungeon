@@ -59,9 +59,12 @@ test('a refutation tells of the arrow only when there is one', () => {
 })
 
 test('a book move is called one, also when it is paid for', () => {
-  const earned = { merit: 1, count: 1 }
+  const earned = { merit: 1, isBest: false, count: 1 }
   assert.equal(noteOnMove('w', { san: 'e4', isTheory: true, earned }), 'e4 is a book move. You earn 1 elo.')
   assert.equal(noteOnMove('w', { san: 'a4', isTheory: false, earned }), 'a4 is a good move. You earn 1 elo.')
+  const told = (merit, isBest) => noteOnMove('w', { san: 'a4', isTheory: false, earned: { merit, isBest, count: 1 } }).split('.')[0]
+  assert.deepEqual([1, 2, 3].map(merit => told(merit, true)), ['a4 is the best move', 'a4 is the best move', 'a4 is a brilliant move'])
+  assert.equal(told(2, false), 'a4 is a great move')
 })
 
 test('a trainee who dies is told where the elos lie, and that they stay there', () => {

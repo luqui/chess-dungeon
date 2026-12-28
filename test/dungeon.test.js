@@ -43,7 +43,7 @@ const elosOn = (line, merit = 1, color = 'w') => history(line).filter(h => turnO
   .flatMap(({ from }) => Array.from({ length: merit }, (_, i) => `${from} #${i + 1}`))
 // Earns by a move of some merit from a place. Returns how many elos are new.
 function earn(dungeon, way, merit) {
-  dungeon.appraise(way.at(-1)?.key ?? START, { move1: 1, move2: 2, move3: 3 })
+  dungeon.appraise(way.at(-1)?.key ?? START, { merits: { move1: 1, move2: 2, move3: 3 } })
   return dungeon.earn(way, `move${merit}`).count
 }
 // Plays a line with moves of some merit, which ends on safe ground. Returns how much was regained.
@@ -220,10 +220,10 @@ test('a room offers the moves that would earn more than was earned there, wherev
   const above = least => Object.fromEntries(Object.entries(merits).filter(([, merit]) => merit > least))
   const dungeon = dungeonOf()
   assert.deepEqual(dungeon.offers(here), {}, 'nobody knows yet')
-  dungeon.appraise(key, merits)
-  dungeon.appraise(key, { bad: 3 })
+  dungeon.appraise(key, { merits, best: ['best'] })
+  dungeon.appraise(key, { merits: { bad: 3 }, best: ['bad'] })
   for (const [i, uci] of Object.keys(merits).entries()) {
-    assert.deepEqual(dungeon.earn(here, uci), { merit: i, count: Math.min(i, 1) })
+    assert.deepEqual(dungeon.earn(here, uci), { merit: i, isBest: uci === 'best', count: Math.min(i, 1) })
     assert.deepEqual(dungeon.offers(here), above(i), 'the first grades stay')
   }
   dungeon.clear(here)
@@ -237,18 +237,18 @@ test('a room offers the moves that would earn more than was earned there, wherev
 
 test('grades and replies are kept, but not those from before the rules for them changed', async () => {
   const storage = memoryStorage()
-  dungeonOf(storage).appraise(START, { e2e4: 2 })
+  dungeonOf(storage).appraise(START, { merits: { e2e4: 2 }, best: ['e2e4'] })
   dungeonOf(storage).earn([], 'e2e4')
   dungeonOf(storage).clear(history(['e2e4', 'a7a6']))
   const again = dungeonOf(storage)
   await again.plan()
   again.quest.save()
-  assert.deepEqual(again.merits(START), { e2e4: 2 })
+  assert.deepEqual([again.merits(START), again.isBest(START, 'e2e4')], [{ e2e4: 2 }, true])
   assert.ok(Object.keys(again.side.replies).length)
   const { rules, ...older } = again.quest.state
   const dungeon = dungeonOf(memoryStorage({ 'openings-dungeon': JSON.stringify(older) }))
   assert.deepEqual([dungeon.merits(START), dungeon.quest.state.purse], [null, elosOn(['e2e4'], 2)], 'what was earned stays')
-  assert.deepEqual(dungeon.side.replies, {})
+  assert.deepEqual([dungeon.side.replies, dungeon.isBest(START, 'e2e4')], [{}, false])
 })
 
 test('loot lost by dying waits at the place of death until the trainee gets there', async () => {
