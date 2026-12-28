@@ -208,6 +208,29 @@ test('a haul can open several levels at once', () => {
   assert.deepEqual([quest.level.number, quest.progress.home], [4, 1])
 })
 
+test('the trainee can be put on any level, even on a trip, and loses nothing by it', async () => {
+  const storage = memoryStorage()
+  const dungeon = dungeonOf(storage)
+  const { quest } = dungeon
+  quest.setOut('w')
+  quest.earn(START, 3)
+  quest.goHome()
+  dungeon.saveJourney({ line: ['e2e4', 'a7a6'] })
+  quest.earn(after(['e2e4', 'a7a6']), 2)
+  const kept = ({ level, sides, ...state }) => ({ ...state, sides: Object.values(sides).map(({ replies, merits, best, ...side }) => side) })
+  const before = structuredClone(kept(quest.state))
+  for (const number of [7, 1, 12, 3]) {
+    dungeon.appraise(START, { merits: { e2e4: 1 }, best: ['e2e4'] })
+    await dungeon.plan()
+    quest.putOn(number)
+    const now = dungeonOf(storage)
+    assert.deepEqual(now.quest.level, levelInfo(number))
+    assert.equal(now.quest.rating, RATINGS[0] + (number - 1) * now.quest.goal + 3)
+    assert.deepEqual(kept(now.quest.state), before)
+    assert.deepEqual([now.merits(START), now.isBest(START, 'e2e4'), now.side.replies], [null, false, {}], 'what was known for the other level')
+  }
+})
+
 test('progress from when rooms held loot keeps its level, its rating and its piles', () => {
   const { positions } = JSON.parse(readFileSync(new URL('../book.json', import.meta.url)))
   const keys = Object.keys(positions).filter(key => key !== START && turnOf(key) === 'w')

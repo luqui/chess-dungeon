@@ -115,11 +115,18 @@ export class Quest {
     const levels = Math.floor(this.progress.home / this.goal)
     const rose = levels > 0
     if (rose) {
-      Object.assign(this.state, { level: this.state.level + levels, spent: this.state.spent + levels * this.goal })
-      for (const side of Object.values(this.state.sides)) Object.assign(side, ungraded())
+      this.state.spent += levels * this.goal
+      this.putOn(this.state.level + levels)
     }
     this.save()
     return { banked, elos, isRecord, rose }
+  }
+
+  // Puts the trainee on a level, whatever they have earned. They keep all that they have.
+  putOn(level) {
+    this.state.level = level
+    for (const side of Object.values(this.state.sides)) Object.assign(side, ungraded())
+    this.save()
   }
 
   endTrip() { Object.assign(this.state, { away: null, trip: [], purse: [], journey: null, hearts: HEARTS }) }

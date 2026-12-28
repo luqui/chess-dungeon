@@ -18,7 +18,7 @@ import { Explorer } from './explorer.js'
 import { Game } from './game.js'
 import { HallsView, STEP_MS } from './hallsview.js'
 import { givesAway, goodOptions } from './judgement.js'
-import { RATINGS, levelInfo } from './levels.js'
+import { LEVELS, RATINGS, levelInfo } from './levels.js'
 import { Line } from './line.js'
 import { DIAMOND, loadArt, lootIcon } from './loot.js'
 import { loadMasonry } from './masonry.js'
@@ -677,6 +677,11 @@ $('start-fresh').addEventListener('click', () => {
 for (const button of document.querySelectorAll('.menu')) {
   button.addEventListener('click', () => {
     $('to-town').hidden = !game
+    const { number: current } = quest.level
+    $('put-on-level').replaceChildren(...Array.from({ length: Math.max(LEVELS, current) }, (_, i) => {
+      const { number, name, rating } = levelInfo(i + 1)
+      return new Option(`${number} \u00b7 ${name} (${rating})`, number, false, number === current)
+    }))
     $('to-town').textContent = dungeon ? 'Pause this run' : 'Leave practice'
     $('menu').showModal()
   })
@@ -691,6 +696,10 @@ for (const dialog of document.querySelectorAll('dialog')) {
 new ResizeObserver(() => { if (game?.recovery && !game.outcome) renderDuel(game) }).observe($('duel'))
 window.addEventListener('resize', () => (game ? renderTree() : drawTown()))
 settings.addEventListener('change', ({ target }) => {
+  if (target.id === 'put-on-level') {
+    quest.putOn(Number(target.value))
+    return location.reload()
+  }
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(Object.fromEntries(new FormData(settings))))
   if (target.name === 'sound') speaker.isOn = target.value === 'on'
   else restart()
