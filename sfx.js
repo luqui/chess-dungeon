@@ -120,26 +120,19 @@ function dirge() {
   return master(hall(mix([{ sound: strings(chords, 750) }, { sound: drum(41, 1.2), gain: 1.2 }, { sound: drum(41, 1.6), at: 2.2, gain: 1.2 }]), { seconds: 2, wet: 0.4 }), 0.7)
 }
 
-// Something that is struck and rings by its modes, as [pitch, gain, seconds].
-const struck = (seconds, modes) => make(seconds, t => Math.min(1, t / 0.0008) *
-  modes.reduce((sum, [pitch, gain, length]) => sum + gain * Math.sin(TAU * pitch * t) * Math.exp(-6.9 * t / length), 0))
+// How long after two pieces clack one of them is put down.
+const PUT_DOWN = 0.085
+const takeOf = (recordings, take) => master(recordings[take % recordings.length], 1)
+const move = (take, { pieces }) => master(takeOf(pieces, take), 0.6)
+const capture = (take, { pieces, clacks }) =>
+  master(mix([{ sound: takeOf(clacks, take), gain: 0.7 }, { sound: takeOf(pieces, take), at: PUT_DOWN }]), 0.7)
 
-// A piece of wood, with felt under it, is put on a board. It is larger if `size` is.
-function knock(size = 1) {
-  const random = randomFrom('knock')
-  const tap = muffle(make(0.03, t => (2 * random() - 1) * Math.exp(-t / 0.004)), () => 3200 / size)
-  const body = struck(0.2, [[175, 1, 0.13], [410, 0.75, 0.09], [890, 0.4, 0.05], [1630, 0.18, 0.03]].map(([pitch, ...rest]) => [pitch / size, ...rest]))
-  return mix([{ sound: master(body, 0.8) }, { sound: master(tap, 0.5) }])
-}
-
-const room = sound => hall(sound, { seconds: 0.35, wet: 0.12 })
-const move = () => master(room(knock()), 0.45)
-// Two pieces clack, and one of them is put down.
-const clack = () => mix([{ sound: knock(0.6), gain: 0.8 }, { sound: knock(1.15), at: 0.075 }])
-const capture = () => master(room(clack()), 0.55)
 // A piece is put down, and an iron bell warns the king.
-const bell = () => struck(1.4, [[392, 1, 1.2], [415, 0.55, 1], [932, 0.5, 0.7], [1180, 0.35, 0.5], [2090, 0.2, 0.25]])
-const check = () => master(hall(mix([{ sound: knock() }, { sound: master(bell(), 0.6) }]), { seconds: 0.9, wet: 0.25 }), 0.55)
+const bell = () => make(1.4, t => Math.min(1, t / 0.004) *
+  [[392, 1, 1.2], [415, 0.55, 1], [932, 0.5, 0.7], [1180, 0.35, 0.5], [2090, 0.2, 0.25]]
+    .reduce((sum, [pitch, gain, seconds]) => sum + gain * Math.sin(TAU * pitch * t) * Math.exp(-6.9 * t / seconds), 0))
+const check = (take, { pieces }) =>
+  master(mix([{ sound: takeOf(pieces, take) }, { sound: hall(master(bell(), 0.45), { seconds: 0.9, wet: 0.25 }), at: 0.06 }]), 0.65)
 
 // A tiny bell. Its second mode dies away sooner.
 const sparkle = pitch => make(0.9, t =>
@@ -184,9 +177,12 @@ function loot(count, { coins }, random) {
   return master(fitting[Math.floor(random() * fitting.length)], 0.9)
 }
 
-// The sound of a cue, as in cues.js. The `recordings` are { coins, portal }, where the
-// first two `coins` are small and the others larger.
-export function soundOf({ kind, count }, recordings, random = Math.random) {
+// The sound of a cue, as in cues.js. The `recordings` are { coins, portal, pieces, clacks }, where the
+// first two `coins` are small and the others larger. The `pieces` are each put on a board, and the `clacks` are of two pieces.
+// The moves on the board sound different for each `take`.
+export function soundOf({ kind, count, take = 0 }, recordings, random = Math.random) {
   const portal = (_, recordings) => master(recordings.portal, 0.6)
-  return { move, capture, check, loot, portal, mistake: stab, ambush, death: dirge }[kind](count, recordings, random)
+  const moves = { move, capture, check }
+  if (moves[kind]) return moves[kind](take, recordings)
+  return { loot, portal, mistake: stab, ambush, death: dirge }[kind](count, recordings, random)
 }
