@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { loadMaia } from '../maia.js'
+import { RATINGS, loadMaia, smoothed } from '../maia.js'
 
 const read = path => readFileSync(new URL(path, import.meta.url))
 const reference = JSON.parse(read('maia-reference.json'))
@@ -21,3 +21,19 @@ for (const [rating, positions] of Object.entries(reference)) {
     }
   })
 }
+
+test('smoothed predictions are the mean of those at a rating and its neighbours, as far as there are any', async () => {
+  const lines = []
+  const predict = async (rating, line) => {
+    lines.push(line)
+    return { e2e4: rating / 2000, d2d4: 1 - rating / 2000 }
+  }
+  for (const [i, rating] of RATINGS.entries()) {
+    const near = RATINGS.slice(Math.max(0, i - 1), i + 2)
+    const mean = near.reduce((a, b) => a + b) / near.length / 2000
+    const { e2e4, d2d4 } = await smoothed(predict)(rating, ['a2a3'])
+    assert.ok(Math.abs(e2e4 - mean) < 1e-9, `${rating}: ${e2e4}`)
+    assert.ok(Math.abs(e2e4 + d2d4 - 1) < 1e-9)
+  }
+  assert.ok(lines.every(line => line.join() === 'a2a3'))
+})

@@ -1,5 +1,6 @@
 import { START, applyUci, boardAt, other } from './book.js'
 import { MATE_CP } from './engine.js'
+import { smoothed } from './maia.js'
 import { GOOD, meritOf } from './merit.js'
 
 const LINES = 6
@@ -8,6 +9,9 @@ const ORDINARY_MOVES = 4
 const LIKELY = 0.97
 // The share of players who must miss every move that holds for it to be hard to find.
 const HARD = 0.5
+
+// The chance of a move whose eval does not hold.
+const chanceOfSlip = (moves, holds) => moves.reduce((sum, { uci, cp, chance }) => sum + (holds(cp, uci) ? 0 : chance), 0)
 
 const after = line => line.reduce((key, uci) => applyUci(key, uci).key, START)
 
@@ -105,26 +109,24 @@ export class Analyst {
   // The chance that someone with a rating plays a move, outside the book, whose eval does not hold.
   async slips(line, holds, rating) {
     const id = [rating, ...line].join(' ')
-    if (!this.#likely.has(id)) this.#likely.set(id, this.#gradeLikely(line, rating))
-    return (await this.#likely.get(id)).reduce((sum, { uci, cp, chance }) => sum + (holds(cp, uci) ? 0 : chance), 0)
+    if (!this.#likely.has(id)) this.#likely.set(id, this.predict(rating, line).then(chances => this.#gradeLikely(line, chances)))
+    return chanceOfSlip(await this.#likely.get(id), holds)
   }
 
-  // The best move, if it keeps at least `hold` and most players with each of the `ratings` would find
-  // no move that does. Otherwise null.
-  async hint(line, hold, ratings) {
+  // The best move, if it keeps at least `hold` and most players with a rating would find no move
+  // that does. Otherwise null.
+  async hint(line, hold, rating) {
     const { uci, cp } = await this.#value(after(line))
     if (cp < hold) return null
-    for (const rating of ratings) {
-      if (await this.slips(line, (reached, move) => move === uci || reached >= hold, rating) <= HARD) return null
-    }
-    return uci
+    const likely = await this.#gradeLikely(line, await smoothed(this.predict)(rating, line))
+    return chanceOfSlip(likely, (reached, move) => move === uci || reached >= hold) > HARD ? uci : null
   }
 
-  async #gradeLikely(line, rating) {
+  async #gradeLikely(line, chances) {
     const key = after(line)
     const likely = []
     let seen = 0
-    for (const [uci, chance] of Object.entries(await this.predict(rating, line)).sort((a, b) => b[1] - a[1])) {
+    for (const [uci, chance] of Object.entries(chances).sort((a, b) => b[1] - a[1])) {
       if (seen > LIKELY) break
       seen += chance
       if (!this.#isTheory(key, uci)) likely.push({ uci, chance })
