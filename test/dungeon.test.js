@@ -258,7 +258,7 @@ test('loot lost by dying waits at the place of death until the trainee gets ther
 
   const back = await lose()
   assert.deepEqual([back.quest.state.hoard, back.quest.carried, back.graves], [[], 0, [{ line: first, loot: elosOn(first), count }]])
-  assert.deepEqual([...back.waysToGraves], history(first).map(h => h.key))
+  assert.deepEqual([...back.waysToGraves.keys()], history(first).map(h => h.key))
   assert.equal(travel(back, second), 0, 'elsewhere there is nothing')
   assert.equal(travel(back, first), count)
   assert.deepEqual([back.graves, back.quest.carried], [[], count + more], 'they are at stake again')
@@ -270,7 +270,7 @@ test('loot lost by dying waits at the place of death until the trainee gets ther
   travel(again, second)
   await again.die(history(second))
   assert.deepEqual(again.graves.map(g => g.count), [count, more], 'there can be many')
-  assert.deepEqual(again.waysToGraves, new Set([...history(first), ...history(second)].map(h => h.key)))
+  assert.deepEqual(new Set(again.waysToGraves.keys()), new Set([...history(first), ...history(second)].map(h => h.key)))
 
   const home = await lose()
   travel(home, second.slice(0, 3))

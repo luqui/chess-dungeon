@@ -37,10 +37,10 @@ export class Castle {
 
   found(key) { return Object.keys(this.explorer.edges(this.color)[key] ?? {}) }
 
-  // The doors of the hall at the end of a line, from left to right, as { uci, san, key, isOpen, isRefuted, isHidden, isCleared, loot, hasGrave }.
+  // The doors of the hall at the end of a line, from left to right, as { uci, san, key, isOpen, isRefuted, isHidden, isCleared, loot, depthOfGrave }.
   // - `isHidden` marks a move that the trainee is to find.
   // - `loot` is the merit that the move would be paid for now, or 0. Replies are never paid for.
-  // - `hasGrave` tells whether dropped loot lies that way.
+  // - `depthOfGrave` tells how many levels below this hall the nearest dropped loot lies that way, or is null.
   // The `taken` moves are open too, even if they were not recorded yet.
   doors(line, taken = []) {
     const history = historyOf(line)
@@ -54,7 +54,7 @@ export class Castle {
       const { key: next, san } = after(key, uci)
       const isOpen = found.includes(uci)
       const isRefuted = refuted.includes(uci)
-      return { uci, san, key: next, isOpen, isRefuted, isHidden: isMine && !isOpen && !isRefuted, isCleared: isOpen && this.dungeon.isCleared(next), loot: offers[uci] ?? 0, hasGrave: this.waysToGraves.has(next), order: orderOf(key, uci) }
+      return { uci, san, key: next, isOpen, isRefuted, isHidden: isMine && !isOpen && !isRefuted, isCleared: isOpen && this.dungeon.isCleared(next), loot: offers[uci] ?? 0, depthOfGrave: this.waysToGraves.has(next) ? this.waysToGraves.get(next) + 1 : null, order: orderOf(key, uci) }
     }).sort((a, b) => a.order - b.order)
   }
 

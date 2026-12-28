@@ -50,7 +50,14 @@ export class Dungeon {
     return this.quest.state.graves.filter(({ color }) => color === this.color)
       .map(({ line, elos }) => ({ line, loot: elos, count: elos.length }))
   }
-  get waysToGraves() { return new Set(this.graves.flatMap(({ line }) => keysAlong(line))) }
+  // The places on the way to graves, mapped to how many moves away the nearest is.
+  get waysToGraves() {
+    const ways = new Map()
+    for (const { line } of this.graves) {
+      keysAlong(line).forEach((key, i) => ways.set(key, Math.min(ways.get(key) ?? Infinity, line.length - 1 - i)))
+    }
+    return ways
+  }
   get #trip() { return new Set(this.quest.away === this.color ? this.quest.state.trip : []) }
 
   isCleared(key) { return !!this.side.rooms[key]?.cleared }

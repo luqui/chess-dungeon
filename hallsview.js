@@ -34,7 +34,7 @@ const idOf = line => line.join(' ')
 // - An open door has the name of its move, and a candle if the room behind it is cleared. A shut door has a question mark if its move is hidden, and else a dim name.
 // - The door of a refuted move is boarded up, and has its name.
 // - Light comes from behind the doors of moves that pay: cold with a diamond for a brilliant move, and a line of gold for a best one.
-// - A heap with an arrow floats over the doors that lead to loot that was dropped, in the hall where the trainee is.
+// - A heap with an arrow floats over the doors that lead to loot that was dropped, in the hall where the trainee is. It tells how many levels down that is.
 export class HallsView {
   #walk = new Walk(STEP_MS)
   #light = new Light()
@@ -326,7 +326,7 @@ export class HallsView {
       if (door.isRefuted) write(context, door.san, door.x, y, { size: 18, room: door.width - 1, color: isHere ? COLORS.refuted : COLORS.refutedPast })
       else if (door.isOpen) write(context, door.san, door.x, y, { size: 18, room: door.width - 1, color: isWay(door.uci) ? COLORS.way : isHere ? COLORS.here : COLORS.past })
       else write(context, door.isHidden ? '?' : door.san, door.x, y, { size: door.isHidden ? 19 : 18, room: door.width - 1, color: isHere ? COLORS.shut : COLORS.shutPast })
-      if (door.hasGrave && presence) this.#drawGrave(door.x, door.foot - DOOR.height, presence)
+      if (door.depthOfGrave && presence) this.#drawGrave(door.x, door.foot - DOOR.height, door.depthOfGrave, presence)
       if (isPlace && this.#highlight?.uci === door.uci) this.#outline(door.x, door.foot, door.width)
     }
     if (isPlace && isDanger) portcullis(context, hall.bay.x, hall.bay.foot, BAY - 3, WALL, this.#pulse)
@@ -368,8 +368,8 @@ export class HallsView {
     drawLoot(context, DIAMOND, x, foot - 7, 13, context.globalAlpha)
   }
 
-  // Marks the way down to dropped loot, over a door whose top is at a place.
-  #drawGrave(x, top, alpha) {
+  // Marks the way down to loot that was dropped `depth` levels below, over a door whose top is at a place.
+  #drawGrave(x, top, depth, alpha) {
     const { context } = this
     const y = top - 12 + 2.5 * Math.sin(this.#clock * 2.5)
     context.save()
@@ -379,6 +379,7 @@ export class HallsView {
     context.globalCompositeOperation = 'source-over'
     drawHeap(context, x, y - 3, 19, context.globalAlpha)
     arrow(context, x, y + 12, 4.5)
+    write(context, String(depth), x, y - 5, { size: 22, color: '#fff3d2', outline: 'rgba(12,6,2,.95)' })
     context.restore()
   }
 
