@@ -1,8 +1,9 @@
+import { freesound } from './freesound.js'
+import { REPLACEABLE } from './sfx/credits.js'
+
 // The licence of the game, and where its source is.
 export const LICENSE = 'AGPL-3.0-only'
 export const SOURCE = 'https://github.com/luqui/chess-dungeon'
-
-const freesound = (name, title, by, id) => ({ title, by, license: 'CC0-1.0', source: `https://freesound.org/s/${id}/`, files: [`sfx/${name}.mp3`] })
 
 // All that others made, or that a model did. Each names its `files`, or folders of them, and the `text` of a
 // licence that has to go along with them.
@@ -18,11 +19,7 @@ export const CREDITS = [
   { title: 'Names of openings', by: 'Lichess', license: 'CC0-1.0', source: 'https://github.com/lichess-org/chess-openings', files: ['build/eco/'] },
   { title: 'Pictures of levels and loot', by: 'Seedream 5.5', license: LICENSE, files: ['levels/', 'loot/'] },
   { title: 'Pictures of walls, floors and doors', by: 'Gemini Nano Banana 3', license: LICENSE, files: ['stone/'] },
-  freesound('coin-1', 'Dropping Single Coin On Floor 5', 'keatonmarek', 533777),
-  freesound('coin-2', 'Coin Clink Free', 'AardsReal', 842172),
-  freesound('coin-3', 'coins - in cloth 09', 'Anthousai', 336580),
-  freesound('coin-4', '54-Caen_monedas', 'UsuarioLeal', 446519),
-  freesound('portal', 'Heal Restore', 'Qvantor', 878621),
+  ...REPLACEABLE,
   freesound('move', 'Chess Pieces', 'MattyCauldron', 765866),
   freesound('capture', 'Chess Pieces Drop', 'IENBA', 755250),
   freesound('capture', 'Chess Pieces Move (Close)', 'JJTaynos', 733927),
