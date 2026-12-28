@@ -1,6 +1,6 @@
 import { other } from './book.js'
 import { levelInfo } from './levels.js'
-import { elosFor } from './merit.js'
+import { RULES, elosFor } from './merit.js'
 import { KEY, KEYS, readSaved } from './saved.js'
 
 // How many elos, brought home, open the next level. The opponents of levels are as far apart.
@@ -28,12 +28,13 @@ export class Quest {
     // - `sides` has what the trainee knows as each colour: `rooms` maps positions to
     //   { cleared, moves, portal }, with their moves there, and whether a portal opened. `fallen` lists
     //   where trips were lost. For this level, `replies` caches predictions, and `merits` maps positions
-    //   to what the moves there deserve, as { uci: merit }.
+    //   to what the moves there deserve, as { uci: merit }, by the `rules` with that number.
     this.state = {
       level: 1, spent: 0, best: 0, away: null, trip: [], journey: null, hearts: HEARTS,
       hoard: [], purse: [], graves: [], sides: { w: untouched(), b: untouched() }, ...readSaved(storage),
     }
-    for (const side of Object.values(this.state.sides)) side.merits ??= {}
+    if (this.state.rules !== RULES) for (const side of Object.values(this.state.sides)) side.merits = {}
+    this.state.rules = RULES
   }
 
   get level() { return levelInfo(this.state.level) }

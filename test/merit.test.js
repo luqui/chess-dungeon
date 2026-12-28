@@ -14,6 +14,8 @@ test('moves deserve more the better they are, and the harder to find', () => {
     'a recapture that nearly all would play': [GOOD, { a: [0, 0.9], b: [20, 0.1] }],
     'the best of several fair moves': [BEST, { a: [0, 0.4], b: [1.5, 0.6] }],
     'tied for best': [BEST, { b: [0, 0.3], a: [0.9, 0.3], c: [4, 0.4] }],
+    'one of three that are as good, though most would go wrong': [GOOD, { a: [0, 0.1], b: [0.3, 0.1], c: [0.9, 0.1], d: [9, 0.7] }],
+    'one of three that are as good, which few see': [BRILLIANT, { a: [0, 0.03], b: [0.3, 0.03], c: [0.9, 0.03], d: [9, 0.91] }],
     'one of many that are as good, so that most find one': [GOOD, { a: [0.5, 0.01], b: [0, 0.4], c: [0.2, 0.4], d: [9, 0.19] }],
     'close to the best': [GOOD, { b: [0, 0.3], a: [1.9, 0.5], c: [5, 0.2] }],
     'an edge given away': [0, { b: [0, 0.3], a: [2.1, 0.7] }],
