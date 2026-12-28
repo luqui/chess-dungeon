@@ -320,7 +320,6 @@ function render() {
   if (!game) return
   announce()
   const { history, key, outcome, recovery, review, lesson } = game
-  const isFight = isInDanger()
   const wasPreviewed = !!previewed
   previewed = null
   pointer.forget()
@@ -331,7 +330,7 @@ function render() {
   document.body.classList.toggle('dungeon', !!dungeon)
   document.body.classList.toggle('died', outcome?.result === 'died')
   document.body.classList.toggle('over', !!outcome)
-  document.body.classList.toggle('fight', isFight)
+  document.body.classList.toggle('danger', !!game.isInDanger)
   $('dungeon').hidden = !dungeon
   if (dungeon) {
     drawDungeon($('dungeon'), {
@@ -381,7 +380,6 @@ function levelReached(history) {
   return Math.max(1, ...replies.map(({ from, uci }) => levels[from]?.[uci] ?? level))
 }
 
-const isInDanger = () => !!dungeon && !game.outcome && !game.recovery && !!game.footing && !game.free
 // Whether the opponent waits for the trainee, who walks.
 const mayYield = () => !!dungeon && game.theirTurn && game.isWalking
 
@@ -408,7 +406,7 @@ function showHalls(history) {
   const line = history.map(h => h.uci)
   const castle = castleOf(dungeon, guessFrom)
   hallsView.show({
-    line, castle: dungeon, focus: $('clearing'), isDanger: isInDanger(),
+    line, castle: dungeon, focus: $('clearing'), isDanger: game.isInDanger, isBarred: game.isInDanger && !!game.footing,
     doorsOf: (moves, taken) => castle.doors(moves, taken),
   })
 }

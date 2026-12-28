@@ -13,6 +13,7 @@ const RISKY = 0.05
 // - Ground is stable when players at the level of the dungeon would rarely give
 //   away `advantage` there.
 //   The trainee is then `free` to go back. Elsewhere they must play on.
+// - Unstable ground that is not cleared is danger. The trainee `isInDanger` until they are known to stand elsewhere.
 // - Reaching stable ground clears it and every room on the way there. A cleared room
 //   is safe from then on.
 // - The trainee may also walk by one move at a time, up or down. While they are `isWalking`, the
@@ -34,6 +35,8 @@ const RISKY = 0.05
 // or 'died'. `lesson` compares a move that ended something with a better one.
 // `onEnter` hears of new moves, by the history and where they start in it.
 export class Expedition {
+  #wasInDanger = false
+
   constructor({
     analyst, dungeon, opponent, color, advantage, helper, random = Math.random, onMove = () => {}, onEnter = () => {}, onAppraise = () => {},
   }) {
@@ -59,6 +62,8 @@ export class Expedition {
     return !this.outcome && !this.recovery && this.line.length > 0 &&
       (this.theirTurn || (!!this.footing && (this.footing.stable || this.dungeon.isCleared(this.key))))
   }
+
+  get isInDanger() { return this.#wasInDanger && !this.outcome && !this.recovery }
 
   #isTurnOf(color) {
     return !this.outcome && !this.paused && turnOf(this.key) === color && (!!this.recovery || !this.line.isOver)
@@ -154,6 +159,7 @@ export class Expedition {
     if (!this.line.length || (this.theirTurn && !this.line.isOver)) return
     this.footing = await this.#survey(this.history.map(h => h.uci), this.key, this.line.isOver)
     const { stable, portal } = this.footing
+    this.#wasInDanger = !stable && !this.dungeon.isCleared(this.key)
     this.reclaimed = stable ? this.dungeon.clear(this.history, portal) : this.dungeon.reach(this.history)
     this.#save()
     // A failure shows once a move is played.
@@ -235,6 +241,7 @@ export class Expedition {
   // Plays a mistake, and has the trainee refute it.
   #err({ uci, best, cp }) {
     const { analyst, advantage, helper, line } = this
+    this.footing = null
     line.play(uci)
     this.recovery = new Refutation({ analyst, advantage, helper, line, best, cp })
   }
