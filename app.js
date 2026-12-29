@@ -3,7 +3,7 @@ import { ARROW_TYPE, Arrows } from './vendor/cm-chessboard/src/extensions/arrows
 import { MARKER_TYPE, Markers } from './vendor/cm-chessboard/src/extensions/markers/Markers.js'
 import { PromotionDialog } from './vendor/cm-chessboard/src/extensions/promotion-dialog/PromotionDialog.js'
 import { Analyst } from './analyst.js'
-import { Book, START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
+import { Book, START, applyUci, boardAt, historyOf, other, positionAfter, turnOf, winPercent } from './book.js'
 import { Castle } from './castle.js'
 import { celebrate, prepareScene } from './ceremony.js'
 import { CREDITS, SOURCE } from './credits.js'
@@ -19,7 +19,6 @@ import { Game } from './game.js'
 import { HallsView, STEP_MS } from './hallsview.js'
 import { givesAway, goodOptions } from './judgement.js'
 import { LEVELS, RATINGS, levelInfo } from './levels.js'
-import { Line } from './line.js'
 import { ascend, descend } from './longwalk.js'
 import { DIAMOND, loadArt, lootIcon } from './loot.js'
 import { loadMasonry } from './masonry.js'
@@ -150,15 +149,14 @@ function drawTown() {
 function renderGate({ element, color, map }) {
   const at = dungeons[color]
   const { graves, journey } = at
-  const line = moves => new Line({ moves }).history
   drawGate(element, {
     color, level: quest.level, away: quest.away, dropped: graves.reduce((sum, { count }) => sum + count, 0),
-    places: graves.map(grave => placeOf(line(grave.line))),
+    places: graves.map(grave => placeOf(historyOf(grave.line))),
   })
   const nodes = explored(castleOf(at))
   map.show({
-    color, nodes, nameOf: key => book.name(key), way: journey?.line.length ? line(journey.line).at(-1).key : null,
-    graves: graves.map(grave => line(grave.line).at(-1).key), gems: gemsOf(nodes),
+    color, nodes, nameOf: key => book.name(key), way: journey?.line.length ? positionAfter(historyOf(journey.line)) : null,
+    graves: graves.map(grave => positionAfter(historyOf(grave.line))), gems: gemsOf(nodes),
   })
 }
 
@@ -220,7 +218,7 @@ function restart() {
 }
 
 // Records the result of a game.
-async function conclude(current) {
+function conclude(current) {
   const { soundHistory, outcome: { result, via } } = current
   if (dungeon) {
     const end = via === 'portal' ? 'won' : result === 'died' ? 'lost' : null
@@ -305,7 +303,7 @@ async function follow(current, result) {
   }
   if (current.reclaimed) remark = { ...remarks.reclaimed, seal: remark.seal }
   if (result === 'over') {
-    await conclude(current)
+    conclude(current)
     if (current.outcome.result === 'home') {
       if (current.outcome.via === 'walk') await climbToTown()
       return game === current && enterTown(current)
@@ -477,9 +475,8 @@ function renderStepper() {
   $('step-forward').disabled = !mayGoOn
   $('reviewed').textContent = captions.retry
   if (!review || outcome) return
-  const { at, uci, san } = game.reviewed
-  $('reviewed').textContent = `You played ${Math.floor(at / 2) + 1}${at % 2 ? '…' : '.'} ${san}`
-  markMove(uci, MARKER_TYPE.framePrimary)
+  $('reviewed').textContent = captions.reviewed(game.reviewed)
+  markMove(game.reviewed.uci, MARKER_TYPE.framePrimary)
 }
 
 function renderTree() {

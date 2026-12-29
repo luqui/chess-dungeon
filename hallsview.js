@@ -1,8 +1,9 @@
+import { clamp, ease, mix } from './blend.js'
 import { randomFrom } from './chance.js'
 import { BAY, DOOR, FLOOR, HEAP, Halls, PITCH, PORTAL, STAIR, WALL } from './halls.js'
 import { DIAMOND, drawHeap, drawLoot } from './loot.js'
 import {
-  COLD, GOLD, Light, MAGIC, arch, archway, arrow, boards, box, candle, candlelight, dangerlight, flicker, glow, lanternlight, openDoor, pawn, portcullis, shade, shutDoor, steps,
+  COLD, GOLD, Light, MAGIC, arch, archway, arrow, boards, box, candle, candlelight, dangerlight, flicker, glow, lanternlight, openDoor, pawn, portcullis, resize, shade, shutDoor, steps,
   styleAt, textured, vortex, write,
 } from './masonry.js'
 import { BRILLIANT, GREAT } from './merit.js'
@@ -29,10 +30,8 @@ const SHARPEST = 2
 const DUSK = '#45465e'
 const COLORS = { here: '#f3dcae', past: '#b09a74', way: '#ffe7b4', refuted: '#ff9d86', refutedPast: '#a5685c', shut: '#a9a2b8', shutPast: '#6f6a7e' }
 
-const ease = t => t * t * (3 - 2 * t)
-const mix = (a, b, t) => a + (b - a) * t
-const clamp = (x, low, high) => Math.min(high, Math.max(low, x))
 const idOf = line => line.join(' ')
+const prefersStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 // Shows the halls of a castle around the trainee, who walks from one to the next. They see the hall where they are, and
 // those that they came through above it.
@@ -83,7 +82,7 @@ export class HallsView {
     if (idOf(this.#shown?.line ?? []) !== idOf(shown.line)) this.#leave(this.#shown?.line ?? [], shown.line)
     this.#shown = shown
     this.#fit()
-    this.#walk.go(shown.line, isElsewhere || matchMedia('(prefers-reduced-motion: reduce)').matches)
+    this.#walk.go(shown.line, isElsewhere || prefersStill())
     this.halls = new Halls(shown.doorsOf, this.#walk.stops, line => ease(this.#portals.get(idOf(line)) ?? 0))
     this.#stir()
   }
@@ -91,7 +90,7 @@ export class HallsView {
   // Takes the trainee from the first hall up the stair to town. Resolves once they are out of view, or at once if that cannot be seen.
   ascend() {
     this.#endAscent()
-    if (!this.view || matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve()
+    if (!this.view || prefersStill()) return Promise.resolve()
     return new Promise(arrive => {
       this.#ascent = { risen: 0, arrive }
       this.#stir()
@@ -175,9 +174,7 @@ export class HallsView {
     const scale = Math.min(LARGEST, place.width / VIEW.width, place.height / VIEW.least)
     const high = place.height / scale
     const density = Math.min(SHARPEST, window.devicePixelRatio || 1)
-    const { canvas } = this.context
-    const size = [width, height].map(side => Math.round(side * density))
-    if (canvas.width !== size[0] || canvas.height !== size[1]) [canvas.width, canvas.height] = size
+    resize(this.context.canvas, Math.round(width * density), Math.round(height * density))
     this.view = {
       scale, density, width: place.width / scale, middle: (place.x - left + place.width / 2) / scale,
       foot: (place.y - top) / scale + high - clamp(high - WALL - 14, BELOW.least, BELOW.most),
@@ -197,7 +194,7 @@ export class HallsView {
     const [id, target] = [idOf(line), Number(!!hasPortal)]
     const open = this.#portals.get(id) ?? 0
     if (hasPortal == null || open === target) return false
-    const step = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : ms / OPENING_MS
+    const step = prefersStill() ? 1 : ms / OPENING_MS
     this.#portals.set(id, clamp(open + Math.sign(target - open) * step, 0, 1))
     return true
   }
@@ -228,7 +225,7 @@ export class HallsView {
       if (!this.#walk.isDone || this.#away || this.#ascent || isTurning) return this.#stir()
       this.#lastFrame = null
       this.#stillAt ??= now + BURN_MS
-      if (now < this.#stillAt && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.#timer = setTimeout(() => this.#request(), REST_MS)
+      if (now < this.#stillAt && !prefersStill()) this.#timer = setTimeout(() => this.#request(), REST_MS)
     })
   }
 
@@ -494,7 +491,7 @@ export class HallsView {
     context.fillStyle = beam
     context.fill()
     context.restore()
-    drawLoot(context, DIAMOND, x, foot - 7, 13, context.globalAlpha)
+    drawLoot(context, DIAMOND, x, foot - 7, 13)
   }
 
   // Marks the way down to loot that was dropped `depth` levels below, over a door whose top is at a place. It grows, and its arrow
@@ -507,7 +504,7 @@ export class HallsView {
     context.globalCompositeOperation = 'lighter'
     glow(context, x, y - 4, isLit ? 44 : 20, GOLD, isLit ? 1 : 0.5)
     context.globalCompositeOperation = 'source-over'
-    drawHeap(context, x, y - 3, isLit ? 27 : 19, context.globalAlpha)
+    drawHeap(context, x, y - 3, isLit ? 27 : 19)
     const run = isLit ? (this.#clock * 14) % 11 : 0
     for (let i = 0; i < (isLit ? 5 : 1); i++) arrow(context, x, y + 12 + 11 * i + run, isLit ? 6 : 4.5)
     write(context, String(depth), x, y - 5, { size: isLit ? 27 : 22, color: '#fff3d2', outline: 'rgba(12,6,2,.95)' })

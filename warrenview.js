@@ -1,3 +1,4 @@
+import { ease } from './blend.js'
 import { randomFrom } from './chance.js'
 import { DIAMOND, drawHeap, drawLoot } from './loot.js'
 import {
@@ -10,7 +11,6 @@ const DOOR = { hall: 27.5, room: 11, shut: 22 }
 // The narrowest door that has room for the name of its move, and the smallest letters that can be read.
 const NAMED = 13
 const SMALLEST = 8
-const ease = t => t * t * (3 - 2 * t)
 
 // Shows the whole of a castle that was explored, from afar. Its element becomes as high as that is deep.
 export class WarrenView {

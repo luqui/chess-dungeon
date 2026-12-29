@@ -1,14 +1,13 @@
 // Grades every position of a tree: node grade.mjs TREE.jsonl EVALS.jsonl [NODES]
 // EVALS.jsonl is appended to, so an interrupted run resumes where it stopped.
-import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { winPercent } from '../book.js'
 import { TOLERANCE } from './coverage.mjs'
 import { spawnEngine } from './engine.mjs'
+import { readJsonl } from './jsonl.mjs'
 
 const LINES = 10
-
-const readJsonl = path => readFileSync(path, 'utf8').trimEnd().split('\n').filter(Boolean).map(l => JSON.parse(l))
 
 const [treePath, evalsPath, nodes = '1000000'] = process.argv.slice(2)
 const tree = readJsonl(treePath)

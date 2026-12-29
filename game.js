@@ -1,4 +1,4 @@
-import { START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
+import { applyUci, boardAt, other, positionAfter, turnOf, winPercent } from './book.js'
 import { givesAway } from './judgement.js'
 import { Line } from './line.js'
 import { Refutation, isPunishable } from './refutation.js'
@@ -39,7 +39,7 @@ export class Game {
   // The moves up to the position on the board.
   get history() { return this.review ? this.line.history.slice(0, this.reviewed.at) : this.line.history }
   get record() { return this.line.record }
-  get key() { return this.history.at(-1)?.key ?? START }
+  get key() { return positionAfter(this.history) }
   get side() { return this.recovery ? other(this.color) : this.color }
   // Whether a finished refutation waits for goBack().
   get paused() { return !this.outcome && !!this.recovery?.done }

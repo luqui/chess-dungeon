@@ -1,4 +1,4 @@
-import { START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
+import { applyUci, boardAt, other, turnOf, winPercent } from './book.js'
 import { MATE_CP } from './engine.js'
 import { endangers, givesAway } from './judgement.js'
 import { Line } from './line.js'
@@ -266,7 +266,7 @@ export class Expedition {
 
   async #die(lesson = null) {
     this.lesson = lesson
-    this.outcome = { result: 'died', ...await this.dungeon.die(this.soundHistory) }
+    this.outcome = { result: 'died', ...this.dungeon.die(this.soundHistory) }
     return 'over'
   }
 

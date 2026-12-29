@@ -3,6 +3,13 @@ import { lootPile } from './loot.js'
 import { HEARTS } from './quest.js'
 import { captions } from './voice.js'
 
+// Starts the animation of a class, again if it had it. It replaces those of `others`.
+function animate(element, name, others = [name]) {
+  element.classList.remove(...others)
+  void element.offsetWidth
+  element.classList.add(name)
+}
+
 // Shows the loot of a level, on an element that holds a `.bar`.
 export function drawProgress(element, { progress, hue }) {
   const { home, carried, goal } = progress
@@ -39,9 +46,7 @@ export function drawCombo(element, { points, multiplier }) {
   element.classList.toggle('active', multiplier > 1)
   element.dataset.multiplier = multiplier
   if (multiplier === before) return
-  element.classList.remove('up', 'down')
-  void element.offsetWidth
-  element.classList.add(multiplier > before ? 'up' : 'down')
+  animate(element, multiplier > before ? 'up' : 'down', ['up', 'down'])
 }
 
 // Shows the elos that the trainee carries, and marks when there are more of them.
@@ -50,8 +55,5 @@ export function drawStake(element, elos) {
   const before = Number(element.dataset.count ?? 0)
   element.dataset.count = count
   element.replaceChildren(lootPile(elos), captions.stake(count))
-  if (count <= before) return
-  element.classList.remove('more')
-  void element.offsetWidth
-  element.classList.add('more')
+  if (count > before) animate(element, 'more')
 }

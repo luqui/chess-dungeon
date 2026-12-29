@@ -1,4 +1,4 @@
-import { START, applyUci, boardAt, turnOf } from './book.js'
+import { applyUci, boardAt, historyOf, positionAfter, turnOf } from './book.js'
 import { chanceOf } from './chance.js'
 import { goodOptions } from './judgement.js'
 import { GOOD } from './merit.js'
@@ -7,19 +7,6 @@ import { GOOD } from './merit.js'
 const REPLIES = 4
 // The most shut doors that a hall outside the book has, and those that it has in the book for moves that are not there.
 const MOST = { outside: 7, better: 3 }
-
-const nexts = new Map()
-// Where a move leads, as { key, san }.
-export function after(key, uci) {
-  const id = `${key} ${uci}`
-  if (!nexts.has(id)) nexts.set(id, applyUci(key, uci))
-  return nexts.get(id)
-}
-
-const historyOf = line => {
-  let key = START
-  return line.map(uci => ({ from: key, uci, key: (key = after(key, uci).key) }))
-}
 
 // Where a door is among the others of its hall. It depends on nothing else, so it tells nothing about the move.
 const orderOf = (key, uci) => chanceOf(`${uci} ${key}`)
@@ -44,14 +31,14 @@ export class Castle {
   // The `taken` moves are open too, even if they were not recorded yet.
   doors(line, taken = []) {
     const history = historyOf(line)
-    const key = history.at(-1)?.key ?? START
+    const key = positionAfter(history)
     const found = [...new Set([...this.found(key), ...taken])]
     const isMine = turnOf(key) === this.color
     const refuted = this.dungeon.refuted(key)
     const shut = isMine ? this.#good(key, this.dungeon.merits(key)) : this.book.theory(key).length ? this.#likely(key) : this.guess(line)
     const offers = isMine ? this.dungeon.offers(history) : {}
     return [...new Set([...found, ...shut, ...refuted])].map(uci => {
-      const { key: next, san } = after(key, uci)
+      const { key: next, san } = applyUci(key, uci)
       const isOpen = found.includes(uci)
       const isRefuted = refuted.includes(uci)
       return { uci, san, key: next, isOpen, isRefuted, isHidden: isMine && !isOpen && !isRefuted, isCleared: isOpen && this.dungeon.isCleared(next), loot: offers[uci] ?? 0, depthOfGrave: this.waysToGraves.has(next) ? this.waysToGraves.get(next) + 1 : null, order: orderOf(key, uci) }

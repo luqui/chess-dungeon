@@ -12,11 +12,30 @@ export const START = keyOf(new Chess())
 export const winPercent = cp => 100 / (1 + Math.exp(-0.00368208 * cp))
 export const centipawns = percent => Math.log(percent / (100 - percent)) / 0.00368208
 
+const nexts = new Map()
+// Where a move leads, as { key, san }.
 export function applyUci(key, uci) {
-  const chess = boardAt(key)
-  const move = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
-  return { key: keyOf(chess), san: move.san }
+  const id = `${key} ${uci}`
+  if (!nexts.has(id)) {
+    const chess = boardAt(key)
+    const { san } = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
+    nexts.set(id, Object.freeze({ key: keyOf(chess), san }))
+  }
+  return nexts.get(id)
 }
+
+// The history of a line of moves from the start, as [{ from, uci, san, key }].
+export function historyOf(line) {
+  let from = START
+  return line.map(uci => {
+    const move = { from, uci, ...applyUci(from, uci) }
+    from = move.key
+    return move
+  })
+}
+
+// The position that a history leads to.
+export const positionAfter = history => history.at(-1)?.key ?? START
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
 
@@ -28,7 +47,6 @@ export const materialLead = (key, side) => boardAt(key).board().flat().filter(Bo
 // in which moves are graded by their eval for the player making them.
 export class Book {
   constructor(data) {
-    this.source = data.source
     this.positions = data.positions
   }
 

@@ -1,11 +1,10 @@
 import { MATE_CP } from './engine.js'
 
 export const plural = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`
+// A move with its number, after so many `plies`.
+export const numbered = (plies, san) => `${Math.floor(plies / 2) + 1}${plies % 2 ? '\u2026' : '. '}${san}`
 // The last move of a line, with its number.
-export const moveText = history => {
-  const i = history.length - 1
-  return i < 0 ? '' : `${Math.floor(i / 2) + 1}${i % 2 ? '\u2026' : '. '}${history[i].san}`
-}
+export const moveText = history => (history.length ? numbered(history.length - 1, history.at(-1).san) : '')
 export const colorName = color => (color === 'w' ? 'White' : 'Black')
 
 const signed = cp =>

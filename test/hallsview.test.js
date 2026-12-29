@@ -71,13 +71,17 @@ const SCREENS = {
   desktop: [boxAt(800, 124, 460, 675), boxAt(815, 210, 430, 560)],
 }
 
+// Shows halls of a castle in a view, whose clear part is at a place on the page.
+const showing = (view, castle, place) => (line, more = {}) =>
+  view.show({ line, castle, doorsOf: (moves, taken) => castle.doors(moves, taken), focus: { getBoundingClientRect: () => place }, ...more })
+
 test('the trainee may walk on by moves that nobody knew of, and back again', () => {
   const [panel, clearing] = SCREENS.phone
   const page = fakePage(panel)
   const view = new HallsView(page.element)
   const { castle } = walker(1, 0)
   const show = line => {
-    view.show({ line, castle, doorsOf: (moves, taken) => castle.doors(moves, taken), focus: { getBoundingClientRect: () => clearing }, isDanger: false })
+    showing(view, castle, clearing)(line)
     return page.run(300).map(({ text }) => text)
   }
   show([])
@@ -94,7 +98,7 @@ test('the map waits while its place on the page is hidden', () => {
   const view = new HallsView(page.element)
   const { castle } = walker(1, 0)
   const drawnIn = place => {
-    view.show({ line: ['a2a4'], castle, doorsOf: (moves, taken) => castle.doors(moves, taken), focus: { getBoundingClientRect: () => place } })
+    showing(view, castle, place)(['a2a4'])
     return page.run(300).length > 0
   }
   assert.deepEqual([clearing, boxAt(0, 0, 0, 0), clearing].map(drawnIn), [true, false, true])
@@ -105,7 +109,7 @@ test('the flames burn for a while after anything happens, and then the map costs
   const page = fakePage(panel)
   const view = new HallsView(page.element)
   const { castle } = walker(1, 0)
-  const show = line => view.show({ line, castle, doorsOf: (moves, taken) => castle.doors(moves, taken), focus: { getBoundingClientRect: () => clearing } })
+  const show = showing(view, castle, clearing)
   show([])
   const stirs = { arrive: () => show(['a2a4']), sidle: () => view.sidle(1), point: () => view.highlight({ back: true }) }
   for (const [name, stir] of Object.entries(stirs)) {
@@ -122,7 +126,7 @@ test('on the way to town the trainee climbs out of view, step by step, and start
     const page = fakePage(panel)
     const view = new HallsView(page.element)
     const { castle } = walker(1, 0)
-    const show = line => view.show({ line, castle, doorsOf: (moves, taken) => castle.doors(moves, taken), focus: { getBoundingClientRect: () => clearing } })
+    const show = showing(view, castle, clearing)
     const isDone = async promise => { let done = false; promise.then(() => { done = true }); await new Promise(setImmediate); return done }
     show(['a2a4'])
     page.run(3000)
@@ -156,7 +160,7 @@ test('a portal opens beside the hall, smoothly, and is in the clear with all of 
     const { castle, lines } = walker(6, 12, { wander: 0.1 })
     const view = new HallsView(page.element)
     const doorsOf = (line, taken) => castle.doors(line, taken)
-    const show = (line, hasPortal) => view.show({ line, castle, doorsOf, hasPortal, focus: { getBoundingClientRect: () => clearing } })
+    const show = (line, hasPortal) => showing(view, castle, clearing)(line, { hasPortal })
     for (const whole of lines.slice(0, 5)) for (let ply = 1; ply <= whole.length; ply++) {
       const line = whole.slice(0, ply)
       const context = `${name}, ${line.join(' ')}`
@@ -200,7 +204,7 @@ test('nobody waits for a climb that cannot be seen', async () => {
   for (const [place, matches] of [[clearing, true], [boxAt(0, 0, 0, 0), false]]) {
     const view = new HallsView(fakePage(panel).element)
     globalThis.matchMedia = () => ({ matches })
-    view.show({ line: [], castle, doorsOf: (moves, taken) => castle.doors(moves, taken), focus: { getBoundingClientRect: () => place } })
+    showing(view, castle, place)([])
     await view.ascend()
   }
 })
@@ -211,7 +215,7 @@ test('the trainee walks along the doors of a hall, and comes back up by the one 
   let view
   const { castle, lines } = walker(6, 12, { wander: 0.1 })
   const show = line => {
-    view.show({ line, castle, doorsOf: (moves, taken) => castle.doors(moves, taken), focus: { getBoundingClientRect: () => clearing }, isDanger: false })
+    showing(view, castle, clearing)(line)
     page.run(3000)
   }
   for (const line of lines) for (let ply = 0; ply < line.length; ply++) {
@@ -242,7 +246,7 @@ test('on every screen each door is in the clear and does what its sign says, and
     for (const whole of lines) for (let ply = 0; ply <= whole.length; ply++) {
       const line = whole.slice(0, ply)
       const context = `${name}, ${line.join(' ')}`
-      view.show({ line, castle, doorsOf, focus: { getBoundingClientRect: () => clearing }, isDanger: false })
+      showing(view, castle, clearing)(line)
       const texts = page.run(15000)
       const doors = doorsOf(line)
       const signs = doors.length ? texts.slice(-doors.length) : []
