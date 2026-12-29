@@ -24,7 +24,7 @@ const keysOf = history => [START, ...history.map(h => h.key)]
 // which of them the trainee has cleared. The `quest` is common to both gates. `predict`
 // maps a rating and the moves so far to { uci: probability }.
 //
-// The trainee earns loot by good moves. Rooms are only cleared from stable ground, and only stay
+// The trainee earns loot by good moves. Rooms are cleared by the rules in expedition.js, and only stay
 // cleared once the trainee is home. If they die, the loot of the trip lies in a grave there.
 // Whoever reaches that place takes all of it. Until then it stays there, even if its moves are
 // played again, or the trainee dies elsewhere.
@@ -153,19 +153,20 @@ export class Dungeon {
     const reached = state.graves.filter(isReached)
     state.graves = state.graves.filter(grave => !isReached(grave))
     state.trip = [...new Set([...trip, ...way.filter(isNew), ...reached.flatMap(({ rooms }) => rooms)])]
+    for (const key of reached.flatMap(({ rooms }) => rooms)) side.rooms[key].cleared = true
     const regained = reached.flatMap(({ elos }) => elos)
     state.purse.push(...regained)
     this.quest.save()
     return regained.length
   }
 
-  // Clears the rooms on the way to a place, and comes there, as reach() does.
+  // Clears a place, and comes there, as reach() does.
   clear(history, hasPortal = false) {
     const { side } = this
     const regained = this.reach(history, hasPortal)
-    const passed = new Set(keysOf(history))
-    for (const key of passed) if (side.rooms[key]) side.rooms[key].cleared = true
-    side.fallen = side.fallen.filter(key => !passed.has(key))
+    const here = keysOf(history).at(-1)
+    if (side.rooms[here]) side.rooms[here].cleared = true
+    side.fallen = side.fallen.filter(key => key !== here)
     this.quest.save()
     return regained
   }
@@ -182,13 +183,20 @@ export class Dungeon {
     const { quest, side } = this
     const { carried: lost } = quest
     const { trip, purse, graves } = quest.state
-    if (lost) graves.push({ color: this.color, line: history.map(h => h.uci), rooms: trip, elos: purse })
+    const rooms = trip.filter(key => this.isCleared(key))
+    if (lost) graves.push({ color: this.color, line: history.map(h => h.uci), rooms, elos: purse })
     for (const key of trip) side.rooms[key].cleared = false
     const place = keysOf(history).at(-1)
     if (place !== START && !side.fallen.includes(place)) side.fallen.push(place)
     quest.endTrip()
     quest.save()
     return { lost, elos: purse }
+  }
+
+  // What the opponent is likely to answer at a place, however rarely the game gets there, as [{ uci, weight }].
+  async likelyReplies(history) {
+    const replies = await this.#replies(history.map(h => h.uci), keysOf(history).at(-1))
+    return replies.map(([uci, weight]) => ({ uci, weight }))
   }
 
   // The opponent, as a style.

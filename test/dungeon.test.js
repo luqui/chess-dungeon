@@ -51,8 +51,10 @@ function earn(dungeon, way, merit) {
 function travel(dungeon, line, merit = 1) {
   const way = history(line)
   way.forEach(({ from }, i) => { if (turnOf(from) === dungeon.color) earn(dungeon, way.slice(0, i), merit) })
-  return dungeon.clear(way)
+  return clearWay(dungeon, way)
 }
+// Clears every place on a way. Returns how much was regained.
+const clearWay = (dungeon, way) => way.reduce((sum, _, i) => sum + dungeon.clear(way.slice(0, i + 1)), 0)
 
 test('clearance is the chance that the opponent stops in a cleared room', async () => {
   for (const number of [1, 3, 6]) {
@@ -259,6 +261,16 @@ test('progress from when rooms held loot keeps its level, its rating and its pil
   }
 })
 
+test('halls of the opponent that were cleared by passing through are not any more, but the rooms of the trainee stay', () => {
+  const line = ['e2e4', 'a7a6', 'd2d3']
+  const dungeon = dungeonOf()
+  clearWay(dungeon, history(line))
+  dungeon.quest.goHome()
+  const { areHallsAnswered, ...older } = dungeon.quest.state
+  const cleared = state => { const it = dungeonOf(memoryStorage({ 'openings-dungeon': JSON.stringify(state) })); return line.map((_, i) => it.isCleared(after(line.slice(0, i + 1)))) }
+  assert.deepEqual([cleared(older), cleared(dungeon.quest.state)], [[false, true, false], [true, true, true]])
+})
+
 test('levels never run out', () => {
   const levels = [1, 5, 9, 10, 30].map(levelInfo)
   assert.ok(levels.every(l => l.name))
@@ -368,6 +380,8 @@ test('loot is in one place at a time, and what was dropped is only picked up whe
     const dungeon = dungeonOf(storageAt(3))
     const { quest } = dungeon
     const found = new Set()
+    // What was cleared on the trips that dropped loot at the ends of some lines.
+    const cleared = new Map()
     const everywhere = () => [...quest.state.purse, ...quest.state.hoard, ...dungeon.graves.flatMap(g => g.loot)]
     for (let trip = 0; trip < 25; trip++) {
       // The trainee often goes back for what they dropped.
@@ -384,16 +398,17 @@ test('loot is in one place at a time, and what was dropped is only picked up whe
         const deserved = elosOn(line.slice(0, 2 * i - 1), merit).slice((i - 1) * merit)
         const fresh = deserved.filter(elo => !found.has(elo))
         assert.equal(earn(dungeon, place.slice(0, 2 * i - 2), merit), fresh.length, context)
-        // Unstable ground is not cleared. The last room is where they get out.
+        // Unstable ground is not cleared by coming there. The last room is where they get out.
         const isStable = i === depth || random() < 0.5
-        const safe = place.filter(h => dungeon.isCleared(h.key)).length
+        const safe = place.filter(h => dungeon.isCleared(h.key)).map(h => h.key)
         const regained = isStable ? dungeon.clear(place) : dungeon.reach(place)
         const taken = quest.state.purse.filter(key => !carried.includes(key))
         assert.deepEqual([...taken].sort(), [...fresh, ...reached.flatMap(g => g.loot)].sort(), `${context}: what the move earned, and the piles that were reached`)
         assert.equal(regained, reached.reduce((sum, g) => sum + g.count, 0), context)
         assert.deepEqual([dungeon.graves, quest.state.hoard], [others, home], `${context}: the rest stays where it is`)
-        const nowSafe = place.filter(h => dungeon.isCleared(h.key)).length
-        assert.equal(nowSafe, isStable ? place.length : safe, `${context}: only stable ground makes the way safe`)
+        const nowSafe = place.filter(h => dungeon.isCleared(h.key)).map(h => h.key)
+        const restored = place.map(h => h.key).filter(key => reached.some(g => cleared.get(g.line.join())?.has(key)))
+        assert.deepEqual(new Set(nowSafe), new Set([...safe, ...restored, ...(isStable ? [place.at(-1).key] : [])]), `${context}: only the ground they stand on, and what was cleared before a death`)
         seen.picked += reached.length
         seen.passed += others.filter(g => g.loot.some(elo => deserved.includes(elo))).length
         seen.most = Math.max(seen.most, others.length)
@@ -402,6 +417,7 @@ test('loot is in one place at a time, and what was dropped is only picked up whe
       }
       const [carried, home, graves] = [quest.state.purse, [...quest.state.hoard], dungeon.graves]
       if (random() < 0.5) {
+        if (carried.length) cleared.set(line.slice(0, 2 * depth).join(), new Set(quest.state.trip.filter(key => dungeon.isCleared(key))))
         assert.deepEqual(await dungeon.die(history(line.slice(0, 2 * depth))), { lost: carried.length, elos: carried }, context)
         assert.deepEqual(dungeon.graves.slice(0, graves.length), graves, `${context}: older piles stay`)
         assert.deepEqual(dungeon.graves.slice(graves.length).map(g => g.loot), carried.length ? [carried] : [], `${context}: all that was carried is dropped`)
@@ -517,7 +533,7 @@ test('the opponent opens only the doors of the level, and prefers those you have
   const weights = async () => Object.fromEntries((await dungeon.style(history(['e2e4']))).map(m => [m.uci, m.weight]))
   const fresh = await weights()
   assert.deepEqual(Object.keys(fresh), ['a7a6', 'b7b6', 'c7c6'], 'd6 is too rare for the first level')
-  for (const { line } of await lines(dungeon.quest.opponent)) if (line[1] === 'a7a6') dungeon.clear(history(line))
+  for (const { line } of await lines(dungeon.quest.opponent)) if (line[1] === 'a7a6') clearWay(dungeon, history(line))
   const later = await weights()
   assert.ok(later.a7a6 > 0 && later.a7a6 < fresh.a7a6 && later.b7b6 === fresh.b7b6)
 })
@@ -556,7 +572,7 @@ const finalRooms = (node, chance = 1) =>
 test('the plan has a room for every line of the level, as likely as the line', async () => {
   const dungeon = dungeonOf(storageAt(3))
   const all = await lines(dungeon.quest.opponent)
-  for (const { line } of all) dungeon.clear(history(line))
+  for (const { line } of all) clearWay(dungeon, history(line))
   const rooms = finalRooms(await dungeon.plan())
   assert.deepEqual(rooms.map(r => [r.key, r.chance.toFixed(3)]).sort(), all.map(l => [roomsOn(l.line).at(-1), l.chance.toFixed(3)]).sort())
   assert.ok(rooms.every(r => r.state === 'cleared' && r.final))
