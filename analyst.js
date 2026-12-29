@@ -111,9 +111,7 @@ export class Analyst {
   async slips(line, holds, rating) {
     const key = after(line)
     if (!this.#values.has(key)) this.#allMoves(key)
-    const id = [rating, ...line].join(' ')
-    if (!this.#likely.has(id)) this.#likely.set(id, this.predict(rating, line).then(chances => this.#gradeLikely(line, chances)))
-    const [likely, { cp: best }] = await Promise.all([this.#likely.get(id), this.#value(key)])
+    const [likely, { cp: best }] = await Promise.all([this.#likelyMoves(line, rating), this.#value(key)])
     return chanceOfSlip(likely, ({ cp }) => holds(cp, best))
   }
 
@@ -122,8 +120,15 @@ export class Analyst {
   async hint(line, hold, rating) {
     const { uci, cp } = await this.#value(after(line))
     if (cp < hold) return null
-    const likely = await this.#gradeLikely(line, await this.predict(rating, line))
+    const likely = await this.#likelyMoves(line, rating)
     return chanceOfSlip(likely, move => move.uci === uci || move.cp >= hold) > HARD ? uci : null
+  }
+
+  // What players with a rating are likely to play outside the book, as [{ uci, chance, cp }].
+  #likelyMoves(line, rating) {
+    const id = [rating, ...line].join(' ')
+    if (!this.#likely.has(id)) this.#likely.set(id, this.predict(rating, line).then(chances => this.#gradeLikely(line, chances)))
+    return this.#likely.get(id)
   }
 
   async #gradeLikely(line, chances) {

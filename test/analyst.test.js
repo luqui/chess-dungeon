@@ -111,6 +111,17 @@ test('a hint is the best move where most players would miss all that hold, and o
   assert.equal(await hint(hanging, 80, 1600), 'e8e4')
 }))
 
+test('a hint that is asked for again needs no more searches', async () => {
+  let searches = 0
+  const engine = { grade: async (key, { only = [] }) => { searches++; return { ...Object.fromEntries(only.map(uci => [uci, 0])), d7d5: 300 } } }
+  const analyst = new Analyst(makeBook({}), engine, { predict: async () => ({ a7a6: 0.9, d7d5: 0.1 }) })
+  const ask = () => analyst.hint(['g2g4'], 150, 1100)
+  assert.equal(await ask(), 'd7d5')
+  const before = searches
+  assert.equal(await ask(), 'd7d5')
+  assert.equal(searches, before)
+})
+
 test('book moves earn one elo at most, and better moves that the book leaves out earn all of theirs', async () => {
   const next = {}
   const book = makeBook({
