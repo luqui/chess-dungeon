@@ -2,18 +2,6 @@ import { START, applyUci, turnOf } from './book.js'
 
 // How likely a cleared door is to be opened again, next to one that is not.
 const REVISIT = 0.25
-// How far ahead the plan looks, as lines can go round in circles.
-const PLANNED_PLIES = 60
-
-// The clearance of a plan, or of any wing in it.
-export function clearanceOf({ key, state, answers, final, rooms }) {
-  if (!answers) return rooms.reduce((sum, room) => sum + room.share * clearanceOf(room), 0)
-  const here = state === 'cleared' ? 1 : 0
-  const beyond = Math.max(final ? here : 0, ...rooms.map(clearanceOf))
-  return key === START ? beyond : (here + beyond) / 2
-}
-
-const isCleared = ({ state, rooms }) => !rooms.length && state === 'cleared'
 
 const keysAlong = line => {
   let key = START
@@ -35,11 +23,6 @@ const keysOf = history => [START, ...history.map(h => h.key)]
 //
 // A room that is not cleared gives its loot, if it holds any, unless there was a portal there or
 // on the way: nothing is learned by winning a won game.
-//
-// Clearance has a meaning in terms of an opponent who only opens doors, against the
-// best of the answers the trainee has given so far. In each room they stop with a chance
-// of one half, or else go on until there are no doors. Clearance is the chance that
-// they stop in a cleared room.
 export class Dungeon {
   constructor(quest, color, predict) { Object.assign(this, { quest, color, predict }) }
 
@@ -66,28 +49,10 @@ export class Dungeon {
   // Whether moves from a place earn elos. They do not from a portal on.
   pays(history) { return !keysOf(history).some(key => this.hasPortal(key)) }
 
-  // The rooms that the opponent leads to, nested as { uci, key, state, fallen, share, answers, final,
-  // rooms }, each entered by the move `uci`.
-  // - A room with `rooms` beyond it is a wing. They are the trainee's `answers` there,
-  //   or the opponent's open doors.
-  // - `final` marks a room with an answer that leaves the opponent no doors.
-  // - `share` is the chance of a door opening, once the trainee is there. Answers have 1.
-  // - `state` is 'cleared', 'entered' or 'dark'.
-  // - `fallen` tells whether a trip was lost there.
-  async plan() {
-    const plan = await this.#wing([], START, 1)
-    this.quest.save()
-    return plan
-  }
-
   // Remembers the rooms on the way to a place.
   enter(history) {
     const { rooms } = this.side
-    keysOf(history).forEach((key, i) => {
-      const room = (rooms[key] ??= { cleared: false, moves: [] })
-      const move = history[i]?.uci
-      if (move && turnOf(key) === this.color && !room.moves.includes(move)) room.moves.push(move)
-    })
+    for (const key of keysOf(history)) rooms[key] ??= { cleared: false }
     this.quest.save()
   }
 
@@ -167,7 +132,6 @@ export class Dungeon {
     const regained = this.reach(history, hasPortal)
     const here = keysOf(history).at(-1)
     side.rooms[here].cleared = true
-    side.fallen = side.fallen.filter(key => key !== here)
     this.quest.save()
     return regained
   }
@@ -187,8 +151,6 @@ export class Dungeon {
     const rooms = trip.filter(key => this.isCleared(key))
     if (lost) graves.push({ color: this.color, line: history.map(h => h.uci), rooms, elos: purse })
     for (const key of trip) side.rooms[key].cleared = false
-    const place = keysOf(history).at(-1)
-    if (place !== START && !side.fallen.includes(place)) side.fallen.push(place)
     quest.endTrip()
     quest.save()
     return { lost, elos: purse }
@@ -210,34 +172,7 @@ export class Dungeon {
       const moves = await this.predict(this.quest.strength, line)
       return Object.entries(moves).map(([uci, weight]) => ({ uci, weight }))
     }
-    return Promise.all(doors.map(async ([uci, p]) => {
-      const cleared = clearanceOf(await this.#wing([...line, uci], applyUci(key, uci).key, reach * p))
-      return { uci, weight: p * (1 - (1 - REVISIT) * cleared) }
-    }))
-  }
-
-  // The plan from a position on, reached with chance `reach`.
-  async #wing(line, key, reach, share = 1) {
-    const { rooms, fallen } = this.side
-    const room = rooms[key]
-    const answers = turnOf(key) === this.color
-    const wing = {
-      uci: line.at(-1) ?? null, key, share, answers, final: false, rooms: [], fallen: fallen.includes(key),
-      state: room?.cleared ? 'cleared' : room ? 'entered' : 'dark',
-    }
-    const entrance = key === START && !answers
-    if (!(room || entrance) || line.length >= PLANNED_PLIES) return wing
-    const beyond = (uci, chance, part) => this.#wing([...line, uci], applyUci(key, uci).key, chance, part)
-    if (answers) {
-      const rooms = await Promise.all(room.moves.map(uci => beyond(uci, reach, 1)))
-      wing.final = rooms.some(r => !r.rooms.length)
-      if (!wing.final || rooms.some(r => r.rooms.length)) wing.rooms = rooms
-      return wing
-    }
-    const doors = await this.#doors(line, key, reach)
-    const total = doors.reduce((sum, [, p]) => sum + p, 0)
-    wing.rooms = await Promise.all(doors.map(([uci, p]) => beyond(uci, reach * p, p / total)))
-    return wing
+    return doors.map(([uci, p]) => ({ uci, weight: this.isCleared(applyUci(key, uci).key) ? p * REVISIT : p }))
   }
 
   async #doors(line, key, reach) {

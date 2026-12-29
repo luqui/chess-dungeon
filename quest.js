@@ -14,7 +14,7 @@ export const HEARTS = 5
 
 // What is only known by one number of the rules.
 const ungraded = () => ({ replies: {}, repliesFor: null, merits: {}, best: {}, gradedFor: {} })
-const untouched = () => ({ rooms: {}, fallen: [], refuted: {}, ...ungraded() })
+const untouched = () => ({ rooms: {}, refuted: {}, ...ungraded() })
 
 // What the trainee has achieved in the dungeon, by whichever gate they went in. There is
 // one of them, so they are on one trip at a time, and have one level.
@@ -33,11 +33,10 @@ export class Quest {
     // - `graves` are where trips were lost with loot that is still there, as
     //   { color, line, rooms, elos }. The `rooms` are those that were cleared on the trip.
     // - `sides` has what the trainee knows as each colour: `rooms` maps positions to
-    //   { cleared, moves, portal }, with their moves there, and whether a portal opened. `fallen` lists
-    //   where trips were lost, and `refuted` maps positions to the moves that were refuted there. By
-    //   the `rules` with that number, `replies` caches predictions for the strength `repliesFor`. `merits`
-    //   maps positions to what the moves there deserve, as { uci: merit }, `best` to those tied for best,
-    //   and `gradedFor` to the strength that this holds for.
+    //   { cleared, portal }, where `portal` tells whether one opened there, and `refuted` maps them to
+    //   the moves that were refuted there. By the `rules` with that number, `replies` caches predictions
+    //   for the strength `repliesFor`. `merits` maps positions to what the moves there deserve, as
+    //   { uci: merit }, `best` to those tied for best, and `gradedFor` to the strength that this holds for.
     this.state = {
       level: 1, spent: 0, best: 0, away: null, trip: [], journey: null, hearts: HEARTS, points: 0,
       hoard: [], purse: [], graves: [], areHallsAnswered: true, sides: { w: untouched(), b: untouched() }, ...readSaved(storage),

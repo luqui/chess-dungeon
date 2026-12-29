@@ -26,7 +26,7 @@ function readElos(storage) {
   if (!saved && !COLORS.some(color => storage.getItem(formerKey(color)))) return null
   const old = saved ? withGraves(saved) : joined(COLORS.map(color => former(storage, color)))
   const whole = { spent: 0, best: 0, trip: [], away: null, graves: [], ...old }
-  whole.sides = Object.fromEntries(COLORS.map(color => [color, { rooms: {}, fallen: [], replies: {}, ...old.sides?.[color] }]))
+  whole.sides = Object.fromEntries(COLORS.map(color => [color, { rooms: {}, replies: {}, ...old.sides?.[color] }]))
   return withElos(whole.currency === 'elos' ? whole : exchanged(whole))
 }
 
@@ -65,7 +65,7 @@ function exchanged(state) {
 // Each colour used to have a dungeon of its own.
 function former(storage, color) {
   const saved = JSON.parse(storage.getItem(formerKey(color)) ?? '{}')
-  const it = { color, level: 1, rooms: {}, trip: [], journey: null, fallen: [], grave: null, best: 0, ...(saved.version || !saved.level ? saved : modernize(saved)) }
+  const it = { color, level: 1, rooms: {}, trip: [], journey: null, grave: null, best: 0, ...(saved.version || !saved.level ? saved : modernize(saved)) }
   // Levels were not always paid for with loot.
   const home = () => Object.keys(it.rooms).filter(key => it.rooms[key].cleared && !it.trip.includes(key) && hasLoot(color, key, it.rooms[key]))
   it.spent ??= it.level > 1 ? home().length : 0
@@ -74,7 +74,7 @@ function former(storage, color) {
 
 // Rooms used to be cleared by winning a game there.
 function modernize({ level, rooms }) {
-  const cleared = Object.entries(rooms ?? {}).map(([key, { won, moves }]) => [key, { cleared: won, moves }])
+  const cleared = Object.entries(rooms ?? {}).map(([key, { won }]) => [key, { cleared: won }])
   return { level, rooms: Object.fromEntries(cleared) }
 }
 
@@ -99,6 +99,6 @@ function joined(dungeons) {
     best: Math.max(...dungeons.map(d => d.best)),
     ...(trip && { away: trip.color, trip: trip.trip, journey: trip.journey }),
     graves: dungeons.filter(d => d.grave).map(({ color, grave }) => ({ color, ...grave })),
-    sides: Object.fromEntries(dungeons.map(({ color, rooms, fallen }) => [color, { rooms, fallen, replies: {} }])),
+    sides: Object.fromEntries(dungeons.map(({ color, rooms }) => [color, { rooms, replies: {} }])),
   }
 }
