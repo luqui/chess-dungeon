@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { ease } from '../blend.js'
 import { BAY, DOOR, FLOOR, HEAP, Halls, PITCH, STAIR, WALL, WIDEST } from '../halls.js'
 import { Walk, route } from '../walk.js'
-import { at, seeded } from './fixture.js'
+import { seeded } from './fixture.js'
 import { walker } from './walker.js'
 
 const WIDTH = 361
@@ -89,7 +90,6 @@ test('nobody ever jumps while they walk, wherever they are told to go next, and 
   const { castle, lines: whole } = walker(4, 20)
   const lines = whole.map(line => line.slice(0, 3))
   const halls = hallsOf(castle, lines)
-  const ease = t => t * t * (3 - 2 * t)
   const walk = new Walk(700)
   const middle = () => {
     const { from, to, part } = walk.place

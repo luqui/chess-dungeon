@@ -1,3 +1,4 @@
+import { clamp } from './blend.js'
 import { chanceOf, randomFrom } from './chance.js'
 
 // The sizes of a hall seen from the front: its wall, its floor, and the stair down to the next one.
@@ -20,7 +21,6 @@ const RISE = 4
 const REACH = 6
 const EDGE = 18
 
-const clamp = (x, low, high) => Math.min(high, Math.max(low, x))
 const chance = (name, line) => chanceOf(`${name} ${line.join(' ')}`)
 
 // Where the halls along lines of moves are. A line stands for the hall that it leads to. Each hall is one level below

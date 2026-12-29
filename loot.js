@@ -74,18 +74,15 @@ export function lootPile(elos) {
 }
 
 // Draws loot around a point, on a scale where a queen is `size` high.
-export function drawLoot(context, kind, x, y, size, alpha = 1) {
+export function drawLoot(context, kind, x, y, size) {
   const image = art.get(kind)
   if (!image) return
   const scale = size / (art.get('queen') ?? image).height
   const [width, height] = [image.width * scale, image.height * scale]
-  context.save()
-  context.globalAlpha = alpha
   context.drawImage(image, x - width / 2, y - height / 2, width, height)
-  context.restore()
 }
 
-export const drawHeap = (context, x, y, size, alpha) => drawLoot(context, HEAP, x, y, size, alpha)
+export const drawHeap = (context, x, y, size) => drawLoot(context, HEAP, x, y, size)
 
 export function lootIcon(kind) {
   const icon = document.createElement('img')

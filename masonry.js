@@ -46,6 +46,11 @@ export function textured(context, name, size, x = 0, y = 0, squash = 1) {
   return pattern
 }
 
+// Makes a canvas so large. One that is already keeps what was drawn on it.
+export function resize(canvas, width, height) {
+  if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height })
+}
+
 export function box(context, x, y, width, height, style) {
   context.fillStyle = style
   context.fillRect(x, y, width, height)
@@ -194,8 +199,7 @@ export class Light {
   // Dims all that was drawn by the light that `shine(context)` adds to the `dusk`, a fill for `width` by `height`.
   cast(context, { width, height, scale }, dusk, shine) {
     const canvas = this.#canvas
-    const size = [width, height].map(side => Math.max(1, Math.round(side * scale / 2)))
-    if (canvas.width !== size[0] || canvas.height !== size[1]) [canvas.width, canvas.height] = size
+    resize(canvas, ...[width, height].map(side => Math.max(1, Math.round(side * scale / 2))))
     const layer = canvas.getContext('2d')
     layer.setTransform(scale / 2, 0, 0, scale / 2, 0, 0)
     layer.globalCompositeOperation = 'source-over'
