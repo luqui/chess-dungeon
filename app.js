@@ -29,6 +29,7 @@ import { watchPointer } from './pointer.js'
 import { analysisUrl } from './record.js'
 import { RECOVERY_MOVES } from './refutation.js'
 import { connect } from './remote.js'
+import { remembered } from './remembered.js'
 import { drawSeal, sealFor } from './seal.js'
 import { Speaker } from './speaker.js'
 import { drawGate, drawNews, drawQuest } from './townview.js'
@@ -56,7 +57,7 @@ function startEngine() {
   return engine
 }
 
-const predict = connect(new Worker('maiaworker.js', { type: 'module' }))
+const predict = remembered(connect(new Worker('maiaworker.js', { type: 'module' })))
 const styleNamed = name =>
   name === STOCKFISH ? perfectStyle(book, analyst) : humanStyle(book, moves => predict(Number(name), moves))
 const levelNamed = name => (name === STOCKFISH ? RATINGS.length : RATINGS.indexOf(Number(name))) + 1
