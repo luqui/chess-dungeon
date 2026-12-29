@@ -17,6 +17,8 @@ const CLIMB = { pace: PITCH / STEP_MS, longest: 1800 }
 const OPENING_MS = 900
 // How long to wait between frames while nothing moves but the flames.
 const REST_MS = 70
+// How long the flames burn on once nothing else moves. Drawing them forever drains batteries.
+const BURN_MS = 5000
 const LONGEST_FRAME_MS = 50
 // How wide and how high a view is at its usual scale, and how high it is at least.
 const VIEW = { width: 361, height: 250, least: WALL + FLOOR + 8 }
@@ -55,6 +57,8 @@ export class HallsView {
   #highlight = null
   #frame = null
   #timer = null
+  // When the flames stop, or null while something else moves.
+  #stillAt = null
   #clock = 0
   #lastFrame = null
 
@@ -81,7 +85,7 @@ export class HallsView {
     this.#fit()
     this.#walk.go(shown.line, isElsewhere || matchMedia('(prefers-reduced-motion: reduce)').matches)
     this.halls = new Halls(shown.doorsOf, this.#walk.stops, line => ease(this.#portals.get(idOf(line)) ?? 0))
-    this.#request()
+    this.#stir()
   }
 
   // Takes the trainee from the first hall up the stair to town. Resolves once they are out of view, or at once if that cannot be seen.
@@ -90,7 +94,7 @@ export class HallsView {
     if (!this.view || matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve()
     return new Promise(arrive => {
       this.#ascent = { risen: 0, arrive }
-      this.#request()
+      this.#stir()
     })
   }
 
@@ -150,13 +154,13 @@ export class HallsView {
     const before = this.#standIn(hall)
     this.#posts.set(idOf(line), this.halls.beside(line, this.#postIn(hall)?.uci ?? null, direction))
     this.#away += before - this.#standIn(hall)
-    this.#request()
+    this.#stir()
     return this.facing
   }
 
   highlight(step) {
     this.#highlight = step
-    this.#request()
+    this.#stir()
   }
 
   // Finds the scale at which the view fits its place. `middle` and `foot` are where the hall is on the panel, which is
@@ -198,6 +202,12 @@ export class HallsView {
     return true
   }
 
+  // Has the map drawn from now on, until all is still again.
+  #stir() {
+    this.#stillAt = null
+    this.#request()
+  }
+
   #request() {
     if (this.#timer) clearTimeout(this.#timer)
     this.#timer = null
@@ -215,9 +225,10 @@ export class HallsView {
       this.#climb(passed)
       this.#clock = now / 1000
       this.#draw()
-      if (!this.#walk.isDone || this.#away || this.#ascent || isTurning) return this.#request()
+      if (!this.#walk.isDone || this.#away || this.#ascent || isTurning) return this.#stir()
       this.#lastFrame = null
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.#timer = setTimeout(() => this.#request(), REST_MS)
+      this.#stillAt ??= now + BURN_MS
+      if (now < this.#stillAt && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.#timer = setTimeout(() => this.#request(), REST_MS)
     })
   }
 

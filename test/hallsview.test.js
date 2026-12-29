@@ -5,7 +5,7 @@ import { walker } from './walker.js'
 
 // A page without a browser. What is drawn is thrown away, but for the texts, whose places are kept.
 function fakePage(panel) {
-  let [frame, now, texts] = [null, 0, []]
+  let [frame, timer, now, texts] = [null, null, 0, []]
   const gradient = { addColorStop() {} }
   function contextOf(canvas) {
     const stack = []
@@ -25,7 +25,7 @@ function fakePage(panel) {
   Object.assign(globalThis, {
     window: { devicePixelRatio: 1 }, document: { createElement: makeCanvas }, matchMedia: () => ({ matches: false }),
     ResizeObserver: class { observe() {} }, requestAnimationFrame: draw => { frame = draw; return 1 },
-    setTimeout: () => 1, clearTimeout: () => {},
+    setTimeout: (act, ms) => { timer = { act, at: now + ms }; return 1 }, clearTimeout: () => { timer = null },
   })
   const canvas = makeCanvas()
   return {
@@ -39,6 +39,24 @@ function fakePage(panel) {
         draw(now += 20)
       }
       return texts
+    },
+    // Lets time pass, with its timers. Returns how many frames were drawn.
+    pass(ms) {
+      let drawn = 0
+      for (const end = now + ms; now < end;) {
+        now += 20
+        if (timer?.at <= now) {
+          const { act } = timer
+          timer = null
+          act()
+        }
+        if (!frame) continue
+        const draw = frame
+        frame = null
+        draw(now)
+        drawn++
+      }
+      return drawn
     },
   }
 }
@@ -80,6 +98,23 @@ test('the map waits while its place on the page is hidden', () => {
     return page.run(300).length > 0
   }
   assert.deepEqual([clearing, boxAt(0, 0, 0, 0), clearing].map(drawnIn), [true, false, true])
+})
+
+test('the flames burn for a while after anything happens, and then the map costs nothing', () => {
+  const [panel, clearing] = SCREENS.phone
+  const page = fakePage(panel)
+  const view = new HallsView(page.element)
+  const { castle } = walker(1, 0)
+  const show = line => view.show({ line, castle, doorsOf: (moves, taken) => castle.doors(moves, taken), focus: { getBoundingClientRect: () => clearing } })
+  show([])
+  const stirs = { arrive: () => show(['a2a4']), sidle: () => view.sidle(1), point: () => view.highlight({ back: true }) }
+  for (const [name, stir] of Object.entries(stirs)) {
+    stir()
+    page.pass(2000)
+    assert.ok(page.pass(1000) > 5, `${name}: the flames burn`)
+    page.pass(20000)
+    assert.equal(page.pass(60000), 0, `${name}: all is still`)
+  }
 })
 
 test('on the way to town the trainee climbs out of view, step by step, and starts at the stair the next time', async () => {
