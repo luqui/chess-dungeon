@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { maia } from './fixture.js'
+import { maia, seeded } from './fixture.js'
 
 const reference = JSON.parse(readFileSync(new URL('maia-reference.json', import.meta.url)))
 
@@ -12,6 +12,23 @@ test('Maia gives the same probabilities as its reference implementation, also wh
     for (const [uci, p] of Object.entries(answers[i])) {
       assert.ok(Math.abs(p - policy[uci]) < 0.001, `${name}, ${rating}: ${uci} is ${p}, not ${policy[uci]}`)
     }
+  }
+})
+
+// The runtime mixes up runs that overlap, and shows it once they start at different times.
+test('Maia gives the same answers to callers who ask while it is busy with others', async () => {
+  const asked = reference.slice(0, 6)
+  const alone = []
+  for (const { rating, moves } of asked) alone.push(await maia(rating, moves))
+  for (const seed of [1, 2, 3]) {
+    const random = seeded(seed * 7919)
+    await Promise.all(Array.from({ length: 8 }, async () => {
+      for (let n = 0; n < 4; n++) {
+        for (let ticks = Math.floor(random() * 12); ticks--;) await null
+        const i = Math.floor(random() * asked.length)
+        assert.deepEqual(await maia(asked[i].rating, asked[i].moves), alone[i], `seed ${seed}, ${asked[i].name}`)
+      }
+    }))
   }
 })
 

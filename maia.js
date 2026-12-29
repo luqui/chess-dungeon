@@ -1,5 +1,6 @@
 import { Chess } from './vendor/chess.js/chess.js'
 import * as ort from './vendor/onnxruntime/ort.wasm.min.mjs'
+import { inTurn } from './inturn.js'
 
 ort.env.wasm.numThreads = 1
 
@@ -52,10 +53,11 @@ function softmax(scores) {
 // the moves of a game so far to { uci: probability } for the next one, between players so rated.
 export async function loadMaia(file) {
   const session = await ort.InferenceSession.create(new Uint8Array(file))
+  const infer = inTurn(inputs => session.run(inputs))
   return async (rating, moves) => {
     const { tokens, chess } = encode(moves)
     const elo = new ort.Tensor('float32', Float32Array.of(rating), [1])
-    const { policy } = await session.run({
+    const { policy } = await infer({
       tokens: new ort.Tensor('float32', tokens, [1, SQUARES, HISTORY * PLANES]), own: elo, other: elo,
     })
     const legal = chess.moves({ verbose: true })
