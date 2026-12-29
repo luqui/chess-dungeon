@@ -5,8 +5,7 @@ import { join } from 'node:path'
 import { Chess } from '../vendor/chess.js/chess.js'
 import { START, applyUci, keyOf, winPercent } from '../book.js'
 import { TOLERANCE } from './coverage.mjs'
-
-const readJsonl = path => readFileSync(path, 'utf8').trimEnd().split('\n').map(l => JSON.parse(l))
+import { readJsonl } from './jsonl.mjs'
 
 const [treePath, evalsPath, ecoDir, source] = process.argv.slice(2)
 const tree = readJsonl(treePath)

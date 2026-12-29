@@ -475,9 +475,8 @@ function renderStepper() {
   $('step-forward').disabled = !mayGoOn
   $('reviewed').textContent = captions.retry
   if (!review || outcome) return
-  const { at, uci, san } = game.reviewed
-  $('reviewed').textContent = `You played ${Math.floor(at / 2) + 1}${at % 2 ? '…' : '.'} ${san}`
-  markMove(uci, MARKER_TYPE.framePrimary)
+  $('reviewed').textContent = captions.reviewed(game.reviewed)
+  markMove(game.reviewed.uci, MARKER_TYPE.framePrimary)
 }
 
 function renderTree() {

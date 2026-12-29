@@ -1,6 +1,6 @@
 import { boardAt, other } from './book.js'
 import { BRILLIANT, GOOD, GREAT } from './merit.js'
-import { evalFor, limitFor, plural, colorName } from './wording.js'
+import { evalFor, limitFor, numbered, plural, colorName } from './wording.js'
 
 // Everything that the game says. A `title` names the state of play. A `detail` gives the
 // facts of it, or what to do. A `note` is about the last move. Evals are White's.
@@ -84,6 +84,7 @@ export const pointing = {
 export const captions = {
   found: (found, all) => `Good moves found here: ${found} of ${all}`,
   retry: 'Go back to try another move',
+  reviewed: ({ at, san }) => `You played ${numbered(at, san)}`,
   held: (held, all) => `Moves held: ${held} of ${all}`,
   progress: ({ home, goal }) => `${home} of ${goal} elos`,
   hearts: (left, all) => `Hearts: ${left} of ${all}`,
