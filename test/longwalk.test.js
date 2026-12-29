@@ -16,7 +16,7 @@ const lineOf = trip => trip.history.map(h => h.uci)
 // Someone in the first hall, with loot dropped at the ends of some lines. The opponent would answer by `replies`, by
 // the lines before them, and else by whatever they are asked to. `sharp` are the lines to danger.
 async function seeker(drops, { color = 'w', replies = {}, sharp = [], bad = [] } = {}) {
-  const [dungeon, explorer] = [new Dungeon(new Quest(memoryStorage()), color, async () => ({})), new Explorer(memoryStorage(), none)]
+  const [dungeon, explorer] = [new Dungeon(new Quest(memoryStorage()), color, async (rating, line) => { const reply = replies[line.join(' ')]; return reply ? { [reply]: 1 } : {} }), new Explorer(memoryStorage(), none)]
   for (const line of drops) {
     const history = historyOf(line)
     explorer.record(color, history)
@@ -124,13 +124,13 @@ test('an ambush stops who climbs where it leads', async () => {
   assert.deepEqual([lineOf(trip), trip.ambushes, trip.isInDanger, trip.outcome], [ambush, 1, true, null])
 })
 
-test('who climbs back into danger stops there', async () => {
+test('who has an answer to danger climbs out of it', async () => {
   const { trip, climb } = await seeker([], { sharp: [LINE.slice(0, 2)] })
   await trip.walk(LINE[0])
   await trip.walk(LINE[1])
   await trip.walk(LINE[2])
   await climb()
-  assert.deepEqual([lineOf(trip), trip.isInDanger, trip.outcome], [LINE.slice(0, 2), true, null])
+  assert.equal(trip.outcome.result, 'home')
 })
 
 test('who is told to stop does so in the next hall, either way, and may go on from there', async () => {

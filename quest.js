@@ -31,7 +31,7 @@ export class Quest {
     // - `hearts` is how many are left on this trip. They are all back in town.
     // - `points` are those of the multiplier, as in combo.js. Each trip starts without any.
     // - `graves` are where trips were lost with loot that is still there, as
-    //   { color, line, rooms, elos }.
+    //   { color, line, rooms, elos }. The `rooms` are those that were cleared on the trip.
     // - `sides` has what the trainee knows as each colour: `rooms` maps positions to
     //   { cleared, moves, portal }, with their moves there, and whether a portal opened. `fallen` lists
     //   where trips were lost, and `refuted` maps positions to the moves that were refuted there. By
@@ -40,7 +40,7 @@ export class Quest {
     //   and `gradedFor` to the strength that this holds for.
     this.state = {
       level: 1, spent: 0, best: 0, away: null, trip: [], journey: null, hearts: HEARTS, points: 0,
-      hoard: [], purse: [], graves: [], sides: { w: untouched(), b: untouched() }, ...readSaved(storage),
+      hoard: [], purse: [], graves: [], areHallsAnswered: true, sides: { w: untouched(), b: untouched() }, ...readSaved(storage),
     }
     for (const [color, side] of Object.entries(this.state.sides)) this.state.sides[color] = { ...untouched(), ...side }
     if (this.state.rules !== RULES) for (const side of Object.values(this.state.sides)) Object.assign(side, ungraded())
@@ -119,7 +119,6 @@ export class Quest {
     const isRecord = banked > this.best
     this.state.best = Math.max(banked, this.best)
     this.state.hoard.push(...elos)
-    for (const key of this.state.trip) this.side(this.away).rooms[key].cleared = true
     this.endTrip()
     const levels = Math.floor(this.progress.home / this.goal)
     const rose = levels > 0
