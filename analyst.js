@@ -1,4 +1,4 @@
-import { START, applyUci, boardAt, other } from './book.js'
+import { applyUci, boardAt, historyOf, other, positionAfter } from './book.js'
 import { MATE_CP } from './engine.js'
 import { GOOD, bestOf, meritOf } from './merit.js'
 
@@ -12,7 +12,7 @@ const HARD = 0.5
 // The chance of a move whose eval does not hold.
 const chanceOfSlip = (moves, holds) => moves.reduce((sum, move) => sum + (holds(move) ? 0 : move.chance), 0)
 
-const after = line => line.reduce((key, uci) => applyUci(key, uci).key, START)
+const after = line => positionAfter(historyOf(line))
 
 function passed(key) {
   const [placement, turn, castling] = key.split(' ')

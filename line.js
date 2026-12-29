@@ -1,4 +1,4 @@
-import { START, applyUci, boardAt } from './book.js'
+import { applyUci, boardAt, positionAfter } from './book.js'
 import { GameRecord } from './record.js'
 
 // A line of moves on the board, { from, uci, san, key }, that can be taken back.
@@ -11,7 +11,7 @@ export class Line {
     this.onMove = onMove
   }
 
-  get key() { return this.history.at(-1)?.key ?? START }
+  get key() { return positionAfter(this.history) }
   get length() { return this.history.length }
 
   // Whether the game is over by the rules, or by repetition.

@@ -13,7 +13,7 @@ export function makeBook(root) {
     }
   }
   add(START, root)
-  return new Book({ source: 'fixture', positions })
+  return new Book({ positions })
 }
 
 const places = new Map([['', START]])

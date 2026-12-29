@@ -1,12 +1,9 @@
-import { START, applyUci, turnOf } from './book.js'
+import { START, applyUci, historyOf, positionAfter, turnOf } from './book.js'
 
 // How likely a cleared door is to be opened again, next to one that is not.
 const REVISIT = 0.25
 
-const keysAlong = line => {
-  let key = START
-  return line.map(uci => (key = applyUci(key, uci).key))
-}
+const keysAlong = line => historyOf(line).map(({ key }) => key)
 const keysOf = history => [START, ...history.map(h => h.key)]
 
 // The dungeon as it is by the gate of one colour: the rooms that the colour can meet, and
@@ -78,7 +75,7 @@ export class Dungeon {
   // The moves from a place that would pay if they were played now, as { uci: merit }, as far as is known.
   offers(history) {
     if (!this.pays(history)) return {}
-    const key = keysOf(history).at(-1)
+    const key = positionAfter(history)
     return Object.fromEntries(Object.entries(this.merits(key) ?? {}).filter(([, merit]) => this.quest.unearned(key, merit).length))
   }
 
@@ -87,7 +84,7 @@ export class Dungeon {
   earn(history, uci) {
     this.quest.setOut(this.color)
     const merit = this.offers(history)[uci] ?? 0
-    const key = keysOf(history).at(-1)
+    const key = positionAfter(history)
     const { multiplier: times } = this.quest
     return { merit, isBest: this.isBest(key, uci), times, count: this.quest.earn(key, merit) }
   }
@@ -130,7 +127,7 @@ export class Dungeon {
   clear(history, hasPortal = false) {
     const { side } = this
     const regained = this.reach(history, hasPortal)
-    const here = keysOf(history).at(-1)
+    const here = positionAfter(history)
     side.rooms[here].cleared = true
     this.quest.save()
     return regained
@@ -142,9 +139,9 @@ export class Dungeon {
     this.quest.save()
   }
 
-  // Loses a trip at the end of a line. Resolves to { lost, elos }: how much loot went with
+  // Loses a trip at the end of a line. Returns { lost, elos }: how much loot went with
   // it, and which elos.
-  async die(history) {
+  die(history) {
     const { quest, side } = this
     const { carried: lost } = quest
     const { trip, purse, graves } = quest.state
@@ -158,14 +155,14 @@ export class Dungeon {
 
   // What the opponent is likely to answer at a place, however rarely the game gets there, as [{ uci, weight }].
   async likelyReplies(history) {
-    const replies = await this.#replies(history.map(h => h.uci), keysOf(history).at(-1))
+    const replies = await this.#replies(history.map(h => h.uci), positionAfter(history))
     return replies.map(([uci, weight]) => ({ uci, weight }))
   }
 
   // The opponent, as a style.
   style = async history => {
     const line = history.map(h => h.uci)
-    const key = keysOf(history).at(-1)
+    const key = positionAfter(history)
     const reach = await this.#reach(history)
     const doors = await this.#doors(line, key, reach)
     if (!doors.length) {

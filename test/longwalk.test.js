@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { START, boardAt } from '../book.js'
+import { START, boardAt, historyOf } from '../book.js'
 import { Castle } from '../castle.js'
 import { Dungeon } from '../dungeon.js'
 import { Expedition } from '../expedition.js'
@@ -10,7 +10,6 @@ import { Quest } from '../quest.js'
 import { at, makeBook, memoryStorage, seeded } from './fixture.js'
 
 const none = makeBook({})
-const historyOf = line => line.map((uci, i) => ({ from: at(...line.slice(0, i)), uci, key: at(...line.slice(0, i + 1)) }))
 const lineOf = trip => trip.history.map(h => h.uci)
 
 // Someone in the first hall, with loot dropped at the ends of some lines. The opponent would answer by `replies`, by

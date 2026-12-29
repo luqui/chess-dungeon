@@ -4,15 +4,11 @@ import { Dungeon } from '../dungeon.js'
 import { Quest } from '../quest.js'
 import { RATINGS, levelInfo, opponentAt } from '../levels.js'
 import { randomFrom } from '../chance.js'
-import { START, applyUci, boardAt, turnOf } from '../book.js'
+import { START, boardAt, historyOf, turnOf } from '../book.js'
 import { readFileSync } from 'node:fs'
 import { memoryStorage, seeded } from './fixture.js'
 
-const history = line => {
-  let key = START
-  return line.map(uci => { const from = key; key = applyUci(from, uci).key; return { from, uci, key } })
-}
-const after = line => line.length && history(line).at(-1).key
+const after = line => line.length && historyOf(line).at(-1).key
 // White always answers alike, and Black has the same few replies everywhere.
 const ANSWERS = ['e2e4', 'd2d3', 'a2a3', 'h2h3', 'c2c3', 'b2b3', 'f2f3', 'g2g3', 'a3a4', 'h3h4']
 const REPLIES = { a7a6: 0.5, b7b6: 0.3, c7c6: 0.15, d7d6: 0.05 }
@@ -36,9 +32,9 @@ async function lines(foe, line = [ANSWERS[0]], reach = 1) {
 // Whether a room had an elo, when rooms did.
 const holdsElo = key => randomFrom(`elo ${key}`)() < 0.5
 const storageAt = level => memoryStorage({ 'openings-dungeon': JSON.stringify({ level }) })
-const roomsOn = line => history(line).filter(h => turnOf(h.key) === 'w').map(h => h.key)
+const roomsOn = line => historyOf(line).filter(h => turnOf(h.key) === 'w').map(h => h.key)
 // The elos of the moves of one colour on a line, when each of them merits as many.
-const elosOn = (line, merit = 1, color = 'w') => history(line).filter(h => turnOf(h.from) === color)
+const elosOn = (line, merit = 1, color = 'w') => historyOf(line).filter(h => turnOf(h.from) === color)
   .flatMap(({ from }) => Array.from({ length: merit }, (_, i) => `${from} #${i + 1}`))
 // Earns by a move of some merit from a place, with no multiplier. Returns how many elos are new.
 function earn(dungeon, way, merit) {
@@ -48,7 +44,7 @@ function earn(dungeon, way, merit) {
 }
 // Plays a line with moves of some merit, which ends on safe ground. Returns how much was regained.
 function travel(dungeon, line, merit = 1) {
-  const way = history(line)
+  const way = historyOf(line)
   way.forEach(({ from }, i) => { if (turnOf(from) === dungeon.color) earn(dungeon, way.slice(0, i), merit) })
   return clearWay(dungeon, way)
 }
@@ -81,13 +77,13 @@ test('bringing home enough loot opens the next level', async () => {
 test('moves pay up to a portal, and on other ways', async () => {
   const dungeon = dungeonOf()
   const { line } = (await lines(dungeon.quest.opponent)).find(l => l.line.length >= 7)
-  const pays = plies => dungeon.pays(history(line.slice(0, plies)))
+  const pays = plies => dungeon.pays(historyOf(line.slice(0, plies)))
   assert.deepEqual([0, 2, 4, 6].map(pays), [true, true, true, true])
-  dungeon.clear(history(line.slice(0, 4)), true)
+  dungeon.clear(historyOf(line.slice(0, 4)), true)
   assert.deepEqual([0, 2, 4, 6].map(pays), [true, true, false, false])
-  dungeon.clear(history(line))
+  dungeon.clear(historyOf(line))
   assert.deepEqual(roomsOn(line.slice(0, 7)).map(key => dungeon.hasPortal(key)), [false, true, false], 'what is beyond is cleared all the same')
-  assert.ok(dungeon.pays(history([...line.slice(0, 2), 'g1f3', 'g8f6'])))
+  assert.ok(dungeon.pays(historyOf([...line.slice(0, 2), 'g1f3', 'g8f6'])))
 })
 
 test('a position pays for the best move found there, wherever its elos are', async () => {
@@ -105,8 +101,8 @@ test('a position pays for the best move found there, wherever its elos are', asy
         const { hoard, purse, graves } = quest.state
         const all = [...hoard, ...purse, ...graves.flatMap(g => g.elos)]
         assert.deepEqual(all.toSorted(), elosOn(['e2e4'], most))
-        dungeon.enter(history(['e2e4']))
-        await leave(dungeon, history(['e2e4', 'e7e5']))
+        dungeon.enter(historyOf(['e2e4']))
+        await leave(dungeon, historyOf(['e2e4', 'e7e5']))
       }
     }
   }
@@ -136,7 +132,7 @@ test('the rating of the trainee rises by each elo brought home, and meets that o
 test('a move pays its merit times the multiplier before it, which rises by what is new', async () => {
   const random = seeded(7919)
   const storage = memoryStorage()
-  const places = ['e2e4', 'd2d4', 'c2c4', 'g1f3', 'b1c3'].flatMap(first => ['a7a6', 'b7b6', 'c7c6', 'd7d6'].map(reply => history([first, reply])))
+  const places = ['e2e4', 'd2d4', 'c2c4', 'g1f3', 'b1c3'].flatMap(first => ['a7a6', 'b7b6', 'c7c6', 'd7d6'].map(reply => historyOf([first, reply])))
   let [points, expected, peak] = [0, 0, 0]
   const found = new Map()
   for (let i = 0; i < 200; i++) {
@@ -166,10 +162,10 @@ test('a move pays its merit times the multiplier before it, which rises by what 
 })
 
 test('the multiplier starts again after each trip, however it ends', async () => {
-  for (const end of [dungeon => dungeon.quest.goHome(), dungeon => dungeon.die(history(['e2e4', 'a7a6']))]) {
+  for (const end of [dungeon => dungeon.quest.goHome(), dungeon => dungeon.die(historyOf(['e2e4', 'a7a6']))]) {
     const storage = memoryStorage()
     const dungeon = dungeonOf(storage)
-    dungeon.clear(history(['e2e4', 'a7a6']))
+    dungeon.clear(historyOf(['e2e4', 'a7a6']))
     dungeon.quest.state.points = 9
     await end(dungeon)
     assert.deepEqual([dungeon.quest.multiplier, dungeonOf(storage).quest.points], [1, 0])
@@ -198,7 +194,7 @@ test('the trainee can be put on any level, even on a trip, and loses nothing by 
   const before = structuredClone(kept(quest.state))
   for (const number of [7, 1, 12, 3]) {
     dungeon.appraise(START, { merits: { e2e4: 1 }, best: ['e2e4'] })
-    await dungeon.style(history(['e2e4']))
+    await dungeon.style(historyOf(['e2e4']))
     quest.putOn(number)
     const now = dungeonOf(storage)
     assert.deepEqual(now.quest.level, levelInfo(number))
@@ -233,7 +229,7 @@ test('progress from when rooms held loot keeps its level, its rating and its pil
 test('halls of the opponent that were cleared by passing through are not any more, but the rooms of the trainee stay', () => {
   const line = ['e2e4', 'a7a6', 'd2d3']
   const dungeon = dungeonOf()
-  clearWay(dungeon, history(line))
+  clearWay(dungeon, historyOf(line))
   dungeon.quest.goHome()
   const { areHallsAnswered, ...older } = dungeon.quest.state
   const cleared = state => { const it = dungeonOf(memoryStorage({ 'openings-dungeon': JSON.stringify(state) })); return line.map((_, i) => it.isCleared(after(line.slice(0, i + 1)))) }
@@ -266,14 +262,14 @@ test('a lost trip takes its rooms with it, but not those brought home before', a
   dungeon.saveJourney({ line: second })
   travel(dungeon, first.slice(0, 3))
   travel(dungeon, second)
-  assert.equal((await dungeon.die(history(second))).lost, elosOn(second).length - 1, 'the first move was paid for')
+  assert.equal((await dungeon.die(historyOf(second))).lost, elosOn(second).length - 1, 'the first move was paid for')
   assert.deepEqual([clearedIn(dungeon), quest.carried, dungeon.journey], [before, 0, null])
   assert.ok(dungeon.side.rooms[roomsOn(second)[0]], 'the trainee still remembers them')
 })
 
 test('a room offers the moves that would earn more than was earned there, wherever the elos are now', async () => {
   const [line] = await apart()
-  const [here, key] = [history(line.slice(0, 2)), after(line.slice(0, 2))]
+  const [here, key] = [historyOf(line.slice(0, 2)), after(line.slice(0, 2))]
   const merits = { bad: 0, good: 1, best: 2, brilliant: 3 }
   const above = least => Object.fromEntries(Object.entries(merits).filter(([, merit]) => merit > least))
   const dungeon = dungeonOf()
@@ -297,9 +293,9 @@ test('grades and replies are kept, but not those from before the rules for them 
   const storage = memoryStorage()
   dungeonOf(storage).appraise(START, { merits: { e2e4: 2 }, best: ['e2e4'] })
   dungeonOf(storage).earn([], 'e2e4')
-  dungeonOf(storage).clear(history(['e2e4', 'a7a6']))
+  dungeonOf(storage).clear(historyOf(['e2e4', 'a7a6']))
   const again = dungeonOf(storage)
-  await again.style(history(['e2e4']))
+  await again.style(historyOf(['e2e4']))
   again.quest.save()
   assert.deepEqual([again.merits(START), again.isBest(START, 'e2e4')], [{ e2e4: 2 }, true])
   assert.ok(Object.keys(again.side.replies).length)
@@ -314,26 +310,26 @@ test('loot lost by dying waits at the place of death until the trainee gets ther
   const lose = async () => {
     const dungeon = dungeonOf()
     travel(dungeon, first)
-    await dungeon.die(history(first))
+    await dungeon.die(historyOf(first))
     return dungeon
   }
   const [count, more] = [elosOn(first).length, elosOn(second).length - 1]
 
   const back = await lose()
   assert.deepEqual([back.quest.state.hoard, back.quest.carried, back.graves], [[], 0, [{ line: first, loot: elosOn(first), count }]])
-  assert.deepEqual([...back.waysToGraves.keys()], history(first).map(h => h.key))
+  assert.deepEqual([...back.waysToGraves.keys()], historyOf(first).map(h => h.key))
   assert.equal(travel(back, second), 0, 'elsewhere there is nothing')
   assert.equal(travel(back, first), count)
   assert.deepEqual([back.graves, back.quest.carried], [[], count + more], 'they are at stake again')
   assert.equal(travel(back, first), 0, 'only once')
 
   const again = await lose()
-  assert.deepEqual(await again.die(history(second.slice(0, 2))), { lost: 0, elos: [] })
+  assert.deepEqual(await again.die(historyOf(second.slice(0, 2))), { lost: 0, elos: [] })
   assert.deepEqual(again.graves.map(g => g.count), [count], 'whoever dies with nothing leaves nothing, and takes nothing away')
   travel(again, second)
-  await again.die(history(second))
+  await again.die(historyOf(second))
   assert.deepEqual(again.graves.map(g => g.count), [count, more], 'there can be many')
-  assert.deepEqual(new Set(again.waysToGraves.keys()), new Set([...history(first), ...history(second)].map(h => h.key)))
+  assert.deepEqual(new Set(again.waysToGraves.keys()), new Set([...historyOf(first), ...historyOf(second)].map(h => h.key)))
 
   const home = await lose()
   travel(home, second.slice(0, 3))
@@ -360,7 +356,7 @@ test('loot is in one place at a time, and what was dropped is only picked up whe
       const context = `seed ${seed}, trip ${trip}`
       for (let i = 1; i <= depth; i++) {
         const [graves, carried, home] = [dungeon.graves, [...quest.state.purse], [...quest.state.hoard]]
-        const place = history(line.slice(0, 2 * i))
+        const place = historyOf(line.slice(0, 2 * i))
         const way = [START, ...place.map(h => h.key)]
         const [reached, others] = [true, false].map(is => graves.filter(g => way.includes(after(g.line)) === is))
         const merit = Math.floor(random() * 4)
@@ -387,7 +383,7 @@ test('loot is in one place at a time, and what was dropped is only picked up whe
       const [carried, home, graves] = [quest.state.purse, [...quest.state.hoard], dungeon.graves]
       if (random() < 0.5) {
         if (carried.length) cleared.set(line.slice(0, 2 * depth).join(), new Set(quest.state.trip.filter(key => dungeon.isCleared(key))))
-        assert.deepEqual(await dungeon.die(history(line.slice(0, 2 * depth))), { lost: carried.length, elos: carried }, context)
+        assert.deepEqual(await dungeon.die(historyOf(line.slice(0, 2 * depth))), { lost: carried.length, elos: carried }, context)
         assert.deepEqual(dungeon.graves.slice(0, graves.length), graves, `${context}: older piles stay`)
         assert.deepEqual(dungeon.graves.slice(graves.length).map(g => g.loot), carried.length ? [carried] : [], `${context}: all that was carried is dropped`)
         assert.deepEqual(quest.state.hoard, home, context)
@@ -409,7 +405,7 @@ test('loot that was destroyed when that was the rule is forgotten, and the pile 
   const saved = { currency: 'elos', level: 1, spent: 0, best: 0, away: null, trip: [], journey: null, grave: { color: 'w', line: line.slice(0, 4), rooms: [barren, held, won] }, sides: { w: { rooms, fallen: [], replies: {} }, b: { rooms: {}, fallen: [], replies: {} } } }
   const dungeon = dungeonOf(memoryStorage({ 'openings-dungeon': JSON.stringify(saved) }))
   assert.deepEqual(dungeon.graves.flatMap(g => g.loot), [held].filter(holdsElo))
-  assert.deepEqual([0, 2, 4, 6].map(plies => dungeon.pays(history(line.slice(0, plies)))), [true, true, true, false])
+  assert.deepEqual([0, 2, 4, 6].map(plies => dungeon.pays(historyOf(line.slice(0, plies)))), [true, true, true, false])
 })
 
 test('a run that brings home more elos than any before is a record', () => {
@@ -435,7 +431,7 @@ test('progress from when rooms were cleared by winning is kept', async () => {
 
 // As Black, the trainee always answers alike too.
 const blackLine = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5']
-const blackRooms = line => history(line).filter(h => turnOf(h.key) === 'b').map(h => h.key)
+const blackRooms = line => historyOf(line).filter(h => turnOf(h.key) === 'b').map(h => h.key)
 const gatesOf = (storage, goal) => {
   const quest = new Quest(storage, { goal })
   return { quest, white: new Dungeon(quest, 'w', replies), black: new Dungeon(quest, 'b', replies) }
@@ -445,7 +441,7 @@ test('both gates lead to one level and one hoard, but each has its own rooms', a
   const storage = memoryStorage()
   const { quest, white, black } = gatesOf(storage, 4)
   travel(white, blackLine.slice(0, 4))
-  assert.throws(() => black.clear(history(blackLine)), 'nobody is on both sides at once')
+  assert.throws(() => black.clear(historyOf(blackLine)), 'nobody is on both sides at once')
   assert.throws(() => black.saveJourney({ line: blackLine }))
   assert.equal((await quest.goHome()).rose, false)
   assert.ok(blackLine.every((_, i) => !black.isCleared(after(blackLine.slice(0, i + 1)))), 'what is clear as White is not as Black')
@@ -460,17 +456,17 @@ test('a trip and a grave belong to the gate they began at', async () => {
   white.saveJourney({ line: ['e2e4'] })
   assert.deepEqual([quest.away, white.journey, black.journey], ['w', { line: ['e2e4'] }, null])
   travel(white, blackLine.slice(0, 4))
-  await white.die(history(blackLine.slice(0, 4)))
+  await white.die(historyOf(blackLine.slice(0, 4)))
   assert.deepEqual([quest.away, white.graves[0].count, black.graves, black.waysToGraves.size], [null, 2, [], 0])
   assert.equal(travel(black, blackLine), 0)
   assert.deepEqual([white.graves[0].count, quest.carried], [2, 2], 'what lies on one side does not count on the other')
-  assert.deepEqual((await black.die(history(blackLine))).lost, 2)
+  assert.deepEqual((await black.die(historyOf(blackLine))).lost, 2)
   assert.deepEqual([white, black].map(d => d.graves.map(g => g.count)), [[2], [2]], 'the next death leaves it alone')
 })
 
 test('when each gate had its own dungeon, no loot is lost by joining them', async () => {
   const roomsOf = keys => Object.fromEntries(keys.map(key => [key, { cleared: true, moves: [] }]))
-  const [w, b] = [history(blackLine.slice(0, 4)).map(h => h.key), history(blackLine).map(h => h.key)]
+  const [w, b] = [historyOf(blackLine.slice(0, 4)).map(h => h.key), historyOf(blackLine).map(h => h.key)]
   const [mine, theirs] = [roomsOn(blackLine.slice(0, 4)), blackRooms(blackLine)]
   const open = (white, black) => gatesOf(memoryStorage({
     'openings-dungeon-w': JSON.stringify({ version: 2, ...white }), 'openings-dungeon-b': JSON.stringify({ version: 2, ...black }),
@@ -512,13 +508,13 @@ test('the opponent opens only the doors of the level, and those to rooms you hav
         const open = Object.entries(odds).filter(([, p]) => p * reach >= cutoff)
         const expected = open.map(([uci, p]) => [uci, p * (dungeon.isCleared(after([...before, uci])) ? 0.25 : 1)])
         asked = []
-        const weights = await dungeon.style(history(before))
+        const weights = await dungeon.style(historyOf(before))
         assert.deepEqual(weights.map(m => m.uci), expected.map(([uci]) => uci), `level ${number}, after ${before}`)
         weights.forEach(({ weight }, j) => assert.ok(Math.abs(weight - expected[j][1]) < 1e-3, `level ${number}, after ${before}`))
         assert.ok(asked.every(length => length <= n), 'it never looks beyond the doors')
         reach *= odds[line[n]]
       }
-      dungeon.clear(history(line.slice(0, 2 + 2 * Math.floor(random() * (line.length - 1) / 2))))
+      dungeon.clear(historyOf(line.slice(0, 2 + 2 * Math.floor(random() * (line.length - 1) / 2))))
     }
   }
 })
@@ -527,7 +523,7 @@ test('past the last door the opponent plays on like a person', async () => {
   const dungeon = dungeonOf()
   const [{ line }] = await lines(dungeon.quest.opponent)
   const expected = await replies(dungeon.quest.strength, line)
-  assert.deepEqual(Object.fromEntries((await dungeon.style(history(line))).map(m => [m.uci, m.weight])), expected)
+  assert.deepEqual(Object.fromEntries((await dungeon.style(historyOf(line))).map(m => [m.uci, m.weight])), expected)
 })
 
 test('progress from before refuted moves were remembered has none, and takes them', () => {
@@ -544,7 +540,7 @@ test('progress from before refuted moves were remembered has none, and takes the
 test('forgetting returns to an untouched first level', async () => {
   const storage = memoryStorage()
   const dungeon = dungeonOf(storage)
-  for (const { line } of await lines(dungeon.quest.opponent)) dungeon.clear(history(line))
+  for (const { line } of await lines(dungeon.quest.opponent)) dungeon.clear(historyOf(line))
   await dungeon.quest.goHome()
   dungeon.saveJourney({ line: ['e2e4'] })
   dungeon.quest.forget()
@@ -556,8 +552,8 @@ test('the dungeon goes by the rating with all that is carried, and what is known
   const storage = memoryStorage()
   const dungeon = dungeonOf(storage, (rating, line) => { asked.add(rating); return replies(rating, line) })
   const { quest } = dungeon
-  const ask = async line => { asked.clear(); await dungeon.style(history(line)); return [...asked] }
-  dungeon.enter(history(['e2e4', 'a7a6', 'd2d3']))
+  const ask = async line => { asked.clear(); await dungeon.style(historyOf(line)); return [...asked] }
+  dungeon.enter(historyOf(['e2e4', 'a7a6', 'd2d3']))
   dungeon.appraise(START, { merits: { e2e4: 2 } })
   let last = quest.opponent
   assert.deepEqual(await ask(['e2e4']), [RATINGS[0]])
@@ -574,7 +570,7 @@ test('the dungeon goes by the rating with all that is carried, and what is known
   }
   dungeon.appraise(START, { merits: { e2e4: 1 } })
   assert.deepEqual([dungeon.isGraded(START), dungeon.merits(START)], [true, { e2e4: 1 }])
-  await dungeon.die(history(['e2e4', 'a7a6']))
+  await dungeon.die(historyOf(['e2e4', 'a7a6']))
   assert.deepEqual([quest.strength, dungeon.isGraded(START)], [RATINGS[0], false], 'who drops the elos is weaker again')
 })
 
@@ -586,7 +582,7 @@ test('the opponent is surveyed once, even if the page is closed', async () => {
   const all = await lines(dungeon.quest.opponent)
   const survey = async dungeon => {
     const styles = []
-    for (const { line } of all) styles.push(await dungeon.style(history(line.slice(0, -2))))
+    for (const { line } of all) styles.push(await dungeon.style(historyOf(line.slice(0, -2))))
     return styles
   }
   const styles = await survey(dungeon)

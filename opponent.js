@@ -1,4 +1,4 @@
-import { START, applyUci, winPercent } from './book.js'
+import { applyUci, positionAfter, winPercent } from './book.js'
 
 // The most expected score (percent) that a perfect opponent gives up for variety.
 const VARIETY = 2
@@ -8,7 +8,6 @@ export function pickWeighted(items, weight, random) {
   return items.find(x => (r -= weight(x)) < 0) ?? items.at(-1)
 }
 
-const positionAfter = history => history.at(-1)?.key ?? START
 const byPopularity = moves => moves.map(({ uci, games }) => ({ uci, weight: games }))
 
 // Styles map a game's history to the moves they might play, as [{ uci, weight }].

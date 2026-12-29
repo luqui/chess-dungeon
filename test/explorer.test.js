@@ -2,13 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Explorer } from '../explorer.js'
 import { layoutTree } from '../treelayout.js'
-import { START, applyUci } from '../book.js'
+import { START, historyOf } from '../book.js'
 import { at, makeBook, memoryStorage } from './fixture.js'
 
-const history = (...line) => {
-  let key = START
-  return line.map(uci => { const from = key; key = applyUci(from, uci).key; return { from, uci, key } })
-}
+const history = (...line) => historyOf(line)
 const empty = makeBook({})
 
 test('games persist, counted separately for each colour', () => {

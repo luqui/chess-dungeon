@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { START, boardAt, turnOf } from '../book.js'
+import { START, boardAt, historyOf, turnOf } from '../book.js'
 import { Castle } from '../castle.js'
 import { Dungeon } from '../dungeon.js'
 import { Expedition } from '../expedition.js'
@@ -64,7 +64,7 @@ test('doors keep their order whatever the trainee learns, and it does not tell w
 test('a door tells what its move would be paid for, and that of a reply has no loot, whatever is in the room behind it', () => {
   const { castle, dungeon, explorer } = walker(1, 0)
   const line = ['e2e4', 'e7e5', 'g1f3', 'b8c6']
-  const history = line.map((uci, i) => ({ from: at(...line.slice(0, i)), uci, key: at(...line.slice(0, i + 1)) }))
+  const history = historyOf(line)
   explorer.record('w', history)
   dungeon.clear(history)
   const doorAt = (plies, uci) => castle.doors(line.slice(0, plies)).find(d => d.uci === uci)
@@ -153,7 +153,7 @@ test('each refuted move has a door that is marked, and refuting changes nothing 
 test('each door that leads to dropped loot tells how many levels down the nearest is, and no other does', async () => {
   const { castle: before, dungeon, explorer } = walker(5, 10)
   const line = ['e2e4', 'c7c5', 'g1f3', 'd7d6']
-  const history = line.map((uci, i) => ({ from: at(...line.slice(0, i)), uci, key: at(...line.slice(0, i + 1)) }))
+  const history = historyOf(line)
   explorer.record('w', history)
   dungeon.appraise(START, { merits: { e2e4: GREAT } })
   dungeon.earn([], 'e2e4')
