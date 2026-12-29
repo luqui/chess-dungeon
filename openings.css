@@ -34,7 +34,7 @@ button { cursor: pointer; }
 #talk button.primary, #result button.primary, dialog button.primary {
   background: var(--accent); border-color: var(--accent); color: #1b130a; font-weight: 600;
 }
-#talk #portal { background: var(--portal); border-color: var(--portal); color: #0d1a22; animation: glow 2s ease-in-out infinite alternate; }
+#talk #portal { background: var(--portal); border-color: var(--portal); color: #0d1a22; animation: glow 2s ease-in-out 4 alternate; }
 .icon {
   display: grid; place-items: center; width: 2.6rem; height: 2.6rem; padding: 0; border: 0; border-radius: 0.6rem;
   background: none; color: var(--dim);
