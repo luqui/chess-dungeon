@@ -145,7 +145,7 @@
       </select>
       <small>Losing this much is a mistake. Having it opens a portal.</small>
     </label>
-    <label>Hints when refuting
+    <label>Your mentor
       <select name="ahead">
         <option value="0">At your effective elo</option>
         <option value="100">100 points above</option>
@@ -153,7 +153,14 @@
         <option value="300">300 points above</option>
         <option value="400">400 points above</option>
       </select>
-      <small>You are shown a move if most players of this strength would miss it.</small>
+      <small>When you refute a mistake, you are shown the moves that most mentors would miss.</small>
+    </label>
+    <label>Mistakes that count
+      <select name="mistakes">
+        <option value="all">All of them</option>
+        <option value="punishable">What your mentor would punish</option>
+      </select>
+      <small>Any other costs no heart, but earns no elos.</small>
     </label>
     <label>Return to lost lines
       <select name="replay">

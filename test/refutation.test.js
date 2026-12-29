@@ -4,7 +4,7 @@ import { applyUci, boardAt, turnOf, winPercent } from '../book.js'
 import { randomFrom } from '../chance.js'
 import { givesAway } from '../judgement.js'
 import { Line } from '../line.js'
-import { RECOVERY_MOVES, Refutation } from '../refutation.js'
+import { RECOVERY_MOVES, Refutation, isPunishable } from '../refutation.js'
 import { seeded } from './fixture.js'
 
 // What comes of refuting a mistake with a move that leaves the refuting side at `kept`.
@@ -28,6 +28,24 @@ test('a refutation may give back up to half of what the mistake gave, or keep a 
       }
     }
   }
+})
+
+test('a mistake is punishable just when its refutation would not start with a hint', async () => {
+  const seen = new Set()
+  for (const advantage of [100, 200]) for (const best of [-150, 0, 300]) for (const cp of [-600, -300, 0]) {
+    if (!givesAway(winPercent(best), cp, advantage)) continue
+    // Players find a move that keeps less than this, or that is for those who are strong enough.
+    for (const found of [0, 120, 250]) for (const helper of [1000, 1400]) {
+      const analyst = { hint: async (moves, hold, rating) => (moves.join() === 'g2g4' && hold > found && rating < 1200 ? 'd7d5' : null) }
+      const mistake = { analyst, advantage, helper, line: new Line({ moves: ['g2g4'] }), best, cp }
+      const refutation = new Refutation(mistake)
+      await refutation.look()
+      const punishable = await isPunishable({ ...mistake, moves: ['g2g4'] })
+      assert.equal(punishable, !refutation.hint)
+      seen.add(punishable)
+    }
+  }
+  assert.equal(seen.size, 2)
 })
 
 test('each move of a refutation has its own hint, or none', async () => {

@@ -8,6 +8,14 @@ const MIN_RECOVERY_MOVES = 2
 // Winning this many pawns' worth of pieces shows what was wrong with the mistake.
 const DECISIVE_GAIN = 2
 
+// What the refuting side must keep: at least half of what the mistake gave it, or `advantage`.
+const holdAfter = ({ best, cp, advantage }) => Math.min(advantage, centipawns(100 - (winPercent(best) + winPercent(cp)) / 2))
+
+// Whether most players rated `helper` would find a move that holds after a mistake, the last of `moves`.
+// If not, its refutation starts with a hint.
+export const isPunishable = async ({ analyst, advantage, helper, moves, best, cp }) =>
+  !await analyst.hint(moves, holdAfter({ best, cp, advantage }), helper)
+
 // The trainee takes the other side and refutes their own mistake, the last move of
 // `line`, which brought them from `best` to `cp`.
 //
@@ -32,12 +40,10 @@ export class Refutation {
   #weakest = null
 
   constructor({ analyst, advantage, helper, line, best, cp }) {
-    const halfway = 100 - (winPercent(best) + winPercent(cp)) / 2
     const { san, uci } = line.history.at(-1)
     Object.assign(this, {
       analyst, helper, line, best, cp, san, uci, at: line.length - 1, done: false, lesson: null,
-      // The refuting side must keep at least half of what the mistake gave it.
-      hold: Math.min(advantage, centipawns(halfway)),
+      hold: holdAfter({ best, cp, advantage }),
     })
     this.#evals.push(-cp)
   }

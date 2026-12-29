@@ -23,8 +23,8 @@ function scripted({ evals = {}, theory = [], best = {}, stable = () => false, en
     hint: async () => hint,
   }
 }
-const start = ({ replies = [], ...script }) =>
-  new Game({ analyst: scripted(script), opponent: async () => replies.shift(), color: 'w', advantage: 200 })
+const start = ({ replies = [], forgiving, ...script }) =>
+  new Game({ analyst: scripted(script), opponent: async () => replies.shift(), color: 'w', advantage: 200, forgiving })
 
 test('a mistake gives away the set amount since the high point', () => {
   const from = cp => winPercent(cp)
@@ -70,6 +70,25 @@ test('a mistake comes with a hint if its refutation is hard to find', async () =
   const game = start({ evals: { g2g4: -250 }, hint: 'd7d5' })
   assert.equal(await game.play('g2g4'), 'mistake')
   assert.equal(game.recovery.hint, 'd7d5')
+})
+
+test('a mistake that is hard to punish is forgiven if the trainee wants that, and not held against later moves', async () => {
+  const exposed = at('g2g4', 'd7d5')
+  for (const [when, script] of Object.entries({
+    'at once': { evals: { g2g4: -250 } },
+    'by the reply': {},
+  })) {
+    const level = { [exposed]: -250, [at('g2g4', 'd7d5', 'a2a3', 'a7a6')]: -250 }
+    const begin = more => start({ replies: ['d7d5', 'a7a6'], best: level, ...script, ...more })
+    const isMistake = async game => [await game.play('g2g4'), game.recovery ? null : await game.reply()].includes('mistake')
+    assert.equal(await isMistake(begin({ hint: 'd7d5' })), true, when)
+    assert.equal(await isMistake(begin({ forgiving: true })), true, when)
+    const game = begin({ hint: 'd7d5', forgiving: true })
+    assert.equal(await isMistake(game), false, when)
+    assert.deepEqual([game.key, game.myTurn], [exposed, true], when)
+    assert.equal(await game.play('a2a3'), 'good', when)
+    assert.equal(await game.reply(), 'good', when)
+  }
 })
 
 test('failing to refute your own mistake loses, and shows the refutation', async () => {

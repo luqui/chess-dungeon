@@ -1,7 +1,7 @@
 import { START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
 import { givesAway } from './judgement.js'
 import { Line } from './line.js'
-import { Refutation } from './refutation.js'
+import { Refutation, isPunishable } from './refutation.js'
 
 // The smallest gain in expected score (percent) that counts as an improvement.
 const IMPROVEMENT = 1
@@ -12,7 +12,8 @@ const IMPROVEMENT = 1
 // each sets the high point anew.
 // - One move that loses it all is a mistake. The trainee takes the other side and
 //   must refute it (`recovery`) to take it back, with hints for moves that players rated
-//   `helper` would miss.
+//   `helper` would miss. When `forgiving`, a mistake that most of those players would not punish
+//   is played like any other move, and later ones are measured from there.
 // - Several moves are a slide. The trainee steps back through them (`review`) and
 //   must improve one, to continue from there.
 //
@@ -25,8 +26,8 @@ const IMPROVEMENT = 1
 export class Game {
   #high = { percent: 0, cp: null, at: 0 }
 
-  constructor({ analyst, opponent, color, advantage, helper, random = Math.random, onMove = () => {} }) {
-    Object.assign(this, { analyst, opponent, color, advantage, helper, random })
+  constructor({ analyst, opponent, color, advantage, helper, forgiving = false, random = Math.random, onMove = () => {} }) {
+    Object.assign(this, { analyst, opponent, color, advantage, helper, forgiving, random })
     this.onMove = onMove
     this.line = new Line({ onMove: () => this.onMove() })
     this.recovery = null
@@ -92,8 +93,8 @@ export class Game {
     if (winPercent(best) > this.#high.percent) this.#setHigh(best, this.line.history.length)
     this.#advance(uci, { best, reached: winPercent(cp), isTheory })
     if (isTheory) this.#setHigh(cp, this.line.length + 1)
-    if (isError) return this.line.isOver ? this.#end('lost', cp) : this.#punish(cp)
-    return this.#settle(cp, 'good')
+    if (isError && this.line.isOver) return this.#end('lost', cp)
+    return (isError && await this.#punish(cp)) || this.#settle(cp, 'good')
   }
 
   // Plays the opponent's move and takes stock. Same results as play(). A reply that
@@ -106,7 +107,9 @@ export class Game {
     const cp = await this.analyst.best(key)
     const mine = this.line.history.at(-1)
     if (mine) mine.reached = Math.min(mine.reached, winPercent(cp))
-    if (mine && !mine.isTheory && givesAway(this.#high.percent, cp, this.advantage)) return this.#punish(cp)
+    const isExposed = mine && !mine.isTheory && givesAway(this.#high.percent, cp, this.advantage)
+    const punishment = isExposed && await this.#punish(cp)
+    if (punishment) return punishment
     const stable = cp >= this.advantage && await this.analyst.isStable(key, this.advantage)
     this.#advance(uci)
     if (board.isCheckmate()) return this.#end('lost', cp)
@@ -120,7 +123,7 @@ export class Game {
 
   #setHigh(cp, at) { this.#high = { percent: winPercent(cp), cp, at } }
 
-  // The trainee's last move brought the eval down to `cp`.
+  // The trainee's last move brought the eval down to `cp`. Resolves to 'mistake', 'slide', or null if it is forgiven.
   async #punish(cp) {
     const last = this.line.history.at(-1)
     last.reached = winPercent(cp)
@@ -134,9 +137,13 @@ export class Game {
       this.review = review
       return 'slide'
     }
-    this.recovery = new Refutation({
-      analyst: this.analyst, advantage: this.advantage, helper: this.helper, line: this.line, best: last.best, cp,
-    })
+    const { analyst, advantage, helper, line } = this
+    const mistake = { analyst, advantage, helper, best: last.best, cp }
+    if (this.forgiving && !await isPunishable({ ...mistake, moves: line.history.map(h => h.uci) })) {
+      this.#setHigh(cp, line.length + 1)
+      return null
+    }
+    this.recovery = new Refutation({ ...mistake, line })
     await this.recovery.look()
     return 'mistake'
   }

@@ -154,7 +154,7 @@ test('whole games keep their promises, whatever the trainee plays', { timeout: 1
     for (let seed; (seed = seeds.shift());) {
       const random = seeded(seed * 7919)
       const analyst = new Analyst(book, engine, { nodes: 3000, predict: maia })
-      const game = new Game({ analyst, opponent: human, color: 'wb'[seed % 2], advantage: 200, helper: 1500, random })
+      const game = new Game({ analyst, opponent: human, color: 'wb'[seed % 2], advantage: 200, helper: 1500, forgiving: seed % 4 < 2, random })
       let mistakeAt = null
       let shown = null
       game.onMove = () => { shown = game.key }
@@ -192,6 +192,7 @@ test('whole games keep their promises, whatever the trainee plays', { timeout: 1
         }
         if (result === 'slide') assert.ok(game.review.moves.length > 1 && game.myTurn, context)
         seen.add(result)
+        if (result === 'mistake' && game.forgiving) assert.equal(game.recovery.hint, null, context)
         if (result === 'mistake') assert.ok(game.recovery && game.myTurn && shown === game.key, context)
         if (result === 'refuted') {
           assert.ok(game.paused && !game.myTurn, context)

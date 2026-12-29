@@ -2,7 +2,7 @@ import { START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
 import { MATE_CP } from './engine.js'
 import { endangers, givesAway } from './judgement.js'
 import { Line } from './line.js'
-import { Refutation } from './refutation.js'
+import { Refutation, isPunishable } from './refutation.js'
 
 // The chance that players of the trainee's strength go wrong, from which ground is unstable.
 const RISKY = 0.05
@@ -23,6 +23,7 @@ const RISKY = 0.05
 //   costs a heart, and the trainee must refute it (`recovery`) to take it back. Each slip in
 //   the refutation costs another heart, and is taken back at once. So does losing the edge by weak moves, which the trainee takes back.
 //   They get hints for moves that players rated `ahead` of the trainee's strength would miss.
+// - When `forgiving`, a mistake that most of those players would not punish is played like any other move.
 // - A mistake also lowers the multiplier of what moves earn. `hasDropped` tells whether the last move did.
 // - The trainee dies when no hearts are left, or when the game is lost on the board.
 // - A stable advantage opens a portal to town.
@@ -40,9 +41,9 @@ export class Expedition {
   #wasInDanger = false
 
   constructor({
-    analyst, dungeon, opponent, color, advantage, ahead = 0, random = Math.random, onMove = () => {}, onEnter = () => {}, onAppraise = () => {},
+    analyst, dungeon, opponent, color, advantage, ahead = 0, forgiving = false, random = Math.random, onMove = () => {}, onEnter = () => {}, onAppraise = () => {},
   }) {
-    Object.assign(this, { analyst, dungeon, opponent, color, advantage, ahead, random, onEnter, onAppraise })
+    Object.assign(this, { analyst, dungeon, opponent, color, advantage, ahead, forgiving, random, onEnter, onAppraise })
     const { line, mistake } = dungeon.journey ?? { line: [] }
     this.line = new Line({ moves: line })
     Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, earned: null, hasDropped: false, reclaimed: 0, ambushes: 0 })
@@ -85,7 +86,7 @@ export class Expedition {
     if (this.#isMistake(verdict)) verdict = await analyst.confirm(this.key, uci)
     const { best, cp } = verdict
     this.refuted = null
-    if (this.#isMistake(verdict) && !await this.#isGood(uci)) {
+    if (this.#isMistake(verdict) && !await this.#isGood(uci) && !await this.#isForgiven(uci, verdict)) {
       this.hasDropped = this.dungeon.quest.stumble()
       if (!this.dungeon.quest.hurt()) return this.#die(line.miss(uci, verdict))
       this.#save({ uci, best, cp })
@@ -246,13 +247,21 @@ export class Expedition {
 
   #isMistake({ best, cp, isTheory }) { return !isTheory && givesAway(winPercent(best), cp, this.advantage) }
 
+  // What players would have to be rated to punish mistakes without help.
+  get #helper() { return this.dungeon.quest.strength + this.ahead }
+
+  async #isForgiven(uci, { best, cp }) {
+    const { analyst, advantage, history } = this
+    const moves = [...history.map(h => h.uci), uci]
+    return this.forgiving && !await isPunishable({ analyst, advantage, helper: this.#helper, moves, best, cp })
+  }
+
   // Plays a mistake, and has the trainee refute it.
   #err({ uci, best, cp }) {
     const { analyst, advantage, line } = this
-    const helper = this.dungeon.quest.strength + this.ahead
     this.footing = null
     line.play(uci)
-    this.recovery = new Refutation({ analyst, advantage, helper, line, best, cp })
+    this.recovery = new Refutation({ analyst, advantage, helper: this.#helper, line, best, cp })
   }
 
   // Keeps the place, and any mistake there that is still to be refuted.
