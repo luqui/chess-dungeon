@@ -6,7 +6,9 @@ import { Expedition } from '../expedition.js'
 import { listenTo } from '../cues.js'
 import { standing } from '../voice.js'
 import { START, applyUci, boardAt, turnOf } from '../book.js'
-import { at, memoryStorage, seeded } from './fixture.js'
+import { Castle } from '../castle.js'
+import { Explorer } from '../explorer.js'
+import { at, makeBook, memoryStorage, seeded } from './fixture.js'
 
 // Everything is level and calm, but for the evals of `moves` and the `sharp` positions.
 // In `winning` positions the trainee stands at +3. Every move merits 1, but for those in `merits`, and bad ones.
@@ -545,6 +547,43 @@ test('checkmate ends a trip one way or the other', async () => {
   await trip.play('d8h4')
   assert.deepEqual([trip.theirTurn, trip.myTurn, trip.free, trip.footing.portal], [false, false, true, true])
   assert.equal(await trip.back(), 'back', 'the trainee may look around first')
+})
+
+// A game without repetitions that goes on for so many plies.
+function longGame(plies, random) {
+  const line = []
+  const seen = new Set()
+  let key = START
+  while (line.length < plies) {
+    const next = legal(key).map(uci => ({ uci, to: applyUci(key, uci).key })).filter(({ to }) => !seen.has(to) && !boardAt(to).isGameOver())
+    const { uci, to } = next[Math.floor(random() * next.length)]
+    line.push(uci)
+    seen.add(key = to)
+  }
+  return line
+}
+
+test('however deep the trainee is, danger can be answered, dropped loot picked up, and doors stay open', async () => {
+  const line = longGame(162, seeded(7919))
+  for (const deep of [20, 60, 62, 100, 160]) {
+    const storage = memoryStorage()
+    const explorer = new Explorer(memoryStorage(), makeBook({}))
+    const descend = async () => {
+      const it = start({ storage, sharp: [at(...line.slice(0, deep))], replies: async history => line[history.length] })
+      while (it.trip.history.length < deep) await (it.trip.myTurn ? it.trip.play(line[it.trip.history.length]) : it.trip.reply())
+      return it
+    }
+    const lost = await descend()
+    const { lost: count } = await lost.dungeon.die(lost.trip.history)
+    const { trip, dungeon } = await descend()
+    assert.deepEqual([trip.isInDanger, trip.reclaimed, dungeon.graves], [true, count, []], `ply ${deep}`)
+    await turn(trip, line[deep])
+    explorer.record('w', trip.history)
+    assert.equal(await climb(trip), 'back')
+    assert.deepEqual([trip.history.length, trip.free, trip.isInDanger], [deep, true, false], `ply ${deep}`)
+    const door = new Castle({ book: makeBook({}), dungeon, explorer, advantage: 200 }).doors(line.slice(0, deep)).find(d => d.uci === line[deep])
+    assert.deepEqual([door.isOpen, door.isCleared], [true, true], `ply ${deep}`)
+  }
 })
 
 test('closing the page keeps the place', async () => {

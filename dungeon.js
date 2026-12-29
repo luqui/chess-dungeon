@@ -2,7 +2,8 @@ import { START, applyUci, turnOf } from './book.js'
 
 // How likely a cleared door is to be opened again, next to one that is not.
 const REVISIT = 0.25
-const RECORDED_PLIES = 60
+// How far ahead the plan looks, as lines can go round in circles.
+const PLANNED_PLIES = 60
 
 // The clearance of a plan, or of any wing in it.
 export function clearanceOf({ key, state, answers, final, rooms }) {
@@ -82,7 +83,7 @@ export class Dungeon {
   // Remembers the rooms on the way to a place.
   enter(history) {
     const { rooms } = this.side
-    keysOf(history).slice(0, RECORDED_PLIES + 1).forEach((key, i) => {
+    keysOf(history).forEach((key, i) => {
       const room = (rooms[key] ??= { cleared: false, moves: [] })
       const move = history[i]?.uci
       if (move && turnOf(key) === this.color && !room.moves.includes(move)) room.moves.push(move)
@@ -145,7 +146,7 @@ export class Dungeon {
     this.quest.setOut(this.color)
     this.enter(history)
     const trip = this.#trip
-    const way = keysOf(history).filter(key => side.rooms[key])
+    const way = keysOf(history)
     const isNew = key => !this.isCleared(key) && !trip.has(key)
     const here = way.at(-1)
     if (hasPortal && isNew(here)) side.rooms[here].portal = true
@@ -165,7 +166,7 @@ export class Dungeon {
     const { side } = this
     const regained = this.reach(history, hasPortal)
     const here = keysOf(history).at(-1)
-    if (side.rooms[here]) side.rooms[here].cleared = true
+    side.rooms[here].cleared = true
     side.fallen = side.fallen.filter(key => key !== here)
     this.quest.save()
     return regained
@@ -225,7 +226,7 @@ export class Dungeon {
       state: room?.cleared ? 'cleared' : room ? 'entered' : 'dark',
     }
     const entrance = key === START && !answers
-    if (!(room || entrance) || line.length >= RECORDED_PLIES) return wing
+    if (!(room || entrance) || line.length >= PLANNED_PLIES) return wing
     const beyond = (uci, chance, part) => this.#wing([...line, uci], applyUci(key, uci).key, chance, part)
     if (answers) {
       const rooms = await Promise.all(room.moves.map(uci => beyond(uci, reach, 1)))

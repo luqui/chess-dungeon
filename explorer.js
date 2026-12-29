@@ -2,7 +2,6 @@ import { START, applyUci, turnOf } from './book.js'
 
 const STORAGE_KEY = 'openings-tree'
 const LEGACY_KEY = 'openings-progress'
-const RECORDED_PLIES = 60
 
 // What the trainee has explored, for each colour: `edges` counts the moves played
 // by either side at each position, `levels` holds the lowest level of opponent to
@@ -45,8 +44,7 @@ export class Explorer {
   // Records a game's history of { from, uci, key } from ply `start` onwards, against
   // an opponent of some level, and its result once it has one. Winning a game settles any loss along its way.
   record(color, history, { start = 0, result = null, level = null } = {}) {
-    const line = history.slice(0, RECORDED_PLIES)
-    for (const { from, uci } of line.slice(start)) {
+    for (const { from, uci } of history.slice(start)) {
       const moves = (this.edges(color)[from] ??= {})
       moves[uci] = (moves[uci] ?? 0) + 1
       if (level && turnOf(from) !== color) {
@@ -57,7 +55,7 @@ export class Explorer {
     if (result === 'won') {
       for (const { from } of history) if (this.ends(color)[from] === 'lost') delete this.ends(color)[from]
     }
-    if (result && line.length) this.ends(color)[line.at(-1).key] = result
+    if (result && history.length) this.ends(color)[history.at(-1).key] = result
     this.storage.setItem(STORAGE_KEY, JSON.stringify(this.trees))
   }
 }
