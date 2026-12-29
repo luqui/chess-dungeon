@@ -10,7 +10,7 @@ const LIKELY = 0.97
 const HARD = 0.5
 
 // The chance of a move whose eval does not hold.
-const chanceOfSlip = (moves, holds) => moves.reduce((sum, { uci, cp, chance }) => sum + (holds(cp, uci) ? 0 : chance), 0)
+const chanceOfSlip = (moves, holds) => moves.reduce((sum, move) => sum + (holds(move) ? 0 : move.chance), 0)
 
 const after = line => line.reduce((key, uci) => applyUci(key, uci).key, START)
 
@@ -37,7 +37,7 @@ export class Analyst {
 
   // The eval of a position, and the move that earns it.
   #value(key) {
-    if (!this.#values.has(key)) this.#values.set(key, this.#appraise(key, this.nodes))
+    if (!this.#values.has(key)) this.#values.set(key, this.#moves.get(key)?.then(([best]) => best) ?? this.#appraise(key, this.nodes))
     return this.#values.get(key)
   }
 
@@ -58,10 +58,9 @@ export class Analyst {
   // All moves that are graded in the book, or all there are. They are searched at once, so that
   // their evals can be compared.
   #allMoves(key) {
-    if (!this.#moves.has(key)) {
-      const known = this.book.moves(key)
-      this.#moves.set(key, known.length ? known : this.#search(key, { lines: boardAt(key).moves().length, nodes: 2 * this.nodes }))
-    }
+    const known = this.book.moves(key)
+    if (known.length) return known
+    if (!this.#moves.has(key)) this.#moves.set(key, this.#search(key, { lines: boardAt(key).moves().length, nodes: 2 * this.nodes }))
     return this.#moves.get(key)
   }
 
@@ -106,11 +105,16 @@ export class Analyst {
     return holds((await this.lines(key)).slice(0, ORDINARY_MOVES).at(-1).cp)
   }
 
-  // The chance that someone with a rating plays a move, outside the book, whose eval does not hold.
+  // The chance that someone with a rating plays a move, outside the book, whose eval does not hold, as
+  // `holds(cp, best)` tells. It looks into all moves at once where nothing is known yet, so that what is
+  // asked of the place next needs no search.
   async slips(line, holds, rating) {
+    const key = after(line)
+    if (!this.#values.has(key)) this.#allMoves(key)
     const id = [rating, ...line].join(' ')
     if (!this.#likely.has(id)) this.#likely.set(id, this.predict(rating, line).then(chances => this.#gradeLikely(line, chances)))
-    return chanceOfSlip(await this.#likely.get(id), holds)
+    const [likely, { cp: best }] = await Promise.all([this.#likely.get(id), this.#value(key)])
+    return chanceOfSlip(likely, ({ cp }) => holds(cp, best))
   }
 
   // The best move, if it keeps at least `hold` and most players with a rating would find no move
@@ -119,7 +123,7 @@ export class Analyst {
     const { uci, cp } = await this.#value(after(line))
     if (cp < hold) return null
     const likely = await this.#gradeLikely(line, await this.predict(rating, line))
-    return chanceOfSlip(likely, (reached, move) => move === uci || reached >= hold) > HARD ? uci : null
+    return chanceOfSlip(likely, move => move.uci === uci || move.cp >= hold) > HARD ? uci : null
   }
 
   async #gradeLikely(line, chances) {
@@ -132,8 +136,8 @@ export class Analyst {
       if (!this.#isTheory(key, uci)) likely.push({ uci, chance })
     }
     if (!likely.length) return []
-    const evals = await this.engine.grade(key, { lines: likely.length, nodes: this.nodes, only: likely.map(m => m.uci) })
-    return likely.map(move => ({ ...move, cp: evals[move.uci] }))
+    const moves = await (this.#moves.get(key) ?? this.#search(key, { lines: likely.length, nodes: this.nodes, only: likely.map(m => m.uci) }))
+    return likely.map(move => ({ ...move, cp: moves.find(({ uci }) => uci === move.uci).cp }))
   }
 
   // An advantage of `cp` is stable when it survives.

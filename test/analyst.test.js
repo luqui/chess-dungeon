@@ -58,6 +58,19 @@ test('the chance of a slip is how often people play moves that do not hold, othe
   assert.ok(all <= outside + 1e-6 && all >= outside - 0.03, `${all} of ${outside}`)
 }))
 
+test('one search outside the book tells the value of a place, its danger and what its moves merit', async () => {
+  const line = ['a2a4', 'h7h5', 'a4a5']
+  const cps = Object.fromEntries(boardAt(at(...line)).moves({ verbose: true }).map(({ lan }, i) => [lan, 40 - 10 * i]))
+  const searches = []
+  const engine = { grade: async (key, options) => { searches.push(options); return cps } }
+  const predict = async () => ({ [Object.keys(cps)[0]]: 0.6, [Object.keys(cps)[3]]: 0.4 })
+  const analyst = new Analyst(book, engine, { predict })
+  assert.equal(await analyst.slips(line, (cp, best) => cp === best, 1100), 0.4)
+  assert.equal(await analyst.best(at(...line)), 40)
+  await analyst.grades(line, 1100, 150)
+  assert.equal(searches.length, 1)
+})
+
 test('people often miss a trap that they could spring, but it does not endanger them', () => withEngine(async engine => {
   const analyst = new Analyst(book, engine, { nodes: 20000, predict: maia })
   const risks = async moves => {

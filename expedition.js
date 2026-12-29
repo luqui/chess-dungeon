@@ -202,8 +202,8 @@ export class Expedition {
   async #survey(line, key, isOver) {
     if (isOver) return { stable: true, portal: boardAt(key).isCheckmate(), cp: boardAt(key).isCheckmate() ? MATE_CP : 0 }
     const { analyst, advantage } = this
+    const stable = await analyst.slips(line, (cp, best) => !endangers(best, cp, advantage), this.dungeon.quest.strength) < RISKY
     const best = await analyst.best(key)
-    const stable = await analyst.slips(line, cp => !endangers(best, cp, advantage), this.dungeon.quest.strength) < RISKY
     return { stable, cp: best, portal: stable && best >= advantage && await analyst.isStable(key, advantage) }
   }
 
