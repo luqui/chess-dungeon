@@ -73,7 +73,7 @@ export const pointing = {
   home: { title: 'To town', detail: 'You climb the last stair.', tone: '' },
   portal: { title: 'Step through', detail: 'The portal takes you and your elos to town.', tone: 'good' },
   back: { title: 'Climb', detail: 'One hall closer to town.', tone: '' },
-  move: (san, isCleared) => ({ title: `Play ${san}`, detail: isCleared ? 'You have cleared this room.' : 'You have not cleared this room.', tone: '' }),
+  move: (san, isCleared) => ({ title: `Play ${san}`, detail: isCleared ? 'You have answered every good reply to it.' : 'There may be replies that you have not answered.', tone: '' }),
   reply: (san, isCleared) => ({ title: `Follow ${san}`, detail: isCleared ? 'You have cleared this room.' : 'You have not cleared this room.', tone: '' }),
   refuted: san => ({ title: `Play ${san}`, detail: 'You have refuted this move. It costs a heart again.', tone: 'bad' }),
   loot: depth => ({ title: 'To your elos', detail: `Go down ${plural(depth, 'level')}. You stop where the way parts, or if you are caught.`, tone: '' }),
@@ -149,7 +149,7 @@ export const gate = {
 export const rules = [
   'Loot the infinite dungeon of chess positions for precious elo.',
   "You earn elo when you make a move that's good for your level. But you have to bring it back to town. Make many good moves without making mistakes to increase your elo multiplier.",
-  'Go deeper in the dungeon by making moves, and climb back out by undoing them. You can roam freely until the opponent makes a threat. Then you have to neutralize the threat before you can keep walking.',
+  'Go deeper in the dungeon by making moves, and climb back out by undoing them. You can roam freely until the opponent makes a threat. Then you have to neutralize the threat before you can keep walking. To climb out, you need an answer to every good move they are likely to play there. A candle marks a door once you have cleared what is behind it.',
   "To get to town, climb back up and hope you aren't ambushed with a threat you can't handle. Or keep going down until you reach a winning position, and find a portal back to town.",
   'If you make a mistake, you lose a heart and start a battle. To win it, you have to refute the mistake: play the other side and show how they would punish it. Every mistake in the battle costs another heart. Lose all your hearts and you die: you drop your looted elo and wake up in town.',
 ]
