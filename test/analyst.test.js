@@ -111,6 +111,17 @@ test('a hint is the best move where most players would miss all that hold, and o
   assert.equal(await hint(hanging, 80, 1600), 'e8e4')
 }))
 
+test('a hint that is asked for again needs no more searches', async () => {
+  let searches = 0
+  const engine = { grade: async (key, { only = [] }) => { searches++; return { ...Object.fromEntries(only.map(uci => [uci, 0])), d7d5: 300 } } }
+  const analyst = new Analyst(makeBook({}), engine, { predict: async () => ({ a7a6: 0.9, d7d5: 0.1 }) })
+  const ask = () => analyst.hint(['g2g4'], 150, 1100)
+  assert.equal(await ask(), 'd7d5')
+  const before = searches
+  assert.equal(await ask(), 'd7d5')
+  assert.equal(searches, before)
+})
+
 test('book moves earn one elo at most, and better moves that the book leaves out earn all of theirs', async () => {
   const next = {}
   const book = makeBook({
@@ -143,7 +154,7 @@ test('whole games keep their promises, whatever the trainee plays', { timeout: 1
     for (let seed; (seed = seeds.shift());) {
       const random = seeded(seed * 7919)
       const analyst = new Analyst(book, engine, { nodes: 3000, predict: maia })
-      const game = new Game({ analyst, opponent: human, color: 'wb'[seed % 2], advantage: 200, helper: 1500, random })
+      const game = new Game({ analyst, opponent: human, color: 'wb'[seed % 2], advantage: 200, helper: 1500, forgiving: seed % 4 < 2, random })
       let mistakeAt = null
       let shown = null
       game.onMove = () => { shown = game.key }
@@ -181,6 +192,7 @@ test('whole games keep their promises, whatever the trainee plays', { timeout: 1
         }
         if (result === 'slide') assert.ok(game.review.moves.length > 1 && game.myTurn, context)
         seen.add(result)
+        if (result === 'mistake' && game.forgiving) assert.equal(game.recovery.hint, null, context)
         if (result === 'mistake') assert.ok(game.recovery && game.myTurn && shown === game.key, context)
         if (result === 'refuted') {
           assert.ok(game.paused && !game.myTurn, context)

@@ -25,11 +25,11 @@ function scripted({ moves = {}, merits = {}, theory = [], sharp = [], winning = 
     grades: async line => ({ merits: Object.fromEntries(boardAt(at(...line)).moves({ verbose: true }).map(({ lan }) => [lan, merits[lan] ?? (moves[lan] < 0 ? 0 : 1)])), best: [better] }),
   }
 }
-function start({ replies = [], color = 'w', storage = memoryStorage(), hearts, random, onMove, ahead, ...script } = {}) {
+function start({ replies = [], color = 'w', storage = memoryStorage(), hearts, random, onMove, ahead, forgiving, ...script } = {}) {
   const dungeon = new Dungeon(new Quest(storage), color, async () => ({}))
   if (hearts) dungeon.quest.state.hearts = hearts
   const opponent = Array.isArray(replies) ? async () => replies.shift() : replies
-  const trip = new Expedition({ analyst: scripted(script), dungeon, opponent, color, advantage: 200, ahead, random, onMove })
+  const trip = new Expedition({ analyst: scripted(script), dungeon, opponent, color, advantage: 200, ahead, forgiving, random, onMove })
   return { trip, dungeon, storage }
 }
 const turn = async (trip, uci) => { const result = await trip.play(uci); return result === 'good' ? trip.reply() : result }
@@ -458,6 +458,20 @@ test('a hint costs nothing beyond the mistake, and is there again after leaving 
   assert.deepEqual([resumed.recovery.hint, resumed.hearts], ['d7d5', HEARTS - 1])
 })
 
+test('a mistake that is hard to punish is forgiven if the trainee wants that, but earns nothing', async () => {
+  for (const forgiving of [false, true]) for (const hint of [null, 'd7d5']) {
+    const { trip, dungeon } = start({ replies: ['e7e5', 'b8c6'], moves: { g2g4: -250 }, hint, forgiving })
+    await turn(trip, 'e2e4')
+    const { carried, points } = dungeon.quest
+    const isForgiven = forgiving && !!hint
+    assert.equal(await trip.play('g2g4'), isForgiven ? 'good' : 'mistake')
+    assert.deepEqual([trip.hearts, !!trip.recovery, dungeon.quest.carried], [HEARTS - (isForgiven ? 0 : 1), !isForgiven, carried])
+    if (!isForgiven) continue
+    assert.deepEqual([trip.hasDropped, dungeon.quest.points], [false, points])
+    assert.equal(await trip.reply(), 'good', 'the game goes on')
+  }
+})
+
 test('a mistake that ends the game cannot be refuted', async () => {
   const line = ['e2e3', 'a7a5', 'd1h5', 'a8a6', 'h5a5', 'h7h5', 'h2h4', 'a6h6', 'a5c7', 'f7f6', 'c7d7', 'e8f7',
     'd7b7', 'd8d3', 'b7b8', 'd3h7', 'b8c8', 'f7g6']
@@ -500,7 +514,7 @@ test('whatever happens on random trips, the rules hold', async () => {
       best: async key => (key.length % 11 === 0 ? 300 : 0),
       slips: async line => risks.get(at(...line)) ?? risks.set(at(...line), random() < 0.6 ? 0 : 1).get(at(...line)),
       isStable: async () => random() < 0.5,
-      hint: async () => null,
+      hint: async () => pick([null, 'a2a3']),
       lines: async key => [{ uci: pick(legal(key)), cp: 0 }],
       grades: async line => ({ merits: Object.fromEntries(legal(at(...line)).map(uci => [uci, pick([0, 1, 2, 3])])) }),
     }
@@ -510,7 +524,7 @@ test('whatever happens on random trips, the rules hold', async () => {
     for (let n = 0; n < 6; n++) {
       let wasInDanger = false
       const trip = new Expedition({
-        analyst, dungeon, color, advantage: 200, random, opponent: async h => pick(legal(h.at(-1)?.key ?? START)),
+        analyst, dungeon, color, advantage: 200, forgiving: n % 2 === 1, random, opponent: async h => pick(legal(h.at(-1)?.key ?? START)),
         onMove: () => { if (!trip.recovery && !trip.outcome) assert.equal(trip.isInDanger, wasInDanger, 'a move alone does not change the danger') },
       })
       assert.equal(trip.key, START)

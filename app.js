@@ -70,6 +70,7 @@ settings.elements.opponent.value = savedSettings.opponent ?? '1600'
 settings.elements.replay.value = savedSettings.replay ?? '0.25'
 settings.elements.advantage.value = savedSettings.advantage ?? '150'
 settings.elements.ahead.value = savedSettings.ahead ?? '200'
+settings.elements.mistakes.value = savedSettings.mistakes ?? 'all'
 settings.elements.sound.value = savedSettings.sound ?? 'on'
 
 const speaker = new Speaker()
@@ -206,6 +207,7 @@ const maybeTowardLosses = color =>
 function playersOf(color, opponent) {
   return {
     analyst, color, advantage: Number(settings.elements.advantage.value), opponent,
+    forgiving: settings.elements.mistakes.value === 'punishable',
     onMove: () => { if (game?.color === color) render() },
   }
 }
