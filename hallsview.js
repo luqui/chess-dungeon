@@ -8,6 +8,7 @@ import {
   styleAt, textured, vortex, write,
 } from './masonry.js'
 import { BRILLIANT, GREAT } from './merit.js'
+import { Stills } from './stills.js'
 import { Walk } from './walk.js'
 
 export const STEP_MS = 700
@@ -33,6 +34,8 @@ const LARGEST = 1.6
 const BELOW = { least: FLOOR + 6, most: 76 }
 const SHARPEST = 2
 const DUSK = [69, 70, 94]
+// How wide the tiles of the earth around the halls are.
+const EARTH = 120
 const COLORS = { here: '#f3dcae', past: '#b09a74', way: '#ffe7b4', refuted: '#ff9d86', refutedPast: '#a5685c', shut: '#a9a2b8', shutPast: '#6f6a7e' }
 
 const idOf = line => line.join(' ')
@@ -49,6 +52,7 @@ const prefersStill = () => matchMedia('(prefers-reduced-motion: reduce)').matche
 export class HallsView {
   #walk = new Walk(STEP_MS)
   #light = new Light()
+  #stills = new Stills()
   #shown = null
   // The doors where the trainee stands, by halls. They are at the stair of any other.
   #posts = new Map()
@@ -254,7 +258,9 @@ export class HallsView {
     const zoom = mix(halls.zoomOf(from, this.view.width), halls.zoomOf(to, this.view.width), t)
     const { scale, density, width, middle, foot, panel } = this.#viewAt(zoom)
     const [a, b] = [halls.aim(from, width), halls.aim(to, width)]
-    const origin = { x: middle - mix(a.x, b.x, t), y: foot - mix(a.y, b.y, t) }
+    const pixels = scale * density
+    const [x, y] = [middle - mix(a.x, b.x, t), foot - mix(a.y, b.y, t)].map(at => Math.round(at * pixels) / pixels)
+    const origin = { x, y }
     const deepest = from.length > to.length ? from : to
     const isLeaving = deepest === from && from !== to
     const here = part < 0.5 ? from : to
@@ -272,18 +278,17 @@ export class HallsView {
     this.trainee = { x: origin.x + trainee.x, y: origin.y + trainee.y }
     const scene = { shown, here, origin, deepest, panel, trainee }
 
-    context.setTransform(scale * density, 0, 0, scale * density, 0, 0)
-    box(context, 0, 0, panel.width, panel.height, textured(context, 'mud', 120, origin.x, origin.y))
-    box(context, 0, 0, panel.width, panel.height, 'rgba(14,12,18,.72)')
+    context.setTransform(pixels, 0, 0, pixels, 0, 0)
     context.save()
     context.translate(origin.x, origin.y)
+    this.#drawEarth(origin, panel)
     for (const item of shown) this.#drawStairs(item, scene)
-    if (!shown[0].hall.line.length) this.#drawWayToTown(shown[0], origin)
+    if (!shown[0].hall.line.length) this.#drawWayToTown(shown[0])
     for (const item of shown) this.#drawChamber(item)
     for (const item of shown) this.#drawHall(item)
     context.restore()
     const dusk = `rgb(${DUSK.map(part => Math.round(part * lightOf(this.#glow).dusk)).join(',')})`
-    this.#light.cast(context, { ...panel, scale: scale * density }, dusk, layer => {
+    this.#light.cast(context, { ...panel, scale: pixels }, dusk, layer => {
       layer.translate(origin.x, origin.y)
       this.#shine(layer, scene)
     })
@@ -314,6 +319,32 @@ export class HallsView {
     return spotIn(lower, mix(bay.x, this.#standIn(lower), (way - 0.75) / 0.25))
   }
 
+  // Draws what `paint(context)` does within a box, which only depends on what is in `parts`.
+  #drawStill(parts, area, paint) {
+    const { scale, density } = this.view
+    this.#stills.draw(this.context, JSON.stringify(parts), scale * density, area, paint)
+  }
+
+  #drawEarth(origin, panel) {
+    const [width, height] = [panel.width, panel.height].map(side => Math.ceil(side / EARTH + 1) * EARTH)
+    const [x, y] = [origin.x, origin.y].map(at => -Math.ceil(at / EARTH) * EARTH)
+    const { context } = this
+    context.save()
+    context.translate(x, y)
+    this.#drawStill(['earth', width, height], { x: 0, y: 0, width, height }, still => {
+      box(still, 0, 0, width, height, textured(still, 'mud', EARTH))
+      box(still, 0, 0, width, height, 'rgba(14,12,18,.72)')
+    })
+    context.restore()
+  }
+
+  #drawSteps(from, to, style) {
+    const [left, right] = [Math.min(from.x, to.x), Math.max(from.x, to.x)]
+    const half = Math.max(from.width, to.width) / 2 + 2
+    this.#drawStill(['steps', from, to, style], { x: left - half, y: from.y, width: right - left + 2 * half, height: to.y - from.y + 1 },
+      still => steps(still, from, to, style))
+  }
+
   // The stairs that leave a hall. One that leads to no hall in view fades into the dark.
   #drawStairs({ hall, strength, style }, { shown }) {
     const { context } = this
@@ -323,17 +354,17 @@ export class HallsView {
       const top = { x, y: foot + FLOOR, width: 18 }
       const seen = next?.strength ?? 0
       context.globalAlpha = Math.min(1, strength * 1.6) * (1 - seen)
-      if (seen < 1) steps(context, top, { x, y: top.y + STAIR / 2, width: 18 }, { ...style, fade: 1 })
+      if (seen < 1) this.#drawSteps(top, { x, y: top.y + STAIR / 2, width: 18 }, { ...style, fade: 1 })
       context.globalAlpha = Math.min(1, strength * 1.6) * seen
-      if (seen) steps(context, top, { x: next.hall.bay.x, y: next.hall.y - WALL, width: 18 }, style)
+      if (seen) this.#drawSteps(top, { x: next.hall.bay.x, y: next.hall.y - WALL, width: 18 }, style)
     }
     context.globalAlpha = 1
   }
 
   // The stair from town ends in the first hall.
-  #drawWayToTown({ hall: { bay, y }, style }, origin) {
-    const top = Math.min(-origin.y, y - WALL - STAIR)
-    steps(this.context, { x: bay.x, y: top, width: 18 }, { x: bay.x, y: y - WALL, width: 18 }, style)
+  #drawWayToTown({ hall: { bay, y }, style }) {
+    const top = y - WALL - Math.max(STAIR, 1.5 * this.view.panel.height)
+    this.#drawSteps({ x: bay.x, y: top, width: 18 }, { x: bay.x, y: y - WALL, width: 18 }, style)
   }
 
   // The chamber of a portal comes out of the end of the hall while that opens. It is only there while the trainee is.
@@ -345,18 +376,28 @@ export class HallsView {
     const width = PORTAL.width * this.halls.portalAt(hall.line)
     const left = side > 0 ? portal.x - PORTAL.width / 2 : portal.x + PORTAL.width / 2 - width
     const { foot } = portal
+    const area = { x: left - 5, y: foot - WALL - 5, width: width + 10, height: WALL + FLOOR + 10 }
+    const paint = context => this.#paintChamber(context, { portal, hall, style, left, width })
     context.save()
     context.globalAlpha = Math.min(1, strength * 1.6) * presence
-    context.beginPath()
-    context.rect(left - 5, foot - WALL - 5, width + 10, WALL + FLOOR + 10)
-    context.clip()
+    if (width === PORTAL.width) this.#drawStill(['chamber', hall.line.length, portal, hall.x], area, paint)
+    else {
+      context.beginPath()
+      context.rect(area.x, area.y, area.width, area.height)
+      context.clip()
+      paint(context)
+    }
+    context.restore()
+  }
+
+  #paintChamber(context, { portal, hall, style, left, width }) {
+    const { foot } = portal
     box(context, left - 5, foot - WALL - 5, width + 10, WALL + FLOOR + 10, textured(context, 'brick', 46, portal.x, foot))
     box(context, left, foot - WALL, width, WALL, textured(context, style.stones[0], style.size, portal.x, foot))
     box(context, left, foot, width, FLOOR, textured(context, style.floor, style.tile, hall.x, foot, 0.62))
     shade(context, left, foot - WALL, width, WALL, [[0, 'rgba(4,3,8,.7)'], [0.4, 'rgba(4,3,8,.2)'], [1, 'rgba(4,3,8,.5)']])
     shade(context, left, foot, width, FLOOR, [[0, 'rgba(0,0,0,.6)'], [0.45, 'rgba(0,0,0,.05)'], [1, 'rgba(0,0,0,.45)']])
     arch(context, portal.x, foot, portal.width, DOOR.height, 3.5, 0)
-    context.restore()
   }
 
   #drawPortal(portal, open, isPointedAt) {
@@ -373,8 +414,20 @@ export class HallsView {
 
   #drawHall({ hall, strength, style, isWay }) {
     const { context } = this
-    const { sections, bay, doors, x: middle, side } = hall
+    const { sections, bay, doors, x, side, line } = hall
+    const way = doors.find(({ uci }) => isWay(uci))?.uci
+    const looks = doors.map(({ uci, x, foot, width, isOpen, isRefuted }) => [uci, x, foot, width, isOpen, isRefuted])
+    const [left, right] = [Math.min(...sections.map(({ from }) => from)), Math.max(...sections.map(({ to }) => to))]
+    const feet = sections.map(({ foot }) => foot)
+    const top = Math.min(...feet) - WALL - 5
     context.globalAlpha = Math.min(1, strength * 1.6)
+    this.#drawStill(['hall', line.length, x, side, bay, sections, looks, way], {
+      x: left - 5, y: top, width: right - left + 10, height: Math.max(...feet) + FLOOR + 5 - top,
+    }, still => this.#paintHall(still, hall, style, way))
+    context.globalAlpha = 1
+  }
+
+  #paintHall(context, { sections, bay, doors, x: middle, side, line }, style, way) {
     for (const { from, to, foot } of sections) {
       const frame = [from - 5, foot - WALL - 5, to - from + 10, WALL + FLOOR + 10]
       box(context, ...frame, textured(context, 'brick', 46, middle, foot))
@@ -398,13 +451,12 @@ export class HallsView {
     steps(context, { x: bay.x, y: bay.foot - WALL, width: 18 }, { x: bay.x, y: bay.foot + 6, width: 18 }, style)
     shade(context, bay.x - 11, bay.foot - WALL, 22, WALL, [[0, 'rgba(0,0,0,.75)'], [1, 'rgba(0,0,0,.1)']])
     for (const { uci, x, foot, width, isOpen, isRefuted } of doors) {
-      arch(context, x, foot, width, DOOR.height, 3, hall.line.length)
+      arch(context, x, foot, width, DOOR.height, 3, line.length)
       if (!isOpen && !isRefuted) shutDoor(context, style.door, x, foot, width, DOOR.height)
-      else if (isWay(uci)) openDoor(context, x, foot, width, DOOR.height, '#a85a1e', '#ffcf82')
+      else if (uci === way) openDoor(context, x, foot, width, DOOR.height, '#a85a1e', '#ffcf82')
       else openDoor(context, x, foot, width, DOOR.height, '#040305', '#24150c')
       if (isRefuted) boards(context, x, foot, width, DOOR.height)
     }
-    context.globalAlpha = 1
   }
 
   // Where the candle of a door is: beside it, towards the stair.

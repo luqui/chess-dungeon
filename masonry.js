@@ -1,4 +1,5 @@
 // What dungeons are drawn with, on canvases: stone, wood, lettering, and light.
+import { whenSeenAgain } from './stills.js'
 
 const TEXTURES = ['limestone', 'relics', 'plaster', 'brick', 'checker', 'flags', 'mud', 'door_oak', 'door_rot']
 const TEXTURE_SIZE = 320
@@ -34,12 +35,43 @@ export const loadMasonry = () => Promise.allSettled([
 
 export const lettering = size => `600 ${size}px ${FONT}`
 
+// The stone around the doors of a hall is pale where White is to move, and dark where Black is.
+const ARCHES = [
+  { name: 'pale brick', mode: 'screen', color: 'rgba(222,208,184,.55)' },
+  { name: 'dark brick', mode: 'multiply', color: 'rgb(80,76,86)' },
+]
+
+// Textures as they are drawn, by name. Phones are slow to draw from pictures and to blend colours, so that is done once.
+const tiles = new Map()
 const patterns = new Map()
+
+function makeTile(name) {
+  const tint = ARCHES.find(arch => arch.name === name)
+  const canvas = document.createElement('canvas')
+  resize(canvas, TEXTURE_SIZE, TEXTURE_SIZE)
+  const context = canvas.getContext('2d')
+  context.drawImage(images.get(tint ? 'brick' : name), 0, 0, TEXTURE_SIZE, TEXTURE_SIZE)
+  for (const { mode, color } of tint ? [{ mode: 'saturation', color: 'rgba(128,128,128,.7)' }, tint] : []) {
+    context.globalCompositeOperation = mode
+    box(context, 0, 0, TEXTURE_SIZE, TEXTURE_SIZE, color)
+  }
+  return canvas
+}
+
+// The tile of a texture, or null if its picture did not load.
+function tileOf(name) {
+  if (!images.has(ARCHES.some(arch => arch.name === name) ? 'brick' : name)) return null
+  if (!tiles.has(name)) tiles.set(name, makeTile(name))
+  return tiles.get(name)
+}
+
+whenSeenAgain(() => [tiles, patterns].forEach(made => made.clear()))
 
 // A texture as a fill, whose tiles are `size` wide and begin at a place.
 export function textured(context, name, size, x = 0, y = 0, squash = 1) {
-  if (!images.has(name)) return '#4a4038'
-  if (!patterns.has(name)) patterns.set(name, context.createPattern(images.get(name), 'repeat'))
+  const tile = tileOf(name)
+  if (!tile) return '#4a4038'
+  if (!patterns.has(name)) patterns.set(name, context.createPattern(tile, 'repeat'))
   const scale = size / TEXTURE_SIZE
   const pattern = patterns.get(name)
   pattern.setTransform(new DOMMatrix([scale, 0, 0, scale * squash, x, y]))
@@ -74,21 +106,11 @@ export function archway(context, x, foot, width, height) {
   context.closePath()
 }
 
-// The stone around the doors of a hall is pale where White is to move, and dark where Black is.
-const ARCHES = [['screen', 'rgba(222,208,184,.55)'], ['multiply', 'rgb(80,76,86)']]
-
 // Builds the arch around a doorway, `thick` on each side, in a hall at some depth.
 export function arch(context, x, foot, width, height, thick, depth) {
   archway(context, x, foot, width + 2 * thick, height + thick)
-  context.save()
-  const [mode, color] = ARCHES[depth % 2]
-  for (const [globalCompositeOperation, fillStyle] of [
-    ['source-over', textured(context, 'brick', 34, x, foot)], ['saturation', 'rgba(128,128,128,.7)'], [mode, color],
-  ]) {
-    Object.assign(context, { globalCompositeOperation, fillStyle })
-    context.fill()
-  }
-  context.restore()
+  context.fillStyle = textured(context, ARCHES[depth % 2].name, 34, x, foot)
+  context.fill()
   archway(context, x, foot, width, height)
   Object.assign(context, { strokeStyle: 'rgba(6,4,8,.8)', lineWidth: 1 })
   context.stroke()
@@ -108,7 +130,8 @@ export function shutDoor(context, name, x, foot, width, height) {
   archway(context, x, foot, width, height)
   context.save()
   context.clip()
-  if (images.has(name)) context.drawImage(images.get(name), x - width / 2, foot - height, width, height)
+  const tile = tileOf(name)
+  if (tile) context.drawImage(tile, x - width / 2, foot - height, width, height)
   box(context, x - width / 2, foot - height, width, height, 'rgba(8,6,14,.35)')
   context.restore()
 }

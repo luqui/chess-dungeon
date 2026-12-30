@@ -7,7 +7,7 @@ import { walker } from './walker.js'
 
 // A page without a browser. What is drawn is thrown away, but for the texts, whose places are kept, and the boxes.
 function fakePage(panel) {
-  let [frame, timer, now, texts, boxes] = [null, null, 0, [], []]
+  let [frame, timer, now, texts, boxes, made] = [null, null, 0, [], [], 0]
   const gradient = { addColorStop() {} }
   function contextOf(canvas) {
     const stack = []
@@ -24,7 +24,7 @@ function fakePage(panel) {
     }
     return new Proxy(known, { get: (own, name) => own[name] ?? (() => {}) })
   }
-  const makeCanvas = () => { const canvas = {}; canvas.getContext = () => (canvas.context ??= contextOf(canvas)); return canvas }
+  const makeCanvas = () => { made++; const canvas = {}; canvas.getContext = () => (canvas.context ??= contextOf(canvas)); return canvas }
   Object.assign(globalThis, {
     window: { devicePixelRatio: 1 }, document: { createElement: makeCanvas }, matchMedia: () => ({ matches: false }),
     ResizeObserver: class { observe() {} }, requestAnimationFrame: draw => { frame = draw; return 1 },
@@ -46,6 +46,8 @@ function fakePage(panel) {
     },
     // The boxes in the last frame, as { style, width }.
     get boxes() { return boxes },
+    // How many canvases there were ever.
+    get made() { return made },
     // Lets time pass, with its timers. Returns how many frames were drawn.
     pass(ms) {
       let drawn = 0
@@ -112,6 +114,24 @@ test('each door that pays gold has a line of it on its sill, which is longer for
   const [nothing, good, great] = [0, GOOD, GREAT].map(goldFor)
   assert.deepEqual([nothing.count, good.count, great.count], [0, castle.doors([]).length, castle.doors([]).length])
   assert.ok(good.width > 0 && good.width < 0.6 * great.width, `${good.width} and ${great.width}`)
+})
+
+test('what stands still is painted once, and not again on a way that was walked before', () => {
+  const [panel, clearing] = SCREENS.phone
+  const page = fakePage(panel)
+  const { castle } = walker(1, 0)
+  const show = showing(new HallsView(page.element), castle, clearing)
+  const wander = () => {
+    const before = page.made
+    for (const line of [[], ['a2a4'], ['a2a4', 'h7h5'], ['a2a4'], []]) {
+      show(line)
+      page.run(1500)
+    }
+    return page.made - before
+  }
+  assert.ok(wander() > 0)
+  wander()
+  assert.equal(wander(), 0)
 })
 
 test('the map waits while its place on the page is hidden', () => {
