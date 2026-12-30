@@ -264,3 +264,21 @@ test('on every screen each door is in the clear and does what its sign says, and
     }
   }
 })
+
+test('flames slow down before they rest, and go on from where they were', () => {
+  const [panel, clearing] = SCREENS.phone
+  const page = fakePage(panel)
+  const frames = []
+  const view = new HallsView(page.element, { onDraw: (now, seconds) => frames.push({ now, seconds }) })
+  const show = showing(view, walker(1, 0).castle, clearing)
+  show([])
+  page.pass(20000)
+  const speeds = frames.slice(1).map(({ now, seconds }, i) => (seconds - frames[i].seconds) * 1000 / (now - frames[i].now))
+  assert.ok(Math.max(...speeds) > 0.95 && speeds.at(-1) < 0.15, `from ${Math.max(...speeds)} to ${speeds.at(-1)}`)
+  speeds.slice(1).forEach((speed, i) => assert.ok(speed <= speeds[i] + 1e-6 && speeds[i] - speed < 0.2, `from ${speeds[i]} to ${speed}`))
+  const { seconds: rested } = frames.at(-1)
+  show(['a2a4'])
+  frames.length = 0
+  page.pass(200)
+  assert.ok(frames[0].seconds >= rested && frames[0].seconds - rested <= 0.1, `they jump by ${frames[0].seconds - rested} s`)
+})

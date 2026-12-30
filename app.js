@@ -96,7 +96,7 @@ $('board').append(sealed)
 
 const flame = new Flame()
 const lantern = new LanternView($('lantern'), flame)
-const hallsView = new HallsView($('map'), { flame, onDraw: now => lantern.draw(now) })
+const hallsView = new HallsView($('map'), { flame, onDraw: (now, seconds) => lantern.draw(now, seconds) })
 const gates = [...document.querySelectorAll('.gate')].map(element => ({
   element, color: element.dataset.color, map: new WarrenView(element.querySelector('.view')),
 }))

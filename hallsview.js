@@ -21,7 +21,11 @@ const OPENING_MS = 900
 const REST_MS = 70
 // How long the flames burn on once nothing else moves. Drawing them forever drains batteries.
 const BURN_MS = 5000
+// How long they take to slow down before they stop.
+const CALMING_MS = 1500
 const LONGEST_FRAME_MS = 50
+// How much the flames burn at most between two frames, however long they rested.
+const LONGEST_BURN_MS = 100
 // How wide and how high a view is at its usual scale, and how high it is at least.
 const VIEW = { width: 361, height: 250, least: WALL + FLOOR + 8 }
 const LARGEST = 1.6
@@ -59,13 +63,16 @@ export class HallsView {
   #timer = null
   // When the flames stop, or null while something else moves.
   #stillAt = null
+  // The time in seconds that the flames have burned for. It stands still while they rest.
   #clock = 0
+  #drawnAt = null
   #lastFrame = null
 
   // Where the feet of the trainee are on the panel, at the scale of the view.
   trainee = null
 
-  // The `flame` is that of the trainee's lantern. `onDraw` hears of each frame, by its time in milliseconds.
+  // The `flame` is that of the trainee's lantern. `onDraw` hears of each frame, by its time in milliseconds and how
+  // many seconds the flames have burned for.
   constructor(element, { flame = new Flame(), onDraw = () => {} } = {}) {
     Object.assign(this, { element, flame, onDraw })
     this.context = element.querySelector('canvas').getContext('2d')
@@ -222,14 +229,22 @@ export class HallsView {
       }
       const isTurning = this.#turnPortal(passed)
       this.#climb(passed)
-      this.#clock = now / 1000
+      this.#burn(now)
       this.#draw()
-      this.onDraw(now)
+      this.onDraw(now, this.#clock)
       if (!this.#walk.isDone || this.#away || this.#ascent || isTurning || !this.flame.isSettled(now)) return this.#stir()
       this.#lastFrame = null
       this.#stillAt ??= now + BURN_MS
       if (now < this.#stillAt && !prefersStill()) this.#timer = setTimeout(() => this.#request(), REST_MS)
     })
+  }
+
+  // Lets the flames burn on until now. They slow down before they stop.
+  #burn(now) {
+    const passed = Math.min(LONGEST_BURN_MS, now - (this.#drawnAt ?? now))
+    const speed = this.#stillAt === null ? 1 : clamp((this.#stillAt - now) / CALMING_MS, 0, 1)
+    this.#clock += passed * speed / 1000
+    this.#drawnAt = now
   }
 
   #draw() {
@@ -401,7 +416,7 @@ export class HallsView {
   // How danger throbs.
   get #pulse() { return 0.88 + 0.12 * Math.sin(this.#clock * 3) }
 
-  get #glow() { return this.flame.at(this.#clock * 1000).glow }
+  get #glow() { return this.flame.at(this.#drawnAt).glow }
 
   #shine(layer, { shown, trainee }) {
     const { isDanger } = this.#shown

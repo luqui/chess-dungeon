@@ -1,9 +1,16 @@
 import { mix } from './blend.js'
+import { chanceOf } from './chance.js'
 import { OUT, lightOf } from './flame.js'
 import { box, flicker, glow, resize } from './masonry.js'
 
 const IRON = ['#1b1714', '#6d6054', '#2a231d']
-const SPARKS = 7
+const SPARKS = 9
+// How long a spark glows, in seconds, and how far it rises. So few frames are drawn that anything faster would be seen to jump.
+const SPARK = { life: 3.2, rise: 7 }
+// Whatever turns by this each time never comes near where it just was.
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
+// How wide the light around a flame at its fullest is. It has to fit on the square.
+const HALO = 43
 const SHARPEST = 2
 // The lantern is drawn on a square with sides this long, around its flame.
 const SIZE = 120
@@ -40,16 +47,17 @@ export class LanternView {
     Object.assign(this, { canvas, flame, context: canvas.getContext('2d') })
   }
 
-  // Draws it as it is at a time in milliseconds.
-  draw(now) {
+  // Draws it as it is at a time in milliseconds, with a flame that has burned for so many `seconds`.
+  draw(now, seconds) {
     const { width } = this.canvas.getBoundingClientRect()
     if (!width) return
     const { context, canvas } = this
     const pixels = Math.round(width * Math.min(SHARPEST, window.devicePixelRatio || 1))
     resize(canvas, pixels, pixels)
     const { glow: strength, gutter } = this.flame.at(now)
-    const seconds = now / 1000
-    const wave = flicker(seconds, 0) * (1 - 0.45 * gutter * (0.5 + 0.5 * Math.sin(seconds * 31)))
+    const { magic } = lightOf(strength)
+    // A magical flame burns calmly.
+    const wave = mix(flicker(seconds, 0), 1 + 0.05 * Math.sin(seconds * 2.6), magic) * (1 - 0.45 * gutter * (0.5 + 0.5 * Math.sin(seconds * 31)))
     context.setTransform(pixels / SIZE, 0, 0, pixels / SIZE, pixels / 2, pixels / 2)
     context.clearRect(-SIZE / 2, -SIZE / 2, SIZE, SIZE)
     this.#drawBack()
@@ -74,7 +82,7 @@ export class LanternView {
     const size = mix(0.35, 1, Math.min(1, strength)) + 0.3 * magic
     context.save()
     context.globalCompositeOperation = 'lighter'
-    glow(context, 0, 2, 44 * reach * wave, rgb, 0.4 + 0.45 * Math.min(1, strength))
+    glow(context, 0, 2, HALO * reach, rgb, (0.38 + 0.42 * Math.min(1, strength)) * wave)
     glow(context, 0, 4, 17 * size, rgb, 0.8)
     context.translate(0, 11)
     drop(context, 6.5 * size, 20 * size * wave, `rgba(${rgb},.9)`)
@@ -88,11 +96,15 @@ export class LanternView {
     context.save()
     context.globalCompositeOperation = 'lighter'
     for (let i = 0; i < SPARKS; i++) {
-      const turn = seconds * (0.5 + 0.07 * i) + i * 2.4
-      const far = 21 + 4 * Math.sin(seconds * 0.9 + i * 1.7)
-      const shine = magic * (0.55 + 0.45 * Math.sin(seconds * 3 + i * 2))
-      glow(context, far * Math.cos(turn), 1 + far * Math.sin(turn), 5, rgb, shine)
-      glow(context, far * Math.cos(turn), 1 + far * Math.sin(turn), 1.6, '255,255,255', shine)
+      const age = seconds / SPARK.life + i / SPARKS
+      const part = age % 1
+      const born = i + SPARKS * Math.floor(age)
+      const turn = born * GOLDEN_ANGLE
+      const far = 19 + 9 * chanceOf(`spark ${born}`)
+      const [x, y] = [far * Math.cos(turn), 4 + far * Math.sin(turn) - SPARK.rise * part]
+      const shine = magic * Math.sin(Math.PI * part) ** 2
+      glow(context, x, y, 6, rgb, shine)
+      glow(context, x, y, 2, '255,255,255', shine)
     }
     context.restore()
   }
