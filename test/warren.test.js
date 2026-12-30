@@ -19,7 +19,7 @@ test('every hall that was found is in the picture once, and lower the deeper it 
   for (const { name, nodes, rooms, width, height, placeOf } of warrens) {
     assert.ok(height <= TALLEST, `${name}: ${height} high`)
     assert.deepEqual(rooms.flatMap(room => room.nodes.flatMap(n => n.members.map(m => m.key))).sort(), [...nodes.keys()].sort(), name)
-    for (const { key, parent } of nodes.values()) if (parent && placeOf(key) !== placeOf(parent.key)) assert.ok(placeOf(parent.key).foot < placeOf(key).top, `${name}: a stair leads down`)
+    for (const { key, parent } of nodes.values()) if (parent && placeOf(key) !== placeOf(parent.key)) assert.ok(placeOf(parent.key).bottom < placeOf(key).top, `${name}: a stair leads down`)
     for (const room of rooms) {
       assert.ok(room.x - room.width / 2 >= 0 && room.x + room.width / 2 <= width + 1e-6 && room.foot < height, name)
       for (const door of room.doors) assert.ok(Math.abs(door.x - room.x) + door.width / 2 <= room.width / 2 + 1e-6, `${name}: doors are in the wall`)
@@ -46,22 +46,61 @@ test('refuted moves are boarded up from afar too, in every hall that shows its d
   for (const { nodes: [{ key }], doors } of halls) assert.equal(doors.filter(d => d.isRefuted).length, dungeon.refuted(key).length)
 })
 
-test('rooms do not overlap, and stairs do not cross', () => {
+test('rooms do not overlap', () => {
   for (const { name, rooms } of warrens) {
     for (const row of Map.groupBy(rooms, room => room.row).values()) {
       row.forEach((room, i) => {
         const last = row[i - 1]
         if (!last) return
         assert.ok(room.x - last.x >= (room.width + last.width) / 2 - 1e-6, `${name}, row ${room.row}`)
-        assert.ok(room.stairs[0].x >= last.stairs.at(-1).x, name)
       })
     }
   }
 })
 
+test('rooms at the same depth are level, but for the deepest, which are only nearly so', () => {
+  let uneven = 0
+  for (const { name, rooms } of warrens) for (const [index, row] of Map.groupBy(rooms, room => room.row)) {
+    const feet = row.map(({ foot }) => foot)
+    const spread = Math.max(...feet) - Math.min(...feet)
+    if (index <= 2) assert.ok(spread < 1e-6, `${name}, row ${index}: ${spread} apart`)
+    else assert.ok(spread < (row[0].foot - row[0].top) / 2, `${name}, row ${index}: ${spread} apart`)
+    uneven = Math.max(uneven, spread)
+  }
+  assert.ok(uneven > 2)
+})
+
+// Where a flight of stairs is at some height.
+function acrossAt(path, y) {
+  const i = Math.max(1, path.findIndex(point => point.y >= y))
+  const [a, b] = [path[i - 1], path[i]]
+  return a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)
+}
+
+test('stairs lead from a door straight down to a room, without crossing', () => {
+  for (const { name, rooms, width } of warrens) for (const row of Map.groupBy(rooms, room => room.row).values()) {
+    const paths = row.flatMap(({ stairs, x, top, width: wide }) => stairs.map(stair => {
+      const end = stair.path.at(-1)
+      assert.ok(end.y === top && Math.abs(end.x - x) + stair.width / 2 <= wide / 2 + 1e-6, `${name}: a stair ends at its room`)
+      for (const point of stair.path) assert.ok(point.x - stair.width / 2 >= 0 && point.x + stair.width / 2 <= width, `${name}: a stair is in the picture`)
+      return stair.path
+    }))
+    paths.forEach((path, i) => {
+      path.slice(1).forEach((point, k) => assert.ok(point.y > path[k].y, `${name}: a stair leads down`))
+      assert.ok(path.slice(1).filter((point, k) => point.x !== path[k].x).length <= 1, `${name}: a stair leans once`)
+      const last = paths[i - 1]
+      if (!last) return
+      for (const { y } of [...path, ...last]) {
+        if (y < Math.max(path[0].y, last[0].y) || y > Math.min(path.at(-1).y, last.at(-1).y)) continue
+        assert.ok(acrossAt(path, y) >= acrossAt(last, y) - 1e-6, `${name}: stairs do not cross`)
+      }
+    })
+  }
+})
+
 test('a flight of stairs is as narrow as the door that it leaves and the room that it leads to, however wide that is', () => {
   for (const { name, rooms } of warrens) for (const { stairs, row, width } of rooms) for (const stair of stairs) {
-    const doors = rooms.filter(room => room.row === row - 1).flatMap(room => room.doors.filter(({ x }) => x === stair.x))
+    const doors = rooms.filter(room => room.row === row - 1).flatMap(room => room.doors.filter(({ x }) => x === stair.path[0].x))
     assert.ok(stair.width > 0 && stair.width <= Math.min(STAIR, width, ...doors.map(door => door.width)), `${name}, row ${row}: ${stair.width} wide`)
   }
 })
