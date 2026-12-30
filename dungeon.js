@@ -69,8 +69,10 @@ export class Dungeon {
     this.quest.save()
   }
 
-  // Whether a move was graded as tied for best.
-  isBest(key, uci) { return !!this.side.best[key]?.includes(uci) }
+  // The moves from a place that were graded as tied for best.
+  best(key) { return this.side.best[key] ?? [] }
+
+  isBest(key, uci) { return this.best(key).includes(uci) }
 
   // The moves from a place that would pay if they were played now, as { uci: merit }, as far as is known.
   offers(history) {

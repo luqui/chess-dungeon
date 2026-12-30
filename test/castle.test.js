@@ -48,6 +48,24 @@ function linesOf(fits, count) {
   return lines.filter(fits).slice(0, count)
 }
 
+test('a graded hall outside the book always has a door on: those of moves that merit something, or else a few of the best', () => {
+  const none = makeBook({})
+  const legal = boardAt(START).moves({ verbose: true }).map(m => m.lan)
+  const random = seeded(7919)
+  for (let round = 0; round < 200; round++) {
+    const dungeon = new Dungeon(new Quest(memoryStorage()), 'w', async () => ({}))
+    const castle = new Castle({ book: none, dungeon, explorer: new Explorer(memoryStorage(), none), advantage: 150 })
+    assert.deepEqual(castle.doors([]), [], 'nothing is known before it is graded')
+    const from = Math.floor(random() * legal.length)
+    const best = [...legal.slice(from), ...legal.slice(0, from)].slice(0, 1 + Math.floor(random() * 12))
+    const paying = round % 2 ? best.slice(0, 1 + Math.floor(random() * best.length)) : []
+    dungeon.appraise(START, { merits: Object.fromEntries(paying.map(uci => [uci, GOOD])), best })
+    const doors = castle.doors([])
+    assert.deepEqual(sorted(doors.map(uciOf)), sorted(paying.length ? paying.slice(0, 7) : best.slice(0, 3)))
+    for (const { isHidden, loot } of doors) assert.deepEqual([isHidden, loot], [true, paying.length ? GOOD : 0])
+  }
+})
+
 test('doors keep their order whatever the trainee learns, and it does not tell which moves are better', () => {
   const [novice, expert] = [walker(3, 1).castle, walker(3, 60).castle]
   let first = 0

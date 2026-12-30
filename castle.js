@@ -6,7 +6,8 @@ import { GOOD } from './merit.js'
 // The most replies that an opponent's hall has doors for, besides those that were seen.
 const REPLIES = 4
 // The most shut doors that a hall outside the book has, and those that it has in the book for moves that are not there.
-const MOST = { outside: 7, better: 3 }
+// Where no move deserves anything, it has some for the best.
+const MOST = { outside: 7, better: 3, unpaid: 3 }
 
 // Where a door is among the others of its hall. It depends on nothing else, so it tells nothing about the move.
 const orderOf = (key, uci) => chanceOf(`${uci} ${key}`)
@@ -35,7 +36,7 @@ export class Castle {
     const found = [...new Set([...this.found(key), ...taken])]
     const isMine = turnOf(key) === this.color
     const refuted = this.dungeon.refuted(key)
-    const shut = isMine ? this.#good(key, this.dungeon.merits(key)) : this.book.theory(key).length ? this.#likely(key) : this.guess(line)
+    const shut = isMine ? this.#toFind(key) : this.book.theory(key).length ? this.#likely(key) : this.guess(line)
     const offers = isMine ? this.dungeon.offers(history) : {}
     return [...new Set([...found, ...shut, ...refuted])].map(uci => {
       const { key: next, san } = applyUci(key, uci)
@@ -51,6 +52,11 @@ export class Castle {
     const [door, ...others] = this.doors(line).filter(d => d.depthOfGrave)
     if (!door || others.length || !door.isOpen || door.isRefuted) return null
     return door.uci
+  }
+
+  #toFind(key) {
+    const good = this.#good(key, this.dungeon.merits(key))
+    return good.length ? good : this.dungeon.best(key).slice(0, MOST.unpaid)
   }
 
   #good(key, merits) {
