@@ -54,7 +54,6 @@ test('evals in what is said are for the right side', () => {
   assert.match(textOf(standing(standings.Portal, true).detail), /−2\.5/)
   assert.match(textOf(standing(refuting(), true).detail), /\+0\.2 to −3\.6\. Play Black and stay below −1\.5/)
   assert.match(textOf(standing(standings.Refuted, true).detail), /−3\.3/)
-  assert.match(textOf(standing(standings['Advantage lost'], true).detail), /−0\.9.* below −1\.5/)
   assert.match(news({ result: 'home', via: 'portal', cp: 250, banked: 1 }, { color: 'b', level }).detail, /−2\.5/)
 })
 
@@ -74,7 +73,7 @@ test('a good move is praised by its merit, and a book move goes by its seal', ()
 test('where the picture shows how the trainee stands, nothing is written, and elsewhere no more than a title', () => {
   const written = title => ['title', 'detail'].filter(part => { const text = standing(standings[title], true)[part]; return text && !isPictured(text) })
   for (const title of ['Safe', 'Cleared', 'At the gate', 'Lantern low', 'Lantern out']) assert.deepEqual(written(title), [], title)
-  for (const title of ['Danger', 'Portal', 'White to move', 'Try again']) assert.deepEqual(written(title), ['title'], title)
+  for (const title of ['Danger', 'Portal', 'White to move', 'Try again', 'Refute Nxe5', 'Refuted']) assert.deepEqual(written(title), ['title'], title)
 })
 
 test('a trainee who dies is told where the elos lie, and that they stay there', () => {

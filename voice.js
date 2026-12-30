@@ -19,15 +19,15 @@ export function standing(game, isDungeon) {
   const { color, side, recovery, review, refuted, footing, free, history, stands } = game
   if (recovery?.done) {
     const { san, held, evals } = recovery
-    return { title: 'Refuted', tone: 'good', detail: `${san} was a mistake. After ${plural(held, 'move')} it is still ${evalFor(side, evals.at(-1))}.` }
+    return { title: 'Refuted', tone: 'good', detail: pictured(`${san} was a mistake. After ${plural(held, 'move')} it is still ${evalFor(side, evals.at(-1))}.`) }
   }
   if (recovery?.isSunk) {
-    return { title: 'Advantage lost', tone: 'bad', detail: `You are at ${evalFor(side, recovery.evals.at(-1))}, but had to stay ${limitFor(side, recovery.hold)}. Your moves gave too much away. Go back and find a better one.` }
+    return { title: 'Advantage lost', tone: 'bad', detail: 'Your moves gave too much away. Go back and find a better one.' }
   }
   if (recovery) {
     const { san, best, cp, hold, held, hint } = recovery
     const cause = held ? '' : `It took you from ${drop(color, best, cp)}. `
-    return { title: `Refute ${san}`, tone: 'bad', detail: `${cause}Play ${colorName(side)} and ${hint ? 'follow the arrow. This move is hard to find' : `stay ${limitFor(side, hold)}`}.` }
+    return { title: `Refute ${san}`, tone: 'bad', detail: pictured(`${cause}Play ${colorName(side)} and ${hint ? 'follow the arrow. This move is hard to find' : `stay ${limitFor(side, hold)}`}.`) }
   }
   if (review) {
     const { moves, highCp, cp } = review

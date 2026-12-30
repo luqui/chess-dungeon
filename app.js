@@ -36,6 +36,7 @@ import { connect } from './remote.js'
 import { remembered } from './remembered.js'
 import { drawSeal, placeOfSeal, sealFor } from './seal.js'
 import { Speaker } from './speaker.js'
+import { spinTo } from './spin.js'
 import { StakeView } from './stakeview.js'
 import { drawGate, drawNews, drawQuest } from './townview.js'
 import { drawTree } from './treeview.js'
@@ -45,6 +46,7 @@ import { WarrenView } from './warrenview.js'
 import { evalFor, isPictured, moveText, textOf } from './wording.js'
 
 const REPLY_DELAY_MS = 250
+const REPLAY_DELAY_MS = 350
 // How likely each reply is to lead towards dropped loot, where one does.
 const GRAVE_PULL = 0.8
 const STOCKFISH = 'Stockfish'
@@ -80,6 +82,7 @@ settings.elements.advantage.value = savedSettings.advantage ?? '150'
 settings.elements.ahead.value = savedSettings.ahead ?? '200'
 settings.elements.mistakes.value = savedSettings.mistakes ?? 'punishable'
 settings.elements.sound.value = savedSettings.sound ?? 'on'
+settings.elements.turning.value = savedSettings.turning ?? 'on'
 
 const speaker = new Speaker()
 speaker.isOn = settings.elements.sound.value === 'on'
@@ -123,6 +126,9 @@ let saved
 let busy = false
 // Whether the trainee has turned the board around.
 let isFlipped = false
+// The side at the bottom of the board, once it `hasTurned`.
+let facing = board.getOrientation()
+let hasTurned = Promise.resolve()
 
 const pick = list => list[Math.floor(Math.random() * list.length)]
 
@@ -326,6 +332,7 @@ async function follow(current, result) {
   }
   if (game !== current) return
   render()
+  if (result === 'mistake') await showAgain(current.history.at(-1))
   if (dungeon) lookAhead(current)
 }
 
@@ -377,6 +384,26 @@ function place(history) {
   if (cue) speaker.play(cue)
 }
 
+// In a battle the trainee may sit on the other side of the board.
+function sideAtBottom() {
+  const side = settings.elements.turning.value === 'on' ? game.side : game.color
+  return isFlipped ? other(side) : side
+}
+
+function face(side) {
+  if (side === facing) return
+  facing = side
+  hasTurned = placed ? spinTo(board, $('board'), side) : board.setOrientation(side)
+}
+
+// Shows a mistake once more from where the trainee sits now, who is to refute it.
+async function showAgain({ from, key }) {
+  await hasTurned
+  board.setPosition(from)
+  await wait(REPLAY_DELAY_MS)
+  await board.setPosition(key, true)
+}
+
 function announce() {
   hear().forEach(cue => speaker.play(cue))
 }
@@ -404,8 +431,7 @@ function render() {
     })
     document.body.style.setProperty('--hue', levelInfo(levelReached(history)).hue)
   }
-  const facing = isFlipped ? other(game.color) : game.color
-  if (board.getOrientation() !== facing) board.setOrientation(facing)
+  face(sideAtBottom())
   board.setPosition(key, !wasPreviewed)
   place(history)
   drawSeal(sealed, remark.seal ?? null, facing)
@@ -420,6 +446,7 @@ function render() {
     drawArrow(ARROW_TYPE.danger, lesson.played)
     drawArrow(ARROW_TYPE.success, lesson.better)
   }
+  if (recovery?.held === 0 && !outcome) drawArrow(ARROW_TYPE.danger, recovery)
   if (recovery?.hint && !outcome) drawArrow(ARROW_TYPE.success, { uci: recovery.hint })
   $('go-back').hidden = !game.paused
 
@@ -513,7 +540,7 @@ function renderStepper() {
 function sourceOfElos() {
   const last = placed?.at(-1)
   if (!last || turnOf(positionAfter(placed.slice(0, -1))) !== game.color) return null
-  const { x, y } = placeOfSeal(last.uci.slice(2, 4), board.getOrientation())
+  const { x, y } = placeOfSeal(last.uci.slice(2, 4), facing)
   const { left, top, width } = $('board').getBoundingClientRect()
   return { x: left + (x * width) / 8, y: top + (y * width) / 8 }
 }
@@ -867,7 +894,7 @@ settings.addEventListener('change', ({ target }) => {
   }
   storage.setItem(SETTINGS_KEY, JSON.stringify(Object.fromEntries(new FormData(settings))))
   if (target.name === 'sound') speaker.isOn = target.value === 'on'
-  else restart()
+  else if (target.name === 'turning') { if (game) render() } else restart()
 })
 
 const { away } = quest
