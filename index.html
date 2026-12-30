@@ -177,6 +177,19 @@
       <button id="load-copy" type="button">Load a copy</button>
       <input id="copy" type="file" accept=".json,application/json" hidden>
     </fieldset>
+    <fieldset id="full-game" hidden>
+      <legend>The full game</legend>
+      <button class="get" type="button"></button>
+      <label class="paid">Dungeon
+        <select class="dungeons"></select>
+      </label>
+      <button class="new paid" type="button">New&hellip;</button>
+      <button class="rename paid" type="button">Rename&hellip;</button>
+      <button class="delete paid" type="button">Delete&hellip;</button>
+      <p class="who account"></p>
+      <button class="sign-out account" type="button">Sign out</button>
+      <button class="forget account" type="button">Delete account&hellip;</button>
+    </fieldset>
     <fieldset id="testing">
       <legend>Testing</legend>
       <label>Your level
@@ -188,6 +201,14 @@
     <button id="reset-hints" type="button">Reset all hints</button>
     <button id="start-fresh" type="button">Erase all progress&hellip;</button>
     <button id="show-credits" type="button">Credits and source code</button>
+  </form>
+</dialog>
+<dialog id="shop" aria-labelledby="shop-title">
+  <form method="dialog">
+    <h2 id="shop-title" tabindex="-1" autofocus></h2>
+    <p role="status"></p>
+    <div class="choices"></div>
+    <button>Close</button>
   </form>
 </dialog>
 <dialog id="credits" aria-label="Credits">

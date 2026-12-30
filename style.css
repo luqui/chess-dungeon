@@ -363,8 +363,16 @@ dialog form { display: grid; gap: 0.9rem; }
 fieldset:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; padding: 0.8rem 0 0; border: 0; border-top: 1px solid var(--border); }
 fieldset label:only-of-type { grid-column: 1 / -1; }
 legend { padding-right: 0.6rem; font-family: var(--serif); font-size: 1rem; color: var(--text); }
+#full-game { grid-template-columns: repeat(6, 1fr); }
+#full-game button { grid-column: span 2; padding: 0; }
+#full-game .account { grid-column: span 3; }
+#full-game .get, #full-game .who { grid-column: 1 / -1; }
+#full-game .who { overflow: hidden; text-overflow: ellipsis; }
+#shop p { line-height: 1.45; }
+#shop .choices { display: grid; gap: 0.6rem; }
+#shop .choices:empty { display: none; }
 dialog button:disabled { opacity: 0.45; cursor: default; }
-dialog #reset-hints, dialog #start-fresh, dialog #show-credits { min-height: 2rem; border: 0; color: var(--dim); font-size: 0.85rem; }
+dialog #reset-hints, dialog #start-fresh, dialog .forget, dialog #show-credits { min-height: 2rem; border: 0; color: var(--dim); font-size: 0.85rem; }
 #credits ul { display: grid; gap: 0.8rem; line-height: 1.45; }
 
 #credits ul { margin: 0; padding: 0; list-style: none; font-size: 0.9rem; }
