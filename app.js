@@ -42,7 +42,7 @@ import { drawTree } from './treeview.js'
 import { captions, climb, ending, news, noteOnMove, pointing, remarks, rules, standing } from './voice.js'
 import { explored, gemsOf } from './warren.js'
 import { WarrenView } from './warrenview.js'
-import { evalFor, moveText } from './wording.js'
+import { evalFor, isPictured, moveText, textOf } from './wording.js'
 
 const REPLY_DELAY_MS = 250
 // How likely each reply is to lead towards dropped loot, where one does.
@@ -356,9 +356,12 @@ function save(current, line, result) {
 let remark = {}
 
 function say({ title, detail = '', note = '', tone = '', isBrilliant = false }) {
-  $('state').textContent = title ?? $('state').textContent
-  $('detail').textContent = detail
-  $('note').replaceChildren(note, ...(isBrilliant ? [lootIcon(DIAMOND)] : []))
+  const texts = { ...(title !== undefined && { state: title }), detail, note }
+  for (const [id, text] of Object.entries(texts)) {
+    $(id).textContent = textOf(text)
+    $(id).classList.toggle('unseen', isPictured(text))
+  }
+  if (isBrilliant) $('note').append(lootIcon(DIAMOND))
   $('words').className = tone
 }
 

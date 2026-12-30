@@ -1,10 +1,10 @@
 import { boardAt, other } from './book.js'
 import { isLow, isOut } from './flame.js'
 import { BRILLIANT, GOOD, GREAT } from './merit.js'
-import { evalFor, limitFor, numbered, plural, colorName } from './wording.js'
+import { colorName, evalFor, limitFor, numbered, pictured, plural } from './wording.js'
 
 // Everything that the game says. A `title` names the state of play. A `detail` gives the
-// facts of it, or what to do. A `note` is about the last move. Evals are White's.
+// facts of it, or what to do. A `note` is about the last move. Evals are White's. What the picture shows is `pictured`.
 //
 // Loot is counted in elos, as if they were money. They are carried, dropped and brought home.
 // Rooms stay where they are.
@@ -33,52 +33,53 @@ export function standing(game, isDungeon) {
     const { moves, highCp, cp } = review
     return { title: 'Slide', tone: 'bad', detail: `From ${drop(color, highCp, cp)} in ${plural(moves.length, 'move')}. Improve one of them.` }
   }
-  if (refuted) return { title: 'Try again', tone: '', detail: `Find a better move than ${refuted.san}.` }
-  if (!isDungeon) return { title: 'Practice', tone: '', detail: `You play ${colorName(color)}.` }
-  if (game.theirTurn && game.isWalking) return { title: `${colorName(other(color))} to move`, tone: '', detail: 'Take a door, move their pieces, or let them choose.' }
-  if (!history.length) return { title: 'At the gate', tone: '', detail: `You play ${colorName(color)}.` }
+  if (refuted) return { title: 'Try again', tone: '', detail: pictured(`Find a better move than ${refuted.san}.`) }
+  if (!isDungeon) return { title: 'Practice', tone: '', detail: pictured(`You play ${colorName(color)}.`) }
+  if (game.theirTurn && game.isWalking) return { title: `${colorName(other(color))} to move`, tone: '', detail: pictured('Take a door, move their pieces, or let them choose.') }
+  if (!history.length) return { title: pictured('At the gate'), tone: '', detail: pictured(`You play ${colorName(color)}.`) }
   if (!footing) return null
   if (free && footing.portal) {
     const isMate = boardAt(history.at(-1).key).isCheckmate()
-    return { title: 'Portal', tone: 'good', detail: isMate ? 'Checkmate.' : `You have a stable advantage of ${evalFor(color, footing.cp)}. There are no elos from here on.` }
+    return { title: 'Portal', tone: 'good', detail: pictured(isMate ? 'Checkmate.' : `You have a stable advantage of ${evalFor(color, footing.cp)}. There are no elos from here on.`) }
   }
-  if (free && isLow(stands)) return { title: isOut(stands) ? 'Lantern out' : 'Lantern low', tone: '', detail: 'You are losing here. It is time to climb home.' }
-  if (free) return { title: footing.stable ? 'Safe' : 'Cleared', tone: '', detail: 'Go deeper, or climb home.' }
-  return { title: 'Danger', tone: 'bad', detail: 'The way home is barred. Play on until it is safe.' }
+  if (free && isLow(stands)) return { title: pictured(isOut(stands) ? 'Lantern out' : 'Lantern low'), tone: '', detail: pictured('You are losing here. It is time to climb home.') }
+  if (free) return { title: pictured(footing.stable ? 'Safe' : 'Cleared'), tone: '', detail: pictured('Go deeper, or climb home.') }
+  return { title: 'Danger', tone: 'bad', detail: pictured('The way home is barred. Play on until it is safe.') }
 }
 
 const merits = { [GOOD]: 'a good move', [GREAT]: 'a great move', [BRILLIANT]: 'a brilliant move' }
 const praise = ({ merit, isBest }) => (isBest && merit < BRILLIANT ? 'the best move' : merits[merit])
 
-// `earned` tells the merit of the move, whether it is the best, and how many elos came of it, and by
-// what multiplier, if it could earn any.
+// `earned` tells the merit of the move, whether it is the best, and how many elos came of it, if it could earn any.
 export const noteOnMove = (color, { san, isTheory, seen, cost, earned }) =>
-  earned?.count ? `${san} is ${isTheory ? 'a book move' : praise(earned)}. You earn ${elos(earned.count)}${earned.times > 1 ? `, at ${times(earned.times)}` : ''}.`
-  : cost ? `${san}: a book move, but it goes from ${drop(color, ...cost)}.`
+  earned?.count && !isTheory ? `${san} is ${praise(earned)}.`
+  : cost && !earned?.count ? `${san}: a book move, but it goes from ${drop(color, ...cost)}.`
   : !isTheory ? ''
-  : `${san}: a book move, ${seen ? `played ${plural(seen, 'time')} before` : 'new to you'}.`
+  : pictured(`${san}: a book move, ${seen ? `played ${plural(seen, 'time')} before` : 'new to you'}.`)
 
 export const remarks = {
-  ambush: ({ color, san }) => ({ title: 'Ambush', tone: 'bad', detail: `${colorName(color)} plays ${san} this time. Play on until it is safe.` }),
-  reclaimed: { title: 'Elos recovered', tone: 'good', detail: 'You pick up the elos you dropped here.' },
+  ambush: ({ color, san }) => ({ title: 'Ambush', tone: 'bad', detail: pictured(`${colorName(color)} plays ${san} this time. Play on until it is safe.`) }),
+  reclaimed: { title: 'Elos recovered', tone: 'good', detail: pictured('You pick up the elos you dropped here.') },
   repaired: (san, old) => ({ title: 'Repaired', tone: 'good', detail: `${san} improves on ${old}.` }),
   same: san => ({ detail: `You already played ${san}. Try another move.` }),
-  hurt: multiplier => ({ note: `You lose a heart.${multiplier ? ` Your multiplier falls to ${times(multiplier)}.` : ''}` }),
-  slip: san => ({ note: `${san} does not hold. You lose a heart.` }),
-  held: san => ({ note: `${san} holds.` }),
+  hurt: multiplier => ({ note: pictured(`You lose a heart.${multiplier ? ` Your multiplier falls to ${times(multiplier)}.` : ''}`) }),
+  slip: san => ({ note: `${san} does not hold.` }),
+  held: san => ({ note: pictured(`${san} holds.`) }),
   failure: message => ({ title: 'Error', tone: 'bad', detail: message }),
 }
 
 export const climb = halls => `Climb to town \u00b7 ${halls}`
 
+const beyond = isCleared => pictured(isCleared ? 'You have cleared this room.' : 'You have not cleared this room.')
+
 export const pointing = {
-  home: { title: 'To town', detail: 'You climb the last stair.', tone: '' },
-  portal: { title: 'Step through', detail: 'The portal takes you and your elos to town.', tone: 'good' },
-  back: { title: 'Climb', detail: 'One hall closer to town.', tone: '' },
-  move: (san, isCleared) => ({ title: `Play ${san}`, detail: isCleared ? 'You have cleared this room.' : 'You have not cleared this room.', tone: '' }),
-  reply: (san, isCleared) => ({ title: `Follow ${san}`, detail: isCleared ? 'You have cleared this room.' : 'You have not cleared this room.', tone: '' }),
+  home: { title: 'To town', detail: pictured('You climb the last stair.'), tone: '' },
+  portal: { title: 'Step through', detail: pictured('The portal takes you and your elos to town.'), tone: 'good' },
+  back: { title: 'Climb', detail: pictured('One hall closer to town.'), tone: '' },
+  move: (san, isCleared) => ({ title: `Play ${san}`, detail: beyond(isCleared), tone: '' }),
+  reply: (san, isCleared) => ({ title: `Follow ${san}`, detail: beyond(isCleared), tone: '' }),
   refuted: san => ({ title: `Play ${san}`, detail: 'You have refuted this move. It costs a heart again.', tone: 'bad' }),
-  loot: depth => ({ title: 'To your elos', detail: `Go down ${plural(depth, 'level')}. You stop where the way parts, or if you are caught.`, tone: '' }),
+  loot: depth => ({ title: 'To your elos', detail: pictured(`Go down ${plural(depth, 'level')}. You stop where the way parts, or if you are caught.`), tone: '' }),
   fog: { title: 'Shut door', detail: 'Find the move on the board.', tone: '' },
   stuck: { title: 'Danger', detail: 'The way home is barred until it is safe.', tone: 'bad' },
 }
@@ -99,8 +100,7 @@ export const captions = {
 // How a game ended on the board, as { title, detail, tone }.
 export function ending({ result, cp, lost, isGone }, { side, key }) {
   if (result === 'died') {
-    const cause = boardAt(key).isGameOver() ? 'The game is over.' : 'You are out of hearts.'
-    return { title: 'You died', tone: 'bad', detail: `${cause}${lost ? ` You ${isGone ? 'lose' : 'drop'} ${elos(lost)}${isGone ? ' for good' : ''}.` : ''}` }
+    return { title: 'You died', tone: 'bad', detail: lost ? `You ${isGone ? 'lose' : 'drop'} ${elos(lost)}${isGone ? ' for good' : ''}.` : '' }
   }
   if (result === 'won') return { title: 'Won', tone: 'good', detail: boardAt(key).isCheckmate() ? 'Checkmate.' : `A stable advantage of ${evalFor(side, cp)}.` }
   if (result === 'drawn') return { title: 'Drawn', tone: '', detail: 'Neither side made a mistake.' }

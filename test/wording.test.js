@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { MATE_CP } from '../engine.js'
 import { LEVELS, levelInfo } from '../levels.js'
 import { achieved, captions, ceremony, ending, gate, news, noteOnMove, pointing, remarks, rules, standing } from '../voice.js'
-import { evalFor, limitFor, moveText } from '../wording.js'
+import { evalFor, isPictured, limitFor, moveText, textOf } from '../wording.js'
 import { at } from './fixture.js'
 
 test("evals are told from White's side, whoever they are for", () => {
@@ -44,32 +44,37 @@ const standings = {
 }
 
 test('the title names where the trainee stands', () => {
-  for (const [title, game] of Object.entries(standings)) assert.equal(standing(game, true).title, title)
+  for (const [title, game] of Object.entries(standings)) assert.equal(textOf(standing(game, true).title), title)
   assert.equal(standing(as('w', { footing: null }), true), null)
   assert.equal(standing({ ...standings['White to move'], history: [] }, true).title, 'White to move', 'in the first hall too')
   assert.equal(standing(as('w', { history: [] }), false).title, 'Practice')
 })
 
 test('evals in what is said are for the right side', () => {
-  assert.match(standing(standings.Portal, true).detail, /−2\.5/)
-  assert.match(standing(refuting(), true).detail, /\+0\.2 to −3\.6\. Play Black and stay below −1\.5/)
-  assert.match(standing(standings.Refuted, true).detail, /−3\.3/)
-  assert.match(standing(standings['Advantage lost'], true).detail, /−0\.9.* below −1\.5/)
+  assert.match(textOf(standing(standings.Portal, true).detail), /−2\.5/)
+  assert.match(textOf(standing(refuting(), true).detail), /\+0\.2 to −3\.6\. Play Black and stay below −1\.5/)
+  assert.match(textOf(standing(standings.Refuted, true).detail), /−3\.3/)
+  assert.match(textOf(standing(standings['Advantage lost'], true).detail), /−0\.9.* below −1\.5/)
   assert.match(news({ result: 'home', via: 'portal', cp: 250, banked: 1 }, { color: 'b', level }).detail, /−2\.5/)
 })
 
 test('a refutation tells of the arrow only when there is one', () => {
-  assert.match(standing(refuting({ hint: 'd7d5' }), true).detail, /Play Black.* arrow/)
-  assert.doesNotMatch(standing(refuting(), true).detail, /arrow/)
+  assert.match(textOf(standing(refuting({ hint: 'd7d5' }), true).detail), /Play Black.* arrow/)
+  assert.doesNotMatch(textOf(standing(refuting(), true).detail), /arrow/)
 })
 
-test('a book move is called one, also when it is paid for', () => {
-  const earned = { merit: 1, isBest: false, count: 1 }
-  assert.equal(noteOnMove('w', { san: 'e4', isTheory: true, earned }), 'e4 is a book move. You earn 1 elo.')
-  assert.equal(noteOnMove('w', { san: 'a4', isTheory: false, earned }), 'a4 is a good move. You earn 1 elo.')
-  const told = (merit, isBest) => noteOnMove('w', { san: 'a4', isTheory: false, earned: { merit, isBest, count: 1 } }).split('.')[0]
-  assert.deepEqual([1, 2, 3].map(merit => told(merit, true)), ['a4 is the best move', 'a4 is the best move', 'a4 is a brilliant move'])
-  assert.equal(told(2, false), 'a4 is a great move')
+test('a good move is praised by its merit, and a book move goes by its seal', () => {
+  const told = (merit, isBest, isTheory = false) => noteOnMove('w', { san: 'a4', isTheory, earned: { merit, isBest, count: 3, times: 3 } })
+  assert.deepEqual([1, 2, 3].map(merit => told(merit, false)), ['a4 is a good move.', 'a4 is a great move.', 'a4 is a brilliant move.'])
+  assert.deepEqual([1, 2, 3].map(merit => told(merit, true)), ['a4 is the best move.', 'a4 is the best move.', 'a4 is a brilliant move.'])
+  assert.ok(isPictured(told(1, true, true)))
+  assert.match(noteOnMove('w', { san: 'a4', isTheory: true, cost: [20, -130] }), /\+0\.2 to −1\.3/)
+})
+
+test('where the picture shows how the trainee stands, nothing is written, and elsewhere no more than a title', () => {
+  const written = title => ['title', 'detail'].filter(part => { const text = standing(standings[title], true)[part]; return text && !isPictured(text) })
+  for (const title of ['Safe', 'Cleared', 'At the gate', 'Lantern low', 'Lantern out']) assert.deepEqual(written(title), [], title)
+  for (const title of ['Danger', 'Portal', 'White to move', 'Try again']) assert.deepEqual(written(title), ['title'], title)
 })
 
 test('a trainee who dies is told where the elos lie, and that they stay there', () => {
@@ -100,13 +105,14 @@ test('all that is said is short, plain and in one style', () => {
     captions.found(1, 8), captions.held(1, 6), captions.retry, captions.hearts(1, 5), captions.stake(1), captions.multiplier(3), captions.combo(3, 1, 4), captions.stake(6), captions.won(2, 'w'), gate.name('w'),
     achieved.level(level), achieved.rating(1137, 0), achieved.rating(1137, 40), gate.closed('b'), achieved.progress({ home: 123, goal: 500 }, 2), achieved.haul({ best: 6, carried: 0 }), achieved.haul({ best: 6, carried: 2 }), achieved.haul({ best: 0, carried: 0 }), captions.progress({ home: 123, goal: 500 }), gate.graves(2, [place]), gate.graves(12, [place, place]), gate.action(true),
   ]
-  for (const text of [...said.flatMap(words => Object.values(words).flat()), ...labels]) {
+  for (const text of [...said.flatMap(words => Object.values(words).flat().map(textOf)), ...labels]) {
     assert.doesNotMatch(text, /rooms? (\w+ )?(brought|at stake|lost|to win back|you lost)|(lose|bring|win|new) (\w+ )?(rooms?|them)/, `rooms stay where they are: ${text}`)
   }
-  for (const text of [...said.flatMap(words => Object.values(words).flat()), ...labels]) {
+  for (const text of [...said.flatMap(words => Object.values(words).flat().map(textOf)), ...labels]) {
     assert.doesNotMatch(text, /\bloot\b(?! the)|\b1 elos|\b([02-9]|\d\d+) elo\b/i, `elos are counted as such: ${text}`)
   }
-  for (const { title, detail, note } of said) {
+  for (const words of said) {
+    const { title, detail, note } = Object.fromEntries(Object.entries(words).map(([part, text]) => [part, text === undefined ? text : textOf(text)]))
     if (title !== undefined) assert.match(title, /^[A-Z0-9][^.!?]{2,24}$/, title)
     for (const text of [detail, note].filter(Boolean)) {
       assert.match(text, /^[A-Z0-9].*\.$|^[a-hNBRQKO]\S*(: | ).*\.$/, text)
