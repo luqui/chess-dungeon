@@ -12,17 +12,17 @@ import { at, makeBook, memoryStorage, seeded } from './fixture.js'
 
 // Everything is level and calm, but for the evals of `moves` and the `sharp` positions.
 // In `winning` positions the trainee stands at +3. Every move merits 1, but for those in `merits`, and bad ones.
-function scripted({ moves = {}, merits = {}, theory = [], sharp = [], winning = [], better = 'a2a3', hint = null } = {}) {
+function scripted({ moves = {}, merits = {}, theory = [], sharp = [], winning = [], better = 'a2a3', hint = null, evals = {}, isCalm = true } = {}) {
   async function judge(key, uci) {
     const best = await this.best(key)
     return { cp: moves[uci] ?? best, best, bestUci: better, isTheory: theory.includes(uci) }
   }
   return {
     judge, confirm: judge,
-    best: async key => (winning.includes(key) ? 300 : 0),
+    best: async key => evals[key] ?? (winning.includes(key) ? 300 : 0),
     lines: async key => [{ uci: boardAt(key).moves({ verbose: true })[0].lan, cp: 0 }],
     slips: async line => (sharp.includes(at(...line)) ? 0.3 : 0.01),
-    isStable: async () => true,
+    isStable: async () => isCalm,
     hint: async () => hint,
     grades: async line => ({ merits: Object.fromEntries(boardAt(at(...line)).moves({ verbose: true }).map(({ lan }) => [lan, merits[lan] ?? (moves[lan] < 0 ? 0 : 1)])), best: [better] }),
   }
@@ -683,4 +683,31 @@ test('whoever climbs back stands as they did there', async () => {
   assert.equal(trip.stands, 300)
   await climb(trip)
   assert.deepEqual([trip.key, trip.stands], [at(...line.slice(0, 2)), 0])
+})
+
+test('the trainee is not shown that the opponent blundered until they have made use of it', async () => {
+  const line = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5', 'a7a6']
+  const blunder = at(...line.slice(0, 4))
+  const standsAfter = async (last, options) => {
+    const { trip } = start({ replies: [line[1], line[3], line[5]], isCalm: false, ...options })
+    for (const move of last) await turn(trip, move)
+    return trip.stands
+  }
+  const missed = { [blunder]: 400 }
+  const used = { ...missed, [at(...line.slice(0, 5))]: -400, [at(...line)]: 400 }
+  const [two, three] = [[line[0], line[2]], [line[0], line[2], line[4]]]
+  assert.equal(await standsAfter(two, { evals: missed }), 0)
+  assert.equal(await standsAfter(three, { evals: missed }), 0)
+  assert.equal(await standsAfter(three, { evals: used }), 400)
+  assert.equal(await standsAfter(two, { evals: missed, isCalm: true }), 400, 'a portal shows it anyway')
+})
+
+test('whoever draws by their own move stands level', async () => {
+  const shuffle = ['g1f3', 'g8f6', 'f3g1', 'f6g8']
+  const line = [...shuffle, ...shuffle, 'g1f3']
+  const evals = Object.fromEntries(line.map((_, i) => [at(...line.slice(0, i)), 200]))
+  const { trip } = start({ evals, isCalm: false, replies: line.filter((_, i) => i % 2) })
+  for (const move of line.slice(0, -1).filter((_, i) => i % 2 === 0)) await turn(trip, move)
+  await trip.play(line.at(-1))
+  assert.deepEqual([trip.line.isOver, trip.stands], [true, 0])
 })

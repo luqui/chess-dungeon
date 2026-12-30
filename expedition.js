@@ -33,7 +33,8 @@ const RISKY = 0.05
 //
 // - `onAppraise` hears when the dungeon knows what the moves from where they stand deserve.
 //
-// `stands` is the eval where they were last safe. In danger it stays as it was.
+// `stands` is the eval that the trainee's own last move left them with, where they were last safe. It does not tell that the
+// opponent blundered since, unless a portal does. In danger it stays as it was.
 // `ambushes` counts those that the trainee was caught in and survived.
 // `outcome` is null, or what the dungeon made of the trip, with a `result` of 'home'
 // or 'died'. `lesson` compares a move that ended something with a better one.
@@ -184,12 +185,15 @@ export class Expedition {
     this.footing = await this.#survey(this.history.map(h => h.uci), this.key, this.line.isOver)
     const { stable, portal, cp } = this.footing
     this.#wasInDanger = !stable && !this.dungeon.isCleared(this.key)
-    if (this.free) this.stands = cp
+    if (this.free) this.stands = portal || this.line.isOver ? cp : await this.#leftWith()
     this.reclaimed = stable ? this.dungeon.clear(this.history, portal) : this.dungeon.reach(this.history)
     this.#save()
     // A failure shows once a move is played.
     if (this.myTurn && this.dungeon.pays(this.history)) this.#appraise().catch(() => {})
   }
+
+  // The eval before the opponent's last move.
+  async #leftWith() { return 0 - await this.analyst.best(this.history.at(-1).from) }
 
   async #appraise() {
     const { key } = this

@@ -23,7 +23,7 @@ const place = { name: 'Italian Game', move: '3. Bc4' }
 const level = { number: 2, name: 'The Back Rank', rating: 1200 }
 const history = [{ key: at('e2e4') }]
 const recovery = { san: 'Nxe5', best: 20, cp: -360, hold: 150, held: 0, evals: [360] }
-const as = (color, more) => ({ color, side: color, history, ...more })
+const as = (color, more) => ({ color, side: color, history, stands: 0, ...more })
 const refuting = more => as('w', { side: 'b', recovery: { ...recovery, ...more } })
 const calm = { stable: true, portal: false, cp: 0 }
 
@@ -37,8 +37,8 @@ const standings = {
   Cleared: as('w', { footing: { ...calm, stable: false }, free: true }),
   Danger: as('w', { footing: { ...calm, stable: false }, free: false }),
   'White to move': as('b', { theirTurn: true, isWalking: true }),
-  'Lantern low': as('w', { footing: { ...calm, cp: -350 }, free: true }),
-  'Lantern out': as('w', { footing: { ...calm, cp: -700 }, free: true }),
+  'Lantern low': as('w', { footing: calm, stands: -350, free: true }),
+  'Lantern out': as('w', { footing: calm, stands: -700, free: true }),
   Portal: as('b', { footing: { stable: true, portal: true, cp: 250 }, free: true }),
   Slide: as('w', { review: { moves: [1, 2], highCp: 100, cp: -120 } }),
 }
