@@ -1,11 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { HallsView } from '../hallsview.js'
+import { GOLD } from '../masonry.js'
+import { GOOD, GREAT } from '../merit.js'
 import { walker } from './walker.js'
 
-// A page without a browser. What is drawn is thrown away, but for the texts, whose places are kept.
+// A page without a browser. What is drawn is thrown away, but for the texts, whose places are kept, and the boxes.
 function fakePage(panel) {
-  let [frame, timer, now, texts] = [null, null, 0, []]
+  let [frame, timer, now, texts, boxes] = [null, null, 0, [], []]
   const gradient = { addColorStop() {} }
   function contextOf(canvas) {
     const stack = []
@@ -17,6 +19,7 @@ function fakePage(panel) {
       translate: (x, y) => { shift = { ...shift, x: shift.x + x, y: shift.y + y } },
       measureText: text => ({ width: 8 * text.length }),
       fillText: (text, x, y) => texts.push({ text, x: (x + shift.x) * shift.scale, y: (y + shift.y) * shift.scale }),
+      fillRect: (x, y, width) => boxes.push({ style: known.fillStyle, width }),
       createLinearGradient: () => gradient, createRadialGradient: () => gradient,
     }
     return new Proxy(known, { get: (own, name) => own[name] ?? (() => {}) })
@@ -36,10 +39,13 @@ function fakePage(panel) {
         const draw = frame
         frame = null
         texts = []
+        boxes = []
         draw(now += 20)
       }
       return texts
     },
+    // The boxes in the last frame, as { style, width }.
+    get boxes() { return boxes },
     // Lets time pass, with its timers. Returns how many frames were drawn.
     pass(ms) {
       let drawn = 0
@@ -90,6 +96,22 @@ test('the trainee may walk on by moves that nobody knew of, and back again', () 
   assert.ok(show(['a2a4']).includes('a4'))
   show(['h2h4'])
   assert.ok(show(['h2h4']).includes('h4'))
+})
+
+test('each door that pays gold has a line of it on its sill, which is longer for more, and no other door has', () => {
+  const [panel, clearing] = SCREENS.phone
+  const page = fakePage(panel)
+  const { castle } = walker(1, 0)
+  const goldFor = loot => {
+    const view = new HallsView(page.element)
+    showing(view, { color: castle.color, doors: (...asked) => castle.doors(...asked).map(door => ({ ...door, loot })) }, clearing)([])
+    page.run(300)
+    const lines = page.boxes.filter(({ style }) => String(style).startsWith(`rgba(${GOLD},`))
+    return { count: lines.length, width: lines[0]?.width ?? 0 }
+  }
+  const [nothing, good, great] = [0, GOOD, GREAT].map(goldFor)
+  assert.deepEqual([nothing.count, good.count, great.count], [0, castle.doors([]).length, castle.doors([]).length])
+  assert.ok(good.width > 0 && good.width < 0.6 * great.width, `${good.width} and ${great.width}`)
 })
 
 test('the map waits while its place on the page is hidden', () => {

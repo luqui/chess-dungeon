@@ -43,7 +43,7 @@ const prefersStill = () => matchMedia('(prefers-reduced-motion: reduce)').matche
 //
 // - An open door has the name of its move, and a candle if the room behind it is cleared. A shut door has a question mark if its move is hidden, and else a dim name.
 // - The door of a refuted move is boarded up, and has its name.
-// - Light comes from behind the doors of moves that pay: cold with a diamond for a brilliant move, and a line of gold for a best one.
+// - Light comes from behind the doors of moves that pay: cold with a diamond for a brilliant move, and a line of gold for any other, which is short and dim for the least.
 // - A heap with an arrow floats over the doors that lead to loot that was dropped, in the hall where the trainee is. It tells how many levels down that is.
 // - A portal stands in a chamber of its own, at the end of the hall that is away from the stair.
 export class HallsView {
@@ -490,7 +490,7 @@ export class HallsView {
   }
 
   #drawLoot({ loot, x, foot, width }) {
-    if (loot < GREAT) return
+    if (!loot) return
     const { context } = this
     const isBrilliant = loot === BRILLIANT
     const rgb = isBrilliant ? COLD : GOLD
@@ -498,8 +498,10 @@ export class HallsView {
     context.save()
     context.globalCompositeOperation = 'lighter'
     if (!isBrilliant) {
-      glow(context, x, foot, width * 0.62, rgb, 0.7 * pulse, 0.28)
-      box(context, x - width / 2 + 2, foot - 1.1, width - 4, 1.3, `rgba(${rgb},${0.8 * pulse})`)
+      const { reach, light } = loot === GREAT ? { reach: 1, light: 1 } : { reach: 0.4, light: 0.6 }
+      const sill = reach * (width - 4)
+      glow(context, x, foot, width * 0.62 * reach, rgb, 0.7 * light * pulse, 0.28)
+      box(context, x - sill / 2, foot - 1.1, sill, 1.3, `rgba(${rgb},${0.8 * light * pulse})`)
       return context.restore()
     }
     archway(context, x, foot, width - 0.5, DOOR.height - 0.5)
