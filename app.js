@@ -10,7 +10,7 @@ import { CREDITS, SOURCE } from './credits.js'
 import { cueOfStep, listenTo } from './cues.js'
 import { backup, handOver } from './device.js'
 import { Dungeon } from './dungeon.js'
-import { drawCombo, drawDungeon } from './dungeonview.js'
+import { drawCombo, drawDungeon, write } from './dungeonview.js'
 import { GOAL, Quest } from './quest.js'
 import { drawDuel, drawHeld } from './duelview.js'
 import { Engine } from './engine.js'
@@ -18,6 +18,7 @@ import { Expedition } from './expedition.js'
 import { Explorer } from './explorer.js'
 import { Game } from './game.js'
 import { FULL, Flame, OUT, glowAt } from './flame.js'
+import { Hints, encounterAfter, encounterIn, isUrgent } from './hints.js'
 import { HallsView, STEP_MS } from './hallsview.js'
 import { LanternView } from './lanternview.js'
 import { givesAway, goodOptions } from './judgement.js'
@@ -40,13 +41,15 @@ import { spinTo } from './spin.js'
 import { StakeView } from './stakeview.js'
 import { drawGate, drawNews, drawQuest } from './townview.js'
 import { drawTree } from './treeview.js'
-import { captions, climb, ending, news, noteOnMove, pointing, remarks, rules, standing } from './voice.js'
+import { captions, climb, ending, hints as hintTexts, news, noteOnMove, pointing, remarks, standing } from './voice.js'
 import { explored, gemsOf } from './warren.js'
 import { WarrenView } from './warrenview.js'
-import { evalFor, isPictured, moveText, textOf } from './wording.js'
+import { evalFor, moveText } from './wording.js'
 
 const REPLY_DELAY_MS = 250
 const REPLAY_DELAY_MS = 350
+// How long the trainee may stay somewhere before they are reminded of an urgent hint.
+const STUCK_MS = 45000
 // How likely each reply is to lead towards dropped loot, where one does.
 const GRAVE_PULL = 0.8
 const STOCKFISH = 'Stockfish'
@@ -92,6 +95,7 @@ const book = new Book(bookData)
 const analyst = new Analyst(book, startEngine(), { predict })
 const explorer = new Explorer(storage, book)
 const quest = new Quest(storage)
+const hints = new Hints(storage)
 const dungeons = Object.fromEntries(['w', 'b'].map(color => [color, new Dungeon(quest, color, predict)]))
 
 const board = new Chessboard($('board'), {
@@ -142,13 +146,15 @@ function show(place) {
 // Comes to town, with the outcome of a trip if there was one.
 function enterTown(trip = null) {
   announce()
+  clearTimeout(stuck)
   game = dungeon = null
   setBusy(false)
   document.body.className = 'town'
   show('town')
+  const hint = trip && encounterAfter(trip.outcome)
   drawNews($('news'), trip && news(trip.outcome, {
     color: trip.color, level: quest.level, place: placeOf(trip.soundHistory),
-  }), trip?.outcome.elos)
+  }), trip?.outcome.elos, hints.comesUp(hint, 'town') ? hintTexts[hint] : '')
   if (trip) $('news').querySelector('.analysis').href = analysisOf(trip)
   drawTown()
   if (trip?.outcome.rose) openLevel(quest)
@@ -363,11 +369,9 @@ function save(current, line, result) {
 let remark = {}
 
 function say({ title, detail = '', note = '', tone = '', isBrilliant = false }) {
-  const texts = { ...(title !== undefined && { state: title }), detail, note }
-  for (const [id, text] of Object.entries(texts)) {
-    $(id).textContent = textOf(text)
-    $(id).classList.toggle('unseen', isPictured(text))
-  }
+  if (title !== undefined) write($('state'), title)
+  write($('detail'), detail)
+  write($('note'), note)
   if (isBrilliant) $('note').append(lootIcon(DIAMOND))
   $('words').className = tone
 }
@@ -396,6 +400,20 @@ function face(side) {
   hasTurned = placed ? spinTo(board, $('board'), side) : board.setOrientation(side)
 }
 
+// Gives the hint about what the trainee comes upon once the game waits for them, and again if they stay for long.
+let stuck
+function drawHint() {
+  clearTimeout(stuck)
+  const id = busy ? null : encounterIn(game, { isDungeon: !!dungeon, carried: quest.carried })
+  const place = game.history.map(h => h.uci).join(' ')
+  $('hint').textContent = hints.comesUp(id, place) ? hintTexts[id] : ''
+  if (!isUrgent(id)) return
+  stuck = setTimeout(() => {
+    hints.remind(id, place)
+    drawHint()
+  }, STUCK_MS)
+}
+
 // Shows a mistake once more from where the trainee sits now, who is to refute it.
 async function showAgain({ from, key }) {
   await hasTurned
@@ -416,6 +434,7 @@ function render() {
   previewed = null
   pointer.forget()
   say(outcome ? ending(outcome, game) : { ...standing(game, !!dungeon) ?? { tone: '' }, ...remark })
+  drawHint()
   document.body.classList.remove('preview')
   document.body.classList.toggle('red', !!(recovery || review) && !game.paused && !outcome)
   document.body.classList.remove('town')
@@ -764,11 +783,6 @@ $('again').addEventListener('click', goOn)
 $('practise').addEventListener('click', practise)
 for (const { element, color } of gates) element.addEventListener('click', () => setOut(color))
 
-$('guide').querySelector('.rules').replaceChildren(...rules.map(text => {
-  const paragraph = document.createElement('p')
-  paragraph.textContent = text
-  return paragraph
-}))
 const linkTo = (href, text) => Object.assign(document.createElement('a'), { href, textContent: text, target: '_blank', rel: 'noopener' })
 $('credits').querySelector('.source').href = SOURCE
 $('credits').querySelector('ul').replaceChildren(...CREDITS.map(({ title, by, license, source, text }) => {
@@ -785,8 +799,6 @@ $('credits').addEventListener('click', async event => {
   $('terms').querySelector('pre').textContent = await (await fetch(link.href)).text()
   $('terms').showModal()
 })
-
-$('show-guide').addEventListener('click', () => $('guide').showModal())
 
 // The arrow keys, and those on the pad, take the pawn through the dungeon, one step for each press.
 const strides = {
@@ -843,7 +855,7 @@ document.addEventListener('keydown', event => {
 
 $('start-fresh').addEventListener('click', () => {
   if (!confirm('Erase your map, level and elos? This cannot be undone.')) return
-  for (const progress of [explorer, quest]) progress.forget()
+  for (const progress of [explorer, quest, hints]) progress.forget()
   location.reload()
 })
 $('save-copy').addEventListener('click', () => {
@@ -868,6 +880,7 @@ $('testing').hidden = !mayUse('choose a level')
 for (const button of document.querySelectorAll('.menu')) {
   button.addEventListener('click', () => {
     $('to-town').hidden = !game
+    drawHints()
     const { number: current } = quest.level
     $('put-on-level').replaceChildren(...Array.from({ length: Math.max(LEVELS, current) }, (_, i) => {
       const { number, name, rating } = levelInfo(i + 1)
@@ -877,6 +890,14 @@ for (const button of document.querySelectorAll('.menu')) {
     $('menu').showModal()
   })
 }
+function drawHints() {
+  $('hints').hidden = !hints.met.length
+  $('hints').querySelector('ul').replaceChildren(...hints.met.map(id => Object.assign(document.createElement('li'), { textContent: hintTexts[id] })))
+}
+$('forget-hints').addEventListener('click', () => {
+  hints.forget()
+  drawHints()
+})
 $('to-town').addEventListener('click', () => {
   $('menu').close()
   enterTown()
@@ -900,4 +921,3 @@ settings.addEventListener('change', ({ target }) => {
 const { away } = quest
 if (away) setOut(away)
 else enterTown()
-if (!away && ['w', 'b'].every(color => !Object.keys(explorer.edges(color)).length)) $('guide').showModal()

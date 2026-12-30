@@ -26,6 +26,7 @@
   <section id="news" role="status" hidden>
     <h2></h2>
     <p></p>
+    <p class="hint"></p>
     <div class="haul" aria-hidden="true"></div>
     <div class="badges"></div>
     <a class="analysis" target="_blank" rel="noopener">Analyse</a>
@@ -55,7 +56,6 @@
   </div>
   <footer>
     <button id="practise">Practice</button>
-    <button id="show-guide">Rules</button>
   </footer>
 </main>
 <main id="play">
@@ -80,6 +80,7 @@
         <h2 id="state">Loading</h2>
         <p id="detail"></p>
         <p id="note"></p>
+        <p id="hint" class="hint"></p>
       </div>
       <output id="standing" hidden></output>
       <div id="ways">
@@ -139,7 +140,7 @@
 <dialog id="menu" aria-label="Settings">
   <form id="settings" method="dialog">
     <h2 tabindex="-1" autofocus>Settings</h2>
-    <label>Big advantage
+    <label>Mistakes lose, and portals need
       <select name="advantage">
         <option value="100">1 pawn</option>
         <option value="150">1.5 pawns</option>
@@ -147,24 +148,21 @@
         <option value="300">3 pawns</option>
         <option value="400">4 pawns</option>
       </select>
-      <small>Losing this much is a mistake. Having it opens a portal.</small>
     </label>
-    <label>Your mentor
+    <label>In a battle, show moves too hard for players
       <select name="ahead">
-        <option value="0">At your effective elo</option>
-        <option value="100">100 points above</option>
-        <option value="200">200 points above</option>
-        <option value="300">300 points above</option>
-        <option value="400">400 points above</option>
+        <option value="0">Rated like you</option>
+        <option value="100">Rated 100 above you</option>
+        <option value="200">Rated 200 above you</option>
+        <option value="300">Rated 300 above you</option>
+        <option value="400">Rated 400 above you</option>
       </select>
-      <small>When you refute a mistake, you are shown the moves that most mentors would miss.</small>
     </label>
-    <label>Mistakes that count
+    <label>Mistakes that cost a heart
       <select name="mistakes">
         <option value="all">All of them</option>
-        <option value="punishable">What your mentor would punish</option>
+        <option value="punishable">Those that such players would punish</option>
       </select>
-      <small>Any other costs no heart, but earns no elos.</small>
     </label>
     <label>Turn the board in a battle
       <select name="turning">
@@ -172,7 +170,7 @@
         <option value="off">Off</option>
       </select>
     </label>
-    <label>Return to lost lines
+    <label>The opponent plays lines that you lost
       <select name="replay">
         <option value="0">Only by chance</option>
         <option value="0.1">1 time in 10</option>
@@ -180,7 +178,6 @@
         <option value="0.5">1 time in 2</option>
         <option value="1">Every time</option>
       </select>
-      <small>How often the opponent heads for one.</small>
     </label>
     <label>Sound
       <select name="sound">
@@ -197,9 +194,8 @@
           <option value="b">Black</option>
         </select>
       </label>
-      <label>Opponent
+      <label>Opponent, rated as on Chess.com
         <select name="opponent"></select>
-        <small>Ratings are those of rapid on Chess.com.</small>
       </label>
     </fieldset>
     <fieldset>
@@ -208,11 +204,15 @@
       <button id="load-copy" type="button">Load a copy</button>
       <input id="copy" type="file" accept=".json,application/json" hidden>
     </fieldset>
+    <fieldset id="hints">
+      <legend>Hints</legend>
+      <ul></ul>
+      <button id="forget-hints" type="button">Show them again</button>
+    </fieldset>
     <fieldset id="testing">
       <legend>Testing</legend>
       <label>Your level
         <select id="put-on-level"></select>
-        <small>You keep your elos and your map.</small>
       </label>
     </fieldset>
     <button class="primary">Done</button>
@@ -234,13 +234,6 @@
 <dialog id="terms" aria-label="Licence">
   <form method="dialog">
     <pre tabindex="-1" autofocus></pre>
-    <button class="primary">Close</button>
-  </form>
-</dialog>
-<dialog id="guide" aria-label="Rules">
-  <form method="dialog">
-    <h2 tabindex="-1" autofocus>Rules</h2>
-    <div class="rules"></div>
     <button class="primary">Close</button>
   </form>
 </dialog>

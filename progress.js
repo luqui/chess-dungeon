@@ -1,10 +1,11 @@
 import { Explorer, KEYS as EXPLORER_KEYS } from './explorer.js'
+import { Hints, KEY as HINTS_KEY } from './hints.js'
 import { Quest } from './quest.js'
 import { KEYS as QUEST_KEYS } from './saved.js'
 
 export const SETTINGS_KEY = 'openings-settings'
 // All that is stored of a player, in whatever has the methods of localStorage.
-export const PROGRESS_KEYS = [...QUEST_KEYS, ...EXPLORER_KEYS, SETTINGS_KEY]
+export const PROGRESS_KEYS = [...QUEST_KEYS, ...EXPLORER_KEYS, HINTS_KEY, SETTINGS_KEY]
 
 const GAME = 'chess-dungeon'
 const VERSION = 1
@@ -35,6 +36,7 @@ function tryOut(saved) {
   const quest = new Quest(storage)
   if (!Number.isInteger(quest.level.number)) throw new Error('it has no level')
   if (saved[SETTINGS_KEY] && !JSON.parse(saved[SETTINGS_KEY])) throw new Error('it has no settings')
+  new Hints(storage)
   const explorer = new Explorer(storage, { theory: () => [] })
   for (const color of ['w', 'b']) for (const part of [explorer.edges(color), explorer.ends(color)]) Object.keys(part)
 }

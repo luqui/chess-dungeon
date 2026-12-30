@@ -43,10 +43,8 @@ async function shoot([device, { width, height, scale }]) {
   }
   mkdirSync(join(out, device), { recursive: true })
   await page.goto(url)
-  await page.locator('#guide button.primary').click()
   await page.locator('#town .menu').click()
   await Promise.all([page.waitForEvent('load'), page.locator('#put-on-level').selectOption(String(LEVEL))])
-  if (await page.locator('#guide').evaluate(guide => guide.open)) await page.locator('#guide button.primary').click()
   await picture('1-town')
   await page.locator('.gate[data-color="w"]').click()
   await settle()

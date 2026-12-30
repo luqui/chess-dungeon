@@ -1,6 +1,13 @@
 import { STEP, towardNext } from './combo.js'
 import { HEARTS } from './quest.js'
 import { captions } from './voice.js'
+import { isPictured, textOf } from './wording.js'
+
+// Puts a text on an element, unseen if the picture shows it.
+export function write(element, text) {
+  element.textContent = textOf(text)
+  element.classList.toggle('unseen', isPictured(text))
+}
 
 // Starts the animation of a class, again if it had it. It replaces those of `others`.
 export function animate(element, name, others = [name]) {

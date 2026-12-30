@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { memoryStorage } from './fixture.js'
+import { Hints } from '../hints.js'
 import { PROGRESS_KEYS, mirrored, pack, replace, restore, unpack } from '../progress.js'
 import { Quest } from '../quest.js'
 
@@ -16,6 +17,7 @@ function played(level) {
   const quest = new Quest(storage)
   quest.putOn(level)
   storage.setItem('openings-settings', '{"sound":"off"}')
+  new Hints(storage).remind('threat', '')
   storage.setItem('openings-tree', JSON.stringify({ w: { edges: {}, ends: {} }, b: { edges: {}, ends: {} } }))
   return storage
 }
@@ -32,7 +34,7 @@ test('a file that is not saved progress is refused', () => {
   const packed = JSON.parse(pack(played(3)))
   const altered = saved => JSON.stringify({ ...packed, saved: { ...packed.saved, ...saved } })
   for (const text of ['', 'null', '[]', '{}', '{"game":"chess-dungeon"}', JSON.stringify({ ...packed, version: 99 }), JSON.stringify({ ...packed, saved: {} }),
-    altered({ 'openings-dungeon': '{' }), altered({ 'openings-dungeon': 5 }), altered({ 'openings-tree': '{"w":3}' }), altered({ elsewhere: '1' })]) {
+    altered({ 'openings-dungeon': '{' }), altered({ 'openings-dungeon': 5 }), altered({ 'openings-tree': '{"w":3}' }), altered({ 'openings-hints': '{}' }), altered({ elsewhere: '1' })]) {
     assert.throws(() => unpack(text), /not saved progress/, text)
   }
 })

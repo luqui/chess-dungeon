@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { MATE_CP } from '../engine.js'
 import { LEVELS, levelInfo } from '../levels.js'
-import { achieved, captions, ceremony, ending, gate, news, noteOnMove, pointing, remarks, rules, standing } from '../voice.js'
+import { achieved, captions, ceremony, ending, gate, news, hints, noteOnMove, pointing, remarks, standing } from '../voice.js'
 import { evalFor, isPictured, limitFor, moveText, textOf } from '../wording.js'
 import { at } from './fixture.js'
 
@@ -54,7 +54,7 @@ test('evals in what is said are for the right side', () => {
   assert.match(textOf(standing(standings.Portal, true).detail), /−2\.5/)
   assert.match(textOf(standing(refuting(), true).detail), /\+0\.2 to −3\.6\. Play Black and stay below −1\.5/)
   assert.match(textOf(standing(standings.Refuted, true).detail), /−3\.3/)
-  assert.match(news({ result: 'home', via: 'portal', cp: 250, banked: 1 }, { color: 'b', level }).detail, /−2\.5/)
+  assert.match(textOf(news({ result: 'home', via: 'portal', cp: 250, banked: 1 }, { color: 'b', level }).detail), /−2\.5/)
 })
 
 test('a refutation tells of the arrow only when there is one', () => {
@@ -76,8 +76,8 @@ test('where the picture shows how the trainee stands, nothing is written, and el
   for (const title of ['Danger', 'Portal', 'White to move', 'Try again', 'Refute Nxe5', 'Refuted']) assert.deepEqual(written(title), ['title'], title)
 })
 
-test('a trainee who dies is told where the elos lie, and that they stay there', () => {
-  assert.match(news({ result: 'died', lost: 3 }, { place }).detail, /3\. Bc4 in the Italian Game\. They stay there/)
+test('a trainee who dies is told where the elos lie, or that they are gone', () => {
+  assert.match(news({ result: 'died', lost: 3 }, { place }).detail, /3\. Bc4 in the Italian Game\.$/)
   assert.match(news({ result: 'died', lost: 3, isGone: true }, { place }).detail, /gone for good/)
   assert.match(ending({ result: 'died', lost: 3, isGone: true }, { side: 'w', key: at('e2e4') }).detail, /lose 3 elos for good/)
   assert.match(gate.graves(8, [place]), /8 elos .* after 3\. Bc4$/)
@@ -98,11 +98,11 @@ test('all that is said is short, plain and in one style', () => {
     news({ result: 'died', lost: 12 }, { place }), news({ result: 'died', lost: 1 }, { place }), news({ result: 'died', lost: 1, isGone: true }, { place }), news({ result: 'died', lost: 0 }, { place }),
     ...['portal', 'walk'].map(via => news({ result: 'home', via, cp: 200, banked: 3, isRecord: true, rose: true }, { color: 'w', level })),
     ...[2, LEVELS, LEVELS + 1].map(number => ({ detail: ceremony(levelInfo(number)).detail })),
-    ...rules.map(detail => ({ detail })),
+    ...Object.values(hints).map(detail => ({ detail })),
   ]
   const labels = [
     captions.found(1, 8), captions.held(1, 6), captions.retry, captions.hearts(1, 5), captions.stake(1), captions.multiplier(3), captions.combo(3, 1, 4), captions.stake(6), captions.won(2, 'w'), gate.name('w'),
-    achieved.level(level), achieved.rating(1137, 0), achieved.rating(1137, 40), gate.closed('b'), achieved.progress({ home: 123, goal: 500 }, 2), achieved.haul({ best: 6, carried: 0 }), achieved.haul({ best: 6, carried: 2 }), achieved.haul({ best: 0, carried: 0 }), captions.progress({ home: 123, goal: 500 }), gate.graves(2, [place]), gate.graves(12, [place, place]), gate.action(true),
+    achieved.level(level), achieved.rating(1137, 0), achieved.rating(1137, 40), gate.closed('b'), achieved.haul({ best: 6, carried: 0 }), achieved.haul({ best: 6, carried: 2 }), achieved.haul({ best: 0, carried: 0 }), captions.progress({ home: 123, goal: 500 }), gate.graves(2, [place]), gate.graves(12, [place, place]), gate.action(true),
   ]
   for (const text of [...said.flatMap(words => Object.values(words).flat().map(textOf)), ...labels]) {
     assert.doesNotMatch(text, /rooms? (\w+ )?(brought|at stake|lost|to win back|you lost)|(lose|bring|win|new) (\w+ )?(rooms?|them)/, `rooms stay where they are: ${text}`)

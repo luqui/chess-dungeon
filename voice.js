@@ -116,14 +116,14 @@ export function news({ result, via, cp, banked, isRecord, lost, isGone, rose }, 
   if (result === 'died') {
     return {
       title: lost ? `${elos(lost)} dropped` : 'Nothing lost', tone: 'bad', badges: [],
-      detail: lost ? `Pick ${lost === 1 ? 'it' : 'them'} up by reaching the position after ${place.move} in the ${place.name}. ${lost === 1 ? 'It stays' : 'They stay'} there until you do.` : 'You carried no elos.',
+      detail: lost ? `After ${place.move} in the ${place.name}.` : pictured('You carried no elos.'),
     }
   }
-  const way = via === 'portal' ? `Through the portal, at ${evalFor(color, cp)}.` : 'On foot.'
+  const way = pictured(via === 'portal' ? `Through the portal, at ${evalFor(color, cp)}.` : 'On foot.')
   if (rose) {
     return {
       title: `Level ${level.number} reached`, tone: 'rose', badges: isRecord ? [RECORD] : [],
-      detail: `${elos(banked)} brought home. ${way}`,
+      detail: `${elos(banked)} brought home.`,
     }
   }
   return {
@@ -141,8 +141,7 @@ export const ceremony = ({ number, name, rating }) => ({
 export const achieved = {
   rating: (rating, carried) => `You: ${rating}${carried ? ` \u00b7 effective ${rating + carried}` : ''}`,
   level: ({ number, name }) => `Level ${number} \u00b7 ${name}`,
-  progress: ({ home, goal }, level) => `${home} of ${goal} elos for level ${level + 1}`,
-  haul: ({ best, carried }) => (carried ? `Carrying ${elos(carried)}` : best ? `Best haul ${best}` : 'No haul yet'),
+  haul: ({ best, carried }) => (carried ? `Carrying ${elos(carried)}` : best ? `Best haul ${best}` : ''),
 }
 
 export const gate = {
@@ -152,11 +151,12 @@ export const gate = {
   action: isAway => (isAway ? 'Continue' : 'Set out'),
 }
 
-export const rules = [
-  'Loot the infinite dungeon of chess positions for precious elo.',
-  "You earn elo when you make a move that's good for your level. But you have to bring it back to town. Make many good moves without making mistakes to increase your elo multiplier.",
-  'Go deeper in the dungeon by making moves, and climb back out by undoing them. You can roam freely until the opponent makes a threat. Then you have to neutralize the threat before you can keep walking. A candle marks a door once you have cleared what is behind it.',
-  "To get to town, climb back up and hope you aren't ambushed with a threat you can't handle. Or keep going down until you reach a winning position, and find a portal back to town.",
-  'Your lantern shows how your last move left you. It burns low when you are losing, and climbing back to a better position brightens it. It does not tell when the opponent makes a mistake.',
-  'If you make a mistake, you lose a heart and start a battle. To win it, you have to refute the mistake: play the other side and show how they would punish it. Every mistake in the battle costs another heart. Lose all your hearts and you die: you drop your looted elo and wake up in town. You can go back for it. If you are checkmated, it is gone for good.',
-]
+// What is said the first time that a matter comes up, by the names in hints.js.
+export const hints = {
+  elos: 'These elos are yours once you carry them back to town.',
+  threat: 'There is a threat, so the stair is barred. Find moves that make you safe.',
+  mistake: 'That was a mistake. Now play the other side, and show how to punish it.',
+  portal: 'You are winning. The portal takes you and your elos straight to town.',
+  lantern: 'Your lantern burns low when you are losing. Climb to a better place to brighten it.',
+  death: 'Your elos lie where you fell. Go back there to pick them up.',
+}
