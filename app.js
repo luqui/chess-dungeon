@@ -120,6 +120,8 @@ let busy = false
 let isFlipped = false
 // Whether a mistake lowered the multiplier since the trainee came here.
 let hasStumbled = false
+// Whether the last step led into an ambush.
+let isAmbushed = false
 // The side at the bottom of the board, once it `hasTurned`.
 let facing = board.getOrientation()
 let hasTurned = Promise.resolve()
@@ -176,7 +178,7 @@ function start(created) {
   hear = listenTo(game)
   placed = null
   isFlipped = false
-  hasStumbled = false
+  hasStumbled = isAmbushed = false
   remark = {}
   show('play')
   render()
@@ -235,7 +237,7 @@ async function run(action) {
   if (!live()) return
   setBusy(false)
   render()
-  giveHints(encountersIn(game, { carried: quest.carried, multiplier: quest.multiplier, hasStumbled, marksLoot: hallsView.marksLoot }))
+  giveHints(encountersIn(game, { carried: quest.carried, multiplier: quest.multiplier, hasStumbled, isAmbushed, marksLoot: hallsView.marksLoot }))
 }
 
 function setBusy(value) {
@@ -275,6 +277,7 @@ function judged(from, uci, san, seen) {
 
 async function follow(current, result) {
   if (game !== current) return
+  isAmbushed = result === 'ambush'
   if (['mistake', 'refuted', 'sunk', 'back'].includes(result)) remark = {}
   if (result === 'sunk') remark = remarks.hurt(null)
   if (result === 'mistake') {

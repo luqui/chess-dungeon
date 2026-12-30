@@ -2,16 +2,16 @@ import { isLow } from './flame.js'
 
 export const KEY = 'openings-hints'
 // What a trainee may come upon that takes a word the first time.
-export const HINTS = ['elos', 'threat', 'heart', 'battle', 'multiplier', 'stumble', 'portal', 'lantern', 'death', 'grave']
+export const HINTS = ['elos', 'ambush', 'threat', 'heart', 'battle', 'multiplier', 'stumble', 'portal', 'lantern', 'death', 'grave']
 
 // What the trainee comes upon where a game waits for them, the most urgent first. `carried` is how many elos they have
-// with them, `hasStumbled` whether a mistake lowered their multiplier, and `marksLoot` tells whether they see a way to those that they dropped.
-export function encountersIn(game, { carried = 0, multiplier = 1, hasStumbled = false, marksLoot = false }) {
+// with them, `hasStumbled` whether a mistake lowered their multiplier, `isAmbushed` whether an ambush just brought them here, and `marksLoot` tells whether they see a way to those that they dropped.
+export function encountersIn(game, { carried = 0, multiplier = 1, hasStumbled = false, isAmbushed = false, marksLoot = false }) {
   const { recovery, footing, free, stands, outcome } = game
   const those = matters => Object.keys(matters).filter(id => matters[id])
   if (outcome) return []
   if (recovery) return those({ battle: !recovery.done && !recovery.isSunk })
-  if (game.isInDanger) return those({ threat: footing, stumble: hasStumbled })
+  if (game.isInDanger) return those({ ambush: isAmbushed, threat: footing, stumble: hasStumbled })
   if (!free) return those({ stumble: hasStumbled, grave: marksLoot })
   return those({ portal: footing?.portal, lantern: isLow(stands) && !footing?.portal, elos: carried, multiplier: multiplier > 1, stumble: hasStumbled, grave: marksLoot })
 }

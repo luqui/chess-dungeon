@@ -37,6 +37,7 @@ test('what the trainee comes upon is what stands in their way, and else all that
   assert.deepEqual(met({ stands: -400 }, { carried: 2 }), ['lantern', 'elos'])
   assert.deepEqual(met({ stands: -400, footing: { ...footing, portal: true } }), ['portal'])
   assert.deepEqual(met({ free: false, isInDanger: true }, rich), ['threat'])
+  assert.deepEqual(met({ free: false, isInDanger: true }, { ...rich, isAmbushed: true }), ['ambush', 'threat'], 'first why they are there')
   assert.deepEqual(met({ free: false, isInDanger: true, footing: null }), [], 'nobody knows yet')
   assert.deepEqual(met({ free: false, footing: null }, rich), ['grave'], 'at the gate')
   assert.deepEqual(met({ free: false, recovery: {} }, rich), ['battle'])
