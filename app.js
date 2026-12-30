@@ -16,7 +16,9 @@ import { Engine } from './engine.js'
 import { Expedition } from './expedition.js'
 import { Explorer } from './explorer.js'
 import { Game } from './game.js'
+import { FULL, Flame, OUT, glowAt } from './flame.js'
 import { HallsView, STEP_MS } from './hallsview.js'
+import { LanternView } from './lanternview.js'
 import { givesAway, goodOptions } from './judgement.js'
 import { LEVELS, RATINGS, levelInfo } from './levels.js'
 import { ascend, descend } from './longwalk.js'
@@ -92,7 +94,9 @@ const board = new Chessboard($('board'), {
 const sealed = Object.assign(document.createElement('div'), { id: 'seal', ariaHidden: 'true' })
 $('board').append(sealed)
 
-const hallsView = new HallsView($('map'))
+const flame = new Flame()
+const lantern = new LanternView($('lantern'), flame)
+const hallsView = new HallsView($('map'), { flame, onDraw: now => lantern.draw(now) })
 const gates = [...document.querySelectorAll('.gate')].map(element => ({
   element, color: element.dataset.color, map: new WarrenView(element.querySelector('.view')),
 }))
@@ -316,7 +320,7 @@ async function follow(current, result) {
 function climbToTown() {
   drawSeal(sealed, null)
   say(pointing.home)
-  for (const id of ['back', 'yield', 'portal', 'halt', 'pad']) $(id).hidden = true
+  for (const id of ['back', 'yield', 'portal', 'halt']) $(id).hidden = true
   board.setPosition(START, true)
   place([])
   board.removeMarkers(MARKER_TYPE.square)
@@ -373,6 +377,7 @@ function render() {
   document.body.classList.toggle('died', outcome?.result === 'died')
   document.body.classList.toggle('over', !!outcome)
   document.body.classList.toggle('danger', !!game.isInDanger)
+  burn(outcome ? OUT : dungeon ? glowAt(game.stands) : FULL)
   $('dungeon').hidden = !dungeon
   if (dungeon) {
     drawDungeon($('dungeon'), {
@@ -411,6 +416,12 @@ function render() {
   $('result').hidden = !outcome
   if (outcome) renderOutcome()
   renderTree()
+}
+
+// Sets how bright the lantern burns.
+function burn(glow) {
+  flame.go(glow, performance.now())
+  document.body.style.setProperty('--glow', glow)
 }
 
 // Whoever is on a long walk can only stop.
@@ -737,11 +748,13 @@ function stride(key) {
   drawPad()
 }
 
+const padKeys = $('pad').querySelectorAll('button')
+
 function drawPad() {
-  for (const button of $('pad').children) button.ariaDisabled = String(!!leadsNowhere[button.dataset.key]?.())
+  for (const button of padKeys) button.ariaDisabled = String(!!leadsNowhere[button.dataset.key]?.())
 }
 
-for (const button of $('pad').children) button.addEventListener('click', () => stride(button.dataset.key))
+for (const button of padKeys) button.addEventListener('click', () => stride(button.dataset.key))
 // The pad does not take the focus from the keys.
 $('pad').addEventListener('mousedown', event => event.preventDefault())
 

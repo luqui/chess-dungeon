@@ -33,6 +33,7 @@ const RISKY = 0.05
 //
 // - `onAppraise` hears when the dungeon knows what the moves from where they stand deserve.
 //
+// `stands` is the eval where they were last safe. In danger it stays as it was.
 // `ambushes` counts those that the trainee was caught in and survived.
 // `outcome` is null, or what the dungeon made of the trip, with a `result` of 'home'
 // or 'died'. `lesson` compares a move that ended something with a better one.
@@ -47,7 +48,7 @@ export class Expedition {
     const { journey } = dungeon
     const { line, mistake } = journey ?? { line: [] }
     this.line = new Line({ moves: line })
-    Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, earned: null, hasDropped: false, reclaimed: 0, ambushes: 0 })
+    Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, earned: null, hasDropped: false, reclaimed: 0, ambushes: 0, stands: journey?.stands ?? 0 })
     this.isWalking = !!journey && !mistake
     if (mistake) this.#err(mistake)
     this.line.onMove = onMove
@@ -178,10 +179,12 @@ export class Expedition {
   async arrive() {
     this.reclaimed = 0
     if (this.recovery) return this.recovery.look()
+    if (!this.line.length) this.stands = 0
     if (!this.line.length || (this.theirTurn && !this.line.isOver)) return
     this.footing = await this.#survey(this.history.map(h => h.uci), this.key, this.line.isOver)
-    const { stable, portal } = this.footing
+    const { stable, portal, cp } = this.footing
     this.#wasInDanger = !stable && !this.dungeon.isCleared(this.key)
+    if (this.free) this.stands = cp
     this.reclaimed = stable ? this.dungeon.clear(this.history, portal) : this.dungeon.reach(this.history)
     this.#save()
     // A failure shows once a move is played.
@@ -280,5 +283,5 @@ export class Expedition {
   }
 
   // Keeps the place, and any mistake there that is still to be refuted.
-  #save(mistake) { this.dungeon.saveJourney({ line: this.soundHistory.map(h => h.uci), mistake }) }
+  #save(mistake) { this.dungeon.saveJourney({ line: this.soundHistory.map(h => h.uci), mistake, stands: this.stands }) }
 }

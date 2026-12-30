@@ -37,6 +37,8 @@ const standings = {
   Cleared: as('w', { footing: { ...calm, stable: false }, free: true }),
   Danger: as('w', { footing: { ...calm, stable: false }, free: false }),
   'White to move': as('b', { theirTurn: true, isWalking: true }),
+  'Lantern low': as('w', { footing: { ...calm, cp: -350 }, free: true }),
+  'Lantern out': as('w', { footing: { ...calm, cp: -700 }, free: true }),
   Portal: as('b', { footing: { stable: true, portal: true, cp: 250 }, free: true }),
   Slide: as('w', { review: { moves: [1, 2], highCp: 100, cp: -120 } }),
 }
