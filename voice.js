@@ -140,7 +140,7 @@ export const gate = {
 // What is said the first time that a matter comes up, by the names in hints.js.
 export const hints = {
   elos: 'You pick up elos when you make moves that are above average for your rating. Carry them back to town to keep them.',
-  ambush: 'This is an ambush. When you leave a place where your opponent is to move, they may stop you with a dangerous move.',
+  ambush: 'This is an ambush. Your opponent caught you by surprise with a dangerous move.',
   threat: "There is a threat, so you can't go up until you reach a safe position.",
   heart: 'You made a mistake and lost a heart. If you lose them all, you drop your elos and wake up in town.',
   battle: 'This is a battle \u2014 show how your opponent would punish your mistake to win the battle.',
