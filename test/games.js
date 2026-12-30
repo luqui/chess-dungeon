@@ -1,77 +1,83 @@
-// A worker that plays whole games by the seeds that it is sent, one by one, against the engine that ships with the page. It answers
-// each with what was `seen` in it, and tells where it `stands` at every ply.
+// A worker that goes on whole trips by the seeds that it is sent, one by one, against the engine that ships with the page. It answers
+// each with what was `seen` on it, and tells where it `stands` at every ply.
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { parentPort } from 'node:worker_threads'
 import { Analyst } from '../analyst.js'
 import { boardAt, winPercent } from '../book.js'
 import { spawnEngine } from '../build/engine.mjs'
-import { Game } from '../game.js'
-import { humanStyle, opponent, pickWeighted } from '../opponent.js'
-import { maia, seeded } from './fixture.js'
+import { Dungeon } from '../dungeon.js'
+import { Expedition } from '../expedition.js'
+import { ADVANTAGE } from '../judgement.js'
+import { opponent, pickWeighted } from '../opponent.js'
+import { Quest } from '../quest.js'
+import { maia, memoryStorage, seeded } from './fixture.js'
 import { book } from './walker.js'
 
 const engine = parentPort && spawnEngine(process.execPath, [fileURLToPath(new URL('../vendor/stockfish/stockfish-19-lite-single.js', import.meta.url))])
-const human = opponent(humanStyle(book, moves => maia(1500, moves)))
 
-// A trainee who errs often: the chance of a move falls with the score it gives up.
-const sloppiness = loss => (1 + loss / 8) ** -2
+// Trainees err: the chance of a move falls with the score it gives up, slowly for most of them, and more so in a battle.
+const weightOf = (loss, isCareful, isBattle) => (1 + loss / 8) ** (isCareful ? -12 : isBattle ? -1 : -2)
+
+// How likely a trainee is to turn back at each place, and how deep they go before they surely do.
+const TURNS = 0.06
+const DEEPEST = 24
 
 async function play(seed) {
   const seen = new Set()
   const random = seeded(seed * 7919)
-  const analyst = new Analyst(book, engine, { nodes: 3000, predict: maia })
-  const game = new Game({ analyst, opponent: human, color: 'wb'[seed % 2], advantage: 200, helper: 1500, forgiving: seed % 4 < 2, random })
-  let mistakeAt = null
+  const analyst = new Analyst(book, engine, { nodes: 10000, predict: maia })
+  const color = 'wb'[seed % 2]
+  const dungeon = new Dungeon(new Quest(memoryStorage()), color, maia)
   let shown = null
-  game.onMove = () => { shown = game.key }
-  for (let ply = 0; !game.outcome; ply++) {
-    const context = `seed ${seed}, ply ${ply}, ${game.key}`
+  const trip = new Expedition({ analyst, dungeon, opponent: opponent(dungeon.style), color, advantage: ADVANTAGE, ahead: 200, forgiving: seed % 4 < 2, random, onMove: () => { shown = trip.key } })
+  let mistakeAt = null
+  let isGoingHome = false
+  const isCareful = seed % 3 === 0
+  await trip.arrive()
+  for (let turn = 0; !trip.outcome; turn++) {
+    const context = `seed ${seed}, turn ${turn}, ${trip.key}`
     parentPort.postMessage({ stands: context })
-    assert.ok(ply < 600, context)
-    const before = game.key
+    assert.ok(turn < 600, context)
+    const { key: before, hearts } = trip
+    isGoingHome ||= (!isCareful && random() < TURNS) || trip.history.length > DEEPEST
     let result
-    const { review } = game
-    if (review) {
-      // Mostly improve the loosest move, and sometimes guess.
-      const worst = review.moves.reduce((a, b) => (b.loss > a.loss ? b : a))
-      while (game.reviewed !== worst) game.step(-1)
-      const lines = await analyst.lines(game.key)
-      result = await game.play(lines[random() < 0.7 ? 0 : lines.length - 1].uci)
-      if (result === 'repaired') assert.equal(game.history.length, worst.at + 1, context)
-      if (result === 'same') result = await game.play(lines.find(m => m.uci !== worst.uci)?.uci ?? worst.uci)
-      if (result === 'same') break
-    } else if (game.recovery?.isSunk) {
-      assert.ok(!game.myTurn && !game.theirTurn, context)
-      game.step(-1)
-      assert.ok(game.myTurn, context)
-    } else if (game.recovery?.hint) {
-      result = await game.play(game.recovery.hint)
-      assert.notEqual(result, 'over', `${context}: a hint can be trusted`)
+    if (trip.recovery?.isSunk) {
+      assert.ok(!trip.myTurn && !trip.theirTurn, context)
+      trip.step(-1)
+      assert.ok(trip.myTurn, context)
+    } else if (trip.recovery?.hint) {
+      result = await trip.play(trip.recovery.hint)
+      assert.notEqual(result, 'slip', `${context}: a hint can be trusted`)
       seen.add('hint')
-    } else if (game.myTurn) {
-      const lines = await analyst.lines(game.key)
+    } else if (trip.free && trip.footing?.portal) {
+      result = await trip.takePortal()
+      seen.add('portal')
+    } else if (trip.free && isGoingHome) {
+      result = await trip.back()
+    } else if (trip.myTurn) {
+      const lines = await analyst.lines(trip.key)
       const loss = m => winPercent(lines[0].cp) - winPercent(m.cp)
-      result = await game.play(pickWeighted(lines, m => sloppiness(loss(m)), random).uci)
-      if (result === 'mistake') mistakeAt = before
+      result = await trip.play(pickWeighted(lines, m => weightOf(loss(m), isCareful, !!trip.recovery), random).uci)
     } else {
-      result = await game.reply()
-      if (result === 'mistake') mistakeAt = game.history.at(-1).from
+      result = await trip.reply()
     }
-    if (result === 'slide') assert.ok(game.review.moves.length > 1 && game.myTurn, context)
     seen.add(result)
-    if (result === 'mistake' && game.forgiving) assert.equal(game.recovery.hint, null, context)
-    if (result === 'mistake') assert.ok(game.recovery && game.myTurn && shown === game.key, context)
-    if (result === 'refuted') {
-      assert.ok(game.paused && !game.myTurn, context)
-      game.goBack()
-      assert.deepEqual([game.key, game.side], [mistakeAt, game.color], context)
+    if (result === 'mistake') {
+      mistakeAt = before
+      assert.ok(trip.recovery && trip.myTurn && shown === trip.key, context)
+      if (trip.forgiving) assert.equal(trip.recovery.hint, null, context)
     }
-    assert.equal(result === 'over', !!game.outcome, context)
+    if (result === 'refuted') {
+      assert.ok(trip.paused && !trip.myTurn, context)
+      await trip.goBack()
+      assert.deepEqual([trip.key, trip.side], [mistakeAt, color], context)
+    }
+    assert.equal(result === 'over', !!trip.outcome, context)
+    if (!trip.outcome) assert.equal(trip.hearts, hearts - (['mistake', 'slip', 'sunk'].includes(result) ? 1 : 0), context)
+    if (trip.outcome?.result === 'died') assert.ok(hearts === 1 || boardAt(trip.key).isGameOver(), `${context}: died without a cause`)
   }
-  if (game.outcome?.result === 'lost') assert.ok(game.recovery || game.review || boardAt(game.key).isGameOver(), `seed ${seed}: lost without an error`)
-  if (game.outcome) seen.add(game.outcome.result)
-  return seen
+  return seen.add(trip.outcome.result)
 }
 
 parentPort?.on('message', async seed => {

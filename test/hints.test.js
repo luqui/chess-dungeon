@@ -29,7 +29,7 @@ test('each hint is met once, also after the game was closed, until all are forgo
 test('what the trainee comes upon is what stands in their way, and else all that is new', () => {
   const footing = { stable: true, portal: false }
   const calm = { free: true, stands: 0, footing }
-  const met = (more, about) => encountersIn({ ...calm, ...more }, { isDungeon: true, ...about })
+  const met = (more, about) => encountersIn({ ...calm, ...more }, { ...about })
   const rich = { carried: 9, multiplier: 2, marksLoot: true }
   assert.deepEqual(met({}), [])
   assert.deepEqual(met({}, { carried: 2 }), ['elos'])
@@ -39,12 +39,11 @@ test('what the trainee comes upon is what stands in their way, and else all that
   assert.deepEqual(met({ free: false, isInDanger: true }, rich), ['threat'])
   assert.deepEqual(met({ free: false, isInDanger: true, footing: null }), [], 'nobody knows yet')
   assert.deepEqual(met({ free: false, footing: null }, rich), ['grave'], 'at the gate')
-  for (const isDungeon of [true, false]) assert.deepEqual(met({ free: false, recovery: {} }, { ...rich, isDungeon }), ['battle'])
+  assert.deepEqual(met({ free: false, recovery: {} }, rich), ['battle'])
   for (const over of [{ done: true }, { isSunk: true }]) assert.deepEqual(met({ free: false, recovery: over }, rich), [])
   assert.deepEqual(met({}, { hasStumbled: true }), ['stumble'], 'once the battle is over')
   assert.deepEqual(met({ free: false, isInDanger: true }, { hasStumbled: true }), ['threat', 'stumble'])
   assert.deepEqual(met({ free: false, outcome: {}, recovery: {} }, rich), [])
-  assert.deepEqual(met({}, { ...rich, isDungeon: false }), [])
   assert.deepEqual([{ lost: 3 }, { lost: 3, isGone: true }, { lost: 0 }].map(trip => encountersAfter({ result: 'died', ...trip })), [['death'], [], []])
 })
 

@@ -5,21 +5,19 @@
 const portalIn = ({ footing, free }) => (footing ? !!free && !!footing.portal : null)
 
 const stateOf = game => ({
-  recovery: game.recovery, hearts: game.hearts, ambushes: game.ambushes, outcome: game.outcome, portal: portalIn(game),
-  carried: game.dungeon?.quest.carried ?? 0, multiplier: game.dungeon?.quest.multiplier ?? 1, goal: game.dungeon?.quest.goal,
+  hearts: game.hearts, ambushes: game.ambushes, outcome: game.outcome, portal: portalIn(game),
+  carried: game.dungeon.quest.carried, multiplier: game.dungeon.quest.multiplier, goal: game.dungeon.quest.goal,
 })
 
 const loot = count => (count > 0 ? [{ kind: 'loot', count }] : [])
 
-function cuesBetween(before, { recovery, hearts, ambushes, outcome, portal, carried, multiplier, goal }) {
+function cuesBetween(before, { hearts, ambushes, outcome, portal, carried, multiplier, goal }) {
   if (outcome) {
     if (before.outcome) return []
     if (outcome.result === 'died') return [{ kind: 'death' }]
     return loot(outcome.rose ? goal : outcome.banked)
   }
-  // Each mistake costs a heart, where there are any.
-  const isMistake = hearts === undefined ? recovery && recovery !== before.recovery : hearts < before.hearts
-  if (isMistake) return [{ kind: 'mistake' }]
+  if (hearts < before.hearts) return [{ kind: 'mistake' }]
   const hasOpened = portal && before.portal === false
   return [
     ...(ambushes > before.ambushes ? [{ kind: 'ambush' }] : []), ...(hasOpened ? [{ kind: 'portal' }] : []), ...loot(carried - before.carried),
@@ -37,11 +35,11 @@ export function cueOfStep(before, after) {
   return { kind: longer === before ? 'move' : /[+#]/.test(san) ? 'check' : san.includes('x') ? 'capture' : 'move' }
 }
 
-// Listens to a game, or an expedition, from now on. The result tells what has happened since
+// Listens to an expedition from now on. The result tells what has happened since
 // it was last asked.
 export function listenTo(game) {
   let before = stateOf(game)
-  if (!game.history?.length) before.portal = false
+  if (!game.history.length) before.portal = false
   return () => {
     const now = stateOf(game)
     const cues = cuesBetween(before, now)

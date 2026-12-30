@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Explorer } from '../explorer.js'
-import { layoutTree } from '../treelayout.js'
 import { START, historyOf } from '../book.js'
 import { at, makeBook, memoryStorage } from './fixture.js'
 
@@ -16,7 +15,7 @@ test('games persist, counted separately for each colour', () => {
   explorer.record('w', history('e2e4', 'c7c5'), { result: 'lost' })
   const reopened = new Explorer(storage, empty)
   assert.deepEqual(['w', 'b'].map(c => reopened.count(c, START, 'e2e4')), [2, 0])
-  assert.deepEqual([reopened.wins('w'), reopened.wins('b')], [1, 0])
+  assert.deepEqual([reopened.ends('w'), reopened.ends('b')], [{ [at('e2e4', 'e7e5')]: 'won', [at('e2e4', 'c7c5')]: 'lost' }, {}])
 })
 
 test('progress saved by the first version is kept, with the opponent moves restored', () => {
@@ -28,17 +27,6 @@ test('progress saved by the first version is kept, with the opponent moves resto
     [START]: { e2e4: 3 }, [at('e2e4')]: { e7e5: 2 }, [at('e2e4', 'e7e5')]: { g1f3: 2 },
   })
   assert.deepEqual(explorer.edges('b'), { [START]: { e2e4: 4 }, [at('e2e4')]: { e7e5: 4 } })
-})
-
-test('the layout places each position once, and branches never overlap', () => {
-  const explorer = new Explorer(memoryStorage(), empty)
-  for (const line of [['e2e4', 'e7e5'], ['d2d4', 'g8f6', 'c2c4'], ['c2c4', 'g8f6', 'd2d4'], ['e2e4', 'c7c5']]) {
-    explorer.record('w', history(...line))
-  }
-  const { nodes, links, depth, rows } = layoutTree(explorer.edges('w'), START)
-  assert.deepEqual([nodes.size, links.length, depth, rows], [9, 9, 3, 4])
-  const spots = [...nodes.values()].map(n => `${n.depth},${n.row}`)
-  assert.equal(new Set(spots).size, spots.length)
 })
 
 test('lost lines are remembered until a game through them is won', () => {
@@ -60,24 +48,14 @@ test('looking for losses copes with positions that repeat', () => {
   assert.equal(explorer.towardLosses('w').size, 5)
 })
 
-test('the map remembers the weakest opponent to play each reply, and levels only rise along a line', () => {
+test('the weakest opponent to play each reply is remembered', () => {
   const storage = memoryStorage()
   const explorer = new Explorer(storage, empty)
   explorer.record('w', history('e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5', 'a7a6'), { level: 3 })
   explorer.record('w', history('e2e4', 'e7e5', 'g1f3', 'g8f6'), { level: 5 })
   explorer.record('w', history('e2e4', 'e7e5', 'g1f3', 'g8f6', 'f3e5', 'd7d6'), { level: 2 })
-  const { edges, levels } = new Explorer(storage, empty).trees.w
-  assert.deepEqual(levels[at('e2e4')], { e7e5: 2 })
-  assert.deepEqual(levels[at('e2e4', 'e7e5', 'g1f3')], { b8c6: 3, g8f6: 2 })
-  const { nodes } = layoutTree(edges, START, levels)
-  const levelAfter = (...line) => nodes.get(at(...line)).level
-  assert.deepEqual([levelAfter('e2e4'), levelAfter('e2e4', 'e7e5', 'g1f3')], [0, 2])
-  assert.equal(levelAfter('e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5'), 3)
-  explorer.record('w', history('e2e4', 'e7e5'), { level: 1 })
-  explorer.record('w', history('e2e4', 'c7c5', 'g1f3', 'd7d6'), { level: 4 })
-  explorer.record('w', history('e2e4', 'c7c5', 'g1f3', 'd7d6', 'd2d4', 'c5d4'), { start: 4, level: 1 })
-  const { nodes: later } = layoutTree(explorer.edges('w'), START, explorer.levels('w'))
-  assert.equal(later.get(at('e2e4', 'c7c5', 'g1f3', 'd7d6', 'd2d4', 'c5d4')).level, 4)
+  const levels = new Explorer(storage, empty).levels('w')
+  assert.deepEqual(levels, { [at('e2e4')]: { e7e5: 2 }, [at('e2e4', 'e7e5', 'g1f3')]: { b8c6: 3, g8f6: 2 }, [at('e2e4', 'e7e5', 'g1f3', 'g8f6', 'f3e5')]: { d7d6: 2 }, [at('e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5')]: { a7a6: 3 } })
 })
 
 test('forgetting leaves nothing behind, not even progress from the first version', () => {

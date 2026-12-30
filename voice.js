@@ -1,7 +1,7 @@
 import { boardAt, other } from './book.js'
 import { isLow, isOut } from './flame.js'
 import { BRILLIANT, GOOD, GREAT } from './merit.js'
-import { colorName, evalFor, limitFor, numbered, pictured, plural } from './wording.js'
+import { colorName, evalFor, limitFor, pictured, plural } from './wording.js'
 
 // Everything that the game says. A `title` names the state of play. A `detail` gives the
 // facts of it, or what to do. A `note` is about the last move. Evals are White's. What the picture shows is `pictured`.
@@ -18,8 +18,8 @@ const RECORD = 'Best haul yet'
 export const opening = (name, hasBegun) => name ?? (hasBegun ? 'Off-book' : 'Starting position')
 
 // Where a game stands, or null while that is not known yet.
-export function standing(game, isDungeon) {
-  const { color, side, recovery, review, refuted, footing, free, history, stands } = game
+export function standing(game) {
+  const { color, side, recovery, refuted, footing, free, history, stands } = game
   if (recovery?.done) {
     const { san, held, evals } = recovery
     return { title: 'Refuted', tone: 'good', detail: pictured(`${san} was a mistake. After ${plural(held, 'move')} it is still ${evalFor(side, evals.at(-1))}.`) }
@@ -32,12 +32,7 @@ export function standing(game, isDungeon) {
     const cause = held ? '' : `It took you from ${drop(color, best, cp)}. `
     return { title: `Refute ${san}`, tone: 'bad', detail: pictured(`${cause}Play ${colorName(side)} and ${hint ? 'follow the arrow. This move is hard to find' : `stay ${limitFor(side, hold)}`}.`) }
   }
-  if (review) {
-    const { moves, highCp, cp } = review
-    return { title: 'Slide', tone: 'bad', detail: `From ${drop(color, highCp, cp)} in ${plural(moves.length, 'move')}. Improve one of them.` }
-  }
   if (refuted) return { title: 'Try again', tone: '', detail: pictured(`Find a better move than ${refuted.san}.`) }
-  if (!isDungeon) return { title: 'Practice', tone: '', detail: pictured(`You play ${colorName(color)}.`) }
   if (game.theirTurn && game.isWalking) return { title: `${colorName(other(color))} to move`, tone: '', detail: pictured('Take a door, move their pieces, or let them choose.') }
   if (!history.length) return { title: pictured('At the gate'), tone: '', detail: pictured(`You play ${colorName(color)}.`) }
   if (!footing) return null
@@ -63,8 +58,6 @@ export const noteOnMove = (color, { san, isTheory, seen, cost, earned }) =>
 export const remarks = {
   ambush: ({ color, san }) => ({ title: 'Ambush', tone: 'bad', detail: pictured(`${colorName(color)} plays ${san} this time. Play on until it is safe.`) }),
   reclaimed: { title: 'Elos recovered', tone: 'good', detail: pictured('You pick up the elos you dropped here.') },
-  repaired: (san, old) => ({ title: 'Repaired', tone: 'good', detail: `${san} improves on ${old}.` }),
-  same: san => ({ detail: `You already played ${san}. Try another move.` }),
   hurt: multiplier => ({ note: pictured(`You lose a heart.${multiplier ? ` Your multiplier falls to ${times(multiplier)}.` : ''}`) }),
   slip: san => ({ note: `${san} does not hold.` }),
   held: san => ({ note: pictured(`${san} holds.`) }),
@@ -88,26 +81,17 @@ export const pointing = {
 }
 
 export const captions = {
-  found: (found, all) => `Good moves found here: ${found} of ${all}`,
-  reviewed: ({ at, san }) => `You played ${numbered(at, san)}`,
   duel: (from, to, held, all) => `The mistake went from ${from} to ${to}, moves held: ${held} of ${all}`,
   progress: ({ home, goal }) => `${home} of ${goal} elos`,
   hearts: (left, all) => `Hearts: ${left} of ${all}`,
   multiplier: times,
   combo: (multiplier, points, all) => `Multiplier ${times(multiplier)}, ${points} of ${all} towards the next`,
   stake: count => (count ? `+${elos(count)}` : ''),
-  won: (count, color) => `Lines won as ${colorName(color)}: ${count}`,
 }
 
-// How a game ended on the board, as { title, detail, tone }.
-export function ending({ result, cp, lost, isGone }, { side, key }) {
-  if (result === 'died') {
-    return { title: 'You died', tone: 'bad', detail: lost ? `You ${isGone ? 'lose' : 'drop'} ${elos(lost)}${isGone ? ' for good' : ''}.` : '' }
-  }
-  if (result === 'won') return { title: 'Won', tone: 'good', detail: boardAt(key).isCheckmate() ? 'Checkmate.' : `A stable advantage of ${evalFor(side, cp)}.` }
-  if (result === 'drawn') return { title: 'Drawn', tone: '', detail: 'Neither side made a mistake.' }
-  return { title: 'Lost', tone: 'bad', detail: `It ended at ${evalFor(side, cp)}.` }
-}
+// How the trainee died, as { title, detail, tone }.
+export const ending = ({ lost, isGone }) =>
+  ({ title: 'You died', tone: 'bad', detail: lost ? `You ${isGone ? 'lose' : 'drop'} ${elos(lost)}${isGone ? ' for good' : ''}.` : '' })
 
 // What a trip came to, as { title, detail, badges, tone }. `place` is where a
 // trainee died, as { name, move }. Its name is null if it is in no opening.

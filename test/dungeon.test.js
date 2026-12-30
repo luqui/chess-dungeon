@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Dungeon } from '../dungeon.js'
 import { Quest } from '../quest.js'
-import { RATINGS, levelInfo, opponentAt } from '../levels.js'
+import { levelInfo, opponentAt } from '../levels.js'
 import { randomFrom } from '../chance.js'
 import { START, boardAt, historyOf, turnOf } from '../book.js'
 import { readFileSync } from 'node:fs'
@@ -121,9 +121,9 @@ test('the rating of the trainee rises by each elo brought home, and meets that o
       if (moves.length) line.push(moves[Math.floor(random() * moves.length)].lan)
     }
     travel(dungeon, line)
-    assert.equal(quest.rating, RATINGS[0] + home(), 'not before it is home')
+    assert.equal(quest.rating, levelInfo(1).rating + home(), 'not before it is home')
     const { rose } = quest.goHome()
-    assert.equal(quest.rating, RATINGS[0] + home())
+    assert.equal(quest.rating, levelInfo(1).rating + home())
     if (rose) assert.ok(quest.rating >= quest.level.rating && quest.rating < quest.level.rating + 100)
   }
   assert.ok(quest.level.number > 2, 'some levels opened')
@@ -198,7 +198,7 @@ test('the trainee can be put on any level, even on a trip, and loses nothing by 
     quest.putOn(number)
     const now = dungeonOf(storage)
     assert.deepEqual(now.quest.level, levelInfo(number))
-    assert.equal(now.quest.rating, RATINGS[0] + (number - 1) * now.quest.goal + 3)
+    assert.equal(now.quest.rating, levelInfo(1).rating + (number - 1) * now.quest.goal + 3)
     assert.deepEqual(kept(now.quest.state), before)
     assert.equal(now.isGraded(START), false, 'that was for another strength')
   }
@@ -236,7 +236,7 @@ test('levels never run out', () => {
 
 // Two lines that only have the first move in common.
 async function apart() {
-  const [{ line: first }, ...others] = await lines(opponentAt(RATINGS[0]))
+  const [{ line: first }, ...others] = await lines(opponentAt(levelInfo(1).rating))
   return [first, others.find(({ line }) => !roomsOn(line).some(key => roomsOn(first).includes(key))).line]
 }
 
@@ -328,7 +328,7 @@ test('loot lost by dying waits at the place of death until the trainee gets ther
 })
 
 test('loot is in one place at a time, and what was dropped is only picked up where it lies, all at once', async () => {
-  const all = (await lines(opponentAt(RATINGS[2]))).map(({ line }) => line)
+  const all = (await lines(opponentAt(levelInfo(3).rating))).map(({ line }) => line)
   const seen = { picked: 0, passed: 0, most: 0 }
   for (let seed = 1; seed <= 12; seed++) {
     const random = seeded(seed * 7919)
@@ -546,13 +546,13 @@ test('the dungeon goes by the rating with all that is carried, and what is known
   dungeon.enter(historyOf(['e2e4', 'a7a6', 'd2d3']))
   dungeon.appraise(START, { merits: { e2e4: 2 } })
   let last = quest.opponent
-  assert.deepEqual(await ask(['e2e4']), [RATINGS[0]])
+  assert.deepEqual(await ask(['e2e4']), [levelInfo(1).rating])
   for (const carried of [5, 60, 260, 1100]) {
     quest.state.purse = Array.from({ length: carried }, (_, i) => `elo ${i}`)
     const { rating, cutoff } = quest.opponent
     assert.equal(rating, quest.strength)
     assert.ok(Math.abs(rating - (quest.rating + carried)) <= 50, `${rating} with ${carried}`)
-    assert.equal(dungeon.isGraded(START), rating === RATINGS[0])
+    assert.equal(dungeon.isGraded(START), rating === levelInfo(1).rating)
     assert.deepEqual(await ask(['e2e4']), rating === last.rating ? [] : [rating])
     assert.deepEqual(await ask(['e2e4']), [], 'only once')
     assert.ok(rating === last.rating || cutoff < last.cutoff, 'stronger opponents know rarer lines')
@@ -561,7 +561,7 @@ test('the dungeon goes by the rating with all that is carried, and what is known
   dungeon.appraise(START, { merits: { e2e4: 1 } })
   assert.deepEqual([dungeon.isGraded(START), dungeon.merits(START)], [true, { e2e4: 1 }])
   await dungeon.die(historyOf(['e2e4', 'a7a6']))
-  assert.deepEqual([quest.strength, dungeon.isGraded(START)], [RATINGS[0], false], 'who drops the elos is weaker again')
+  assert.deepEqual([quest.strength, dungeon.isGraded(START)], [levelInfo(1).rating, false], 'who drops the elos is weaker again')
 })
 
 test('the opponent is surveyed once, even if the page is closed', async () => {

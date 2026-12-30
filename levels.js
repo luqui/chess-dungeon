@@ -11,7 +11,6 @@ const NAMES = [
 const HUES = [50, 39, 27, 312, 290, 270, 248, 226, 208, 192]
 
 export const LEVELS = NAMES.length
-export const RATINGS = NAMES.map((_, i) => ratingOf(i + 1))
 
 // Levels go on forever. They mark how far the trainee has come. How hard the dungeon is
 // depends on their strength alone.

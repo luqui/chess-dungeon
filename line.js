@@ -19,17 +19,16 @@ export class Line {
     return boardAt(this.key).isGameOver() || this.history.filter(h => h.key === this.key).length >= 3
   }
 
-  // `notes` stay with the move in the history.
-  play(uci, notes = {}) {
-    this.#add(uci, notes)
+  play(uci) {
+    this.#add(uci)
     this.onMove?.()
   }
 
   // Plays moves again that were taken back, unheard, as rewind() is.
   replay(moves) { for (const uci of moves) this.#add(uci) }
 
-  #add(uci, notes) {
-    this.history.push({ from: this.key, uci, ...applyUci(this.key, uci), ...notes })
+  #add(uci) {
+    this.history.push({ from: this.key, uci, ...applyUci(this.key, uci) })
     this.record.play(this.history.at(-1).san)
   }
 
@@ -38,18 +37,11 @@ export class Line {
     this.record.rewind(length)
   }
 
-  // Records a move that fails, without playing it. Returns the lesson of it, with evals.
+  // Records a move that fails, without playing it. Returns the lesson of it, which compares it with a better one, with evals.
   miss(uci, { cp, best, bestUci }) {
-    this.record.play(applyUci(this.key, uci).san)
-    const { played, better } = this.lesson(uci, bestUci)
-    this.record.rewind(this.length)
+    const [played, better] = [uci, bestUci].map(uci => ({ uci, san: applyUci(this.key, uci).san }))
+    this.record.suggest(this.length, played.san)
+    this.record.suggest(this.length, better.san)
     return { played: { ...played, cp }, better: { ...better, cp: best } }
-  }
-
-  // Compares a move from here with a better one, for the trainee to learn from.
-  lesson(played, better) {
-    const [bad, good] = [played, better].map(uci => ({ uci, san: applyUci(this.key, uci).san }))
-    this.record.suggest(this.length, good.san)
-    return { played: bad, better: good }
   }
 }

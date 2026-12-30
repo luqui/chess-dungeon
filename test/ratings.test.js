@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { RATINGS } from '../levels.js'
+import { LEVELS, levelInfo } from '../levels.js'
 import { GOAL } from '../quest.js'
 import { lichessBlitz } from '../ratings.js'
+
+const RATINGS = Array.from({ length: LEVELS }, (_, i) => levelInfo(i + 1).rating)
 
 test('ratings on Lichess rise with those on Chess.com, and are higher by less and less', () => {
   assert.deepEqual([815, 1500, 2260].map(lichessBlitz), [1090, 1620, 2410])
