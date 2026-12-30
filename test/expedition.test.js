@@ -48,7 +48,6 @@ const legal = key => boardAt(key).moves({ verbose: true }).map(m => m.lan)
 
 test('on stable ground the trainee may go back, and clears the rooms behind them', async () => {
   const { trip, dungeon } = start({ replies: ['e7e5', 'b8c6', 'b8c6', 'e7e5'] })
-  assert.equal(trip.free, false, 'there is nothing behind the town')
   await turn(trip, 'e2e4')
   assert.deepEqual([trip.free, dungeon.isCleared(at('e2e4', 'e7e5'))], [true, true])
   await turn(trip, 'g1f3')
@@ -247,6 +246,21 @@ test('who plays Black stops in the first hall, to try other first moves or to go
   isWaiting(start({ storage, color: 'b' }).trip)
   assert.equal(await trip.back(), 'over')
   assert.deepEqual([trip.outcome.result, trip.outcome.via], ['home', 'walk'])
+})
+
+test('who plays White may go to town from where they start, also after a mistake there', async () => {
+  for (const errs of [false, true]) {
+    const { trip, storage } = start({ moves: { g2g4: -250 } })
+    if (errs) {
+      await trip.play('g2g4')
+      await refute(trip)
+      await trip.goBack()
+    }
+    assert.deepEqual([trip.key, trip.free, trip.hallsToTown, trip.hearts], [START, true, 1, errs ? HEARTS - 1 : HEARTS])
+    assert.equal(await trip.back(), 'over')
+    assert.deepEqual([trip.outcome.result, trip.outcome.via], ['home', 'walk'])
+    assert.equal(start({ storage }).trip.hearts, HEARTS)
+  }
 })
 
 test('who climbs is only stopped if the one reply that the opponent picks is a threat, however many there could be', async () => {

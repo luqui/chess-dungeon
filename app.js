@@ -337,7 +337,7 @@ async function follow(current, result) {
     conclude(current)
     if (current.outcome.result === 'home') {
       if (current.outcome.via === 'walk') await climbToTown()
-      return game === current && enterTown(current)
+      return game === current && enterTown(current.record.toPgn() ? current : null)
     }
   }
   if (game !== current) return
@@ -698,13 +698,7 @@ function travel(step) {
   else if (game.free) goBack()
 }
 
-// Whether there is nothing to climb out of, as the trip has not begun.
-const isAtGate = () => !game.history.length && !game.free
-
-function pointedAt(x, y) {
-  const step = mayTravel() ? hallsView.stepAt(x, y) : null
-  return step?.back && isAtGate() ? null : step
-}
+const pointedAt = (x, y) => (mayTravel() ? hallsView.stepAt(x, y) : null)
 
 const pointer = watchPointer($('explored'), {
   targetAt: pointedAt,
@@ -803,7 +797,6 @@ const strides = {
   },
 }
 const leadsNowhere = {
-  ArrowUp: isAtGate,
   ArrowDown: () => !hallsView.facing && !mayYield(),
 }
 

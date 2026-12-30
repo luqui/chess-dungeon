@@ -70,12 +70,13 @@ export class Expedition {
   get myTurn() { return this.#isTurnOf(this.side) }
   get theirTurn() { return this.#isTurnOf(other(this.side)) }
   get free() {
-    return !this.outcome && !this.recovery && (this.line.length > 0 || (this.theirTurn && this.isWalking)) &&
-      (this.theirTurn || (!!this.footing && (this.footing.stable || this.dungeon.isCleared(this.key))))
+    if (this.outcome || this.recovery) return false
+    if (!this.line.length) return this.myTurn || this.isWalking
+    return this.theirTurn || (!!this.footing && (this.footing.stable || this.dungeon.isCleared(this.key)))
   }
 
   // How many times they have to climb to get to town. A first hall of the opponent is one to stop in.
-  get hallsToTown() { return this.line.length + (turnOf(START) === this.color ? 0 : 1) }
+  get hallsToTown() { return turnOf(START) === this.color ? Math.max(1, this.line.length) : this.line.length + 1 }
 
   get isInDanger() { return this.#wasInDanger && !this.outcome && !this.recovery }
 
