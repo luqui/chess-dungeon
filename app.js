@@ -8,6 +8,7 @@ import { Castle } from './castle.js'
 import { celebrate, prepareScene } from './ceremony.js'
 import { CREDITS, SOURCE } from './credits.js'
 import { cueOfStep, listenTo } from './cues.js'
+import { backup, handOver } from './device.js'
 import { Dungeon } from './dungeon.js'
 import { drawCombo, drawDungeon, drawStake } from './dungeonview.js'
 import { GOAL, Quest } from './quest.js'
@@ -25,8 +26,10 @@ import { ascend, descend } from './longwalk.js'
 import { DIAMOND, loadArt, lootIcon } from './loot.js'
 import { loadMasonry } from './masonry.js'
 import { BRILLIANT } from './merit.js'
+import { mayUse } from './offers.js'
 import { humanStyle, opponent, perfectStyle } from './opponent.js'
 import { watchPointer } from './pointer.js'
+import { SETTINGS_KEY, mirrored, pack, replace, restore, unpack } from './progress.js'
 import { analysisUrl } from './record.js'
 import { RECOVERY_MOVES } from './refutation.js'
 import { connect } from './remote.js'
@@ -44,7 +47,6 @@ const REPLY_DELAY_MS = 250
 // How likely each reply is to lead towards dropped loot, where one does.
 const GRAVE_PULL = 0.8
 const STOCKFISH = 'Stockfish'
-const SETTINGS_KEY = 'openings-settings'
 // Whose moves the map goes by outside the book: about those of the players in it.
 const MAP_RATING = 1500
 
@@ -63,9 +65,13 @@ const styleNamed = name =>
   name === STOCKFISH ? perfectStyle(book, analyst) : humanStyle(book, moves => predict(Number(name), moves))
 const levelNamed = name => (name === STOCKFISH ? RATINGS.length : RATINGS.indexOf(Number(name))) + 1
 
+if (backup) await restore(localStorage, backup)
+else navigator.storage?.persist?.()
+const storage = backup ? mirrored(localStorage, backup) : localStorage
+
 const settings = $('settings')
 settings.elements.opponent.append(...[...RATINGS, STOCKFISH].map(name => new Option(name)))
-const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}')
+const savedSettings = JSON.parse(storage.getItem(SETTINGS_KEY) ?? '{}')
 settings.elements.color.value = savedSettings.color ?? 'random'
 settings.elements.opponent.value = savedSettings.opponent ?? '1600'
 settings.elements.replay.value = savedSettings.replay ?? '0.25'
@@ -80,8 +86,8 @@ speaker.isOn = settings.elements.sound.value === 'on'
 const [bookData] = await Promise.all([fetch('book.json').then(response => response.json()), loadArt(), loadMasonry()])
 const book = new Book(bookData)
 const analyst = new Analyst(book, startEngine(), { predict })
-const explorer = new Explorer(localStorage, book)
-const quest = new Quest(localStorage)
+const explorer = new Explorer(storage, book)
+const quest = new Quest(storage)
 const dungeons = Object.fromEntries(['w', 'b'].map(color => [color, new Dungeon(quest, color, predict)]))
 
 const board = new Chessboard($('board'), {
@@ -722,6 +728,14 @@ $('credits').querySelector('ul').replaceChildren(...CREDITS.map(({ title, by, li
   return item
 }))
 $('show-credits').addEventListener('click', () => $('credits').showModal())
+// The apps have no other window to open a text in.
+$('credits').addEventListener('click', async event => {
+  const link = event.target.closest('a')
+  if (!link || link.origin !== location.origin) return
+  event.preventDefault()
+  $('terms').querySelector('pre').textContent = await (await fetch(link.href)).text()
+  $('terms').showModal()
+})
 
 $('show-guide').addEventListener('click', () => $('guide').showModal())
 
@@ -783,6 +797,25 @@ $('start-fresh').addEventListener('click', () => {
   for (const progress of [explorer, quest]) progress.forget()
   location.reload()
 })
+$('save-copy').addEventListener('click', () => {
+  handOver('chess-dungeon.json', pack(storage)).catch(error => alert(`The copy could not be saved: ${error.message}`))
+})
+$('load-copy').addEventListener('click', () => $('copy').click())
+$('copy').addEventListener('change', async ({ target }) => {
+  const [file] = target.files
+  if (!file) return
+  try {
+    const saved = unpack(await file.text())
+    if (!confirm('Replace your map, level and elos by those in the copy? This cannot be undone.')) return
+    replace(storage, saved)
+    location.reload()
+  } catch (error) {
+    alert(error.message)
+  } finally {
+    target.value = ''
+  }
+})
+$('testing').hidden = !mayUse('choose a level')
 for (const button of document.querySelectorAll('.menu')) {
   button.addEventListener('click', () => {
     $('to-town').hidden = !game
@@ -805,11 +838,12 @@ for (const dialog of document.querySelectorAll('dialog')) {
 new ResizeObserver(() => { if (game?.recovery && !game.outcome) renderDuel(game) }).observe($('duel'))
 window.addEventListener('resize', () => (game ? renderTree() : drawTown()))
 settings.addEventListener('change', ({ target }) => {
+  if (target.id === 'copy') return
   if (target.id === 'put-on-level') {
     quest.putOn(Number(target.value))
     return location.reload()
   }
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(Object.fromEntries(new FormData(settings))))
+  storage.setItem(SETTINGS_KEY, JSON.stringify(Object.fromEntries(new FormData(settings))))
   if (target.name === 'sound') speaker.isOn = target.value === 'on'
   else restart()
 })

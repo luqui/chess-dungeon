@@ -294,18 +294,19 @@ body.dungeon figcaption { min-height: 1.9rem; }
 
 /* Dialogs */
 dialog {
-  width: min(22rem, 92vw); max-height: 92dvh; padding: 1.1rem; border-radius: 0.9rem;
+  width: min(22rem, 92vw); max-height: calc(98dvh - 2 * max(env(safe-area-inset-top), env(safe-area-inset-bottom), 3dvh)); padding: 1.1rem; border-radius: 0.9rem;
   background: var(--card); color: var(--text); border: 1px solid var(--border);
 }
 dialog::backdrop { background: rgb(0 0 0 / 0.6); }
-#guide, #credits { width: min(34rem, 92vw); }
+#guide, #credits, #terms { width: min(34rem, 92vw); }
+#terms pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.75rem; }
 dialog form { display: grid; gap: 0.9rem; }
 #settings { color: var(--dim); font-size: 0.9rem; }
 #settings select {
   display: block; width: 100%; margin-top: 0.2rem; padding: 0.55rem; font-size: 1rem;
   background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 0.5rem;
 }
-fieldset { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; padding: 0.8rem 0 0; border: 0; border-top: 1px solid var(--border); }
+fieldset:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; padding: 0.8rem 0 0; border: 0; border-top: 1px solid var(--border); }
 fieldset label:only-of-type { grid-column: 1 / -1; }
 legend { padding-right: 0.6rem; font-family: var(--serif); font-size: 1rem; color: var(--text); }
 dialog #start-fresh, dialog #show-credits { min-height: 2rem; border: 0; color: var(--dim); font-size: 0.85rem; }
