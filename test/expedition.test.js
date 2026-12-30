@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { Analyst } from '../analyst.js'
 import { Dungeon } from '../dungeon.js'
 import { HEARTS, Quest } from '../quest.js'
 import { Expedition } from '../expedition.js'
@@ -8,6 +9,7 @@ import { standing } from '../voice.js'
 import { START, applyUci, boardAt, turnOf } from '../book.js'
 import { Castle } from '../castle.js'
 import { Explorer } from '../explorer.js'
+import { chanceOf } from '../chance.js'
 import { at, makeBook, memoryStorage, seeded } from './fixture.js'
 
 // Everything is level and calm, but for the evals of `moves` and the `sharp` positions.
@@ -723,4 +725,101 @@ test('a hall always shows how the last move of the trainee left them, on the way
     while (await trip.back() === 'back') check(trip, 'up')
     assert.equal(trip.outcome.result, 'home')
   }
+})
+
+// A trip judged by a real analyst, whose engine finds evals up to `spread` that only depend on the place. `searches` are the places it was asked about.
+function searched({ seed, color, storage = memoryStorage(), spread = 60 }) {
+  const random = seeded(seed * 7919)
+  const searches = []
+  const engine = {
+    grade: async (key, { lines, only = [] }) => {
+      searches.push(key)
+      const moves = only.length ? only : legal(key)
+      return Object.fromEntries(moves.map(uci => [uci, Math.round(spread * (2 * chanceOf(`${key} ${uci}`) - 1))]).sort((a, b) => b[1] - a[1]).slice(0, lines))
+    },
+  }
+  const predict = async (rating, line) => {
+    const moves = legal(at(...line))
+    return Object.fromEntries(moves.map(uci => [uci, 1 / moves.length]))
+  }
+  const dungeon = new Dungeon(new Quest(storage), color, predict)
+  const opponent = async (history, luck) => { const moves = legal(history.at(-1)?.key ?? START); return moves[Math.floor(luck() * moves.length)] }
+  const trip = new Expedition({ analyst: new Analyst(makeBook({}), engine, { predict }), dungeon, opponent, color, advantage: 150, random })
+  return { trip, searches, storage, random }
+}
+
+test('who climbs all the way after one pause waits for no search, also on a trip that was resumed', async () => {
+  const seen = { home: 0, ambush: 0, resumed: 0 }
+  for (let seed = 1; seed <= 40; seed++) {
+    const color = 'wb'[seed % 2]
+    let it = searched({ seed, color })
+    await it.trip.arrive()
+    while (it.trip.line.length < 8 + seed % 3) {
+      if (it.trip.theirTurn) await it.trip.reply()
+      else { const moves = legal(it.trip.key); await it.trip.play(moves[Math.floor(it.random() * moves.length)]) }
+    }
+    if (seed % 4 > 1) {
+      it = searched({ seed, color, storage: it.storage })
+      await it.trip.arrive()
+      seen.resumed++
+    }
+    const { trip, searches } = it
+    await trip.foresee()
+    await new Promise(setImmediate)
+    let result = null
+    while (trip.free && result !== 'ambush') {
+      searches.length = 0
+      result = await trip.back()
+      if (result !== 'ambush') assert.deepEqual(searches, [], `seed ${seed}, to ply ${trip.line.length}`)
+    }
+    if (trip.outcome) seen.home++
+    if (result === 'ambush') seen.ambush++
+  }
+  assert.ok(seen.home >= 5 && seen.resumed >= 5, JSON.stringify(seen))
+})
+
+test('looking ahead starts with the nearest places, and ends once the trainee goes elsewhere', async () => {
+  const asked = []
+  const { trip } = searched({ seed: 1, color: 'w', spread: 0 })
+  const { opponent } = trip
+  for (const uci of ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5']) await trip.walk(uci)
+  trip.opponent = (history, luck) => { asked.push(history.length); return opponent(history, luck) }
+  await trip.foresee()
+  assert.deepEqual(asked, [5, 3, 1])
+  asked.length = 0
+  const looking = trip.foresee()
+  trip.line.rewind(4)
+  await looking
+  assert.ok(asked.length <= 1)
+})
+
+test('the opponent plays what was foreseen, and then thinks again', async () => {
+  const played = new Set()
+  for (let seed = 1; seed <= 20; seed++) {
+    const { trip } = searched({ seed, color: 'w', spread: 0 })
+    const { opponent } = trip
+    let foreseen
+    trip.opponent = async (...asked) => (foreseen = await opponent(...asked))
+    await trip.walk('e2e4')
+    const replies = []
+    for (let i = 0; i < 2; i++) {
+      await trip.foresee()
+      const expected = foreseen
+      await trip.reply()
+      assert.equal(trip.history.at(-1).uci, expected)
+      replies.push(expected)
+      await trip.back()
+    }
+    played.add(replies[0] === replies[1])
+  }
+  assert.ok(played.has(false))
+})
+
+test('who climbs into checkmate dies there', async () => {
+  const line = ['f2f3', 'e7e5', 'g2g4', 'd8h4']
+  const { trip } = searched({ seed: 1, color: 'w', spread: 0 })
+  trip.opponent = async history => line[history.length]
+  for (const uci of line.slice(0, 3)) await trip.walk(uci)
+  assert.equal(await trip.back(), 'over')
+  assert.deepEqual([trip.outcome.result, trip.key], ['died', at(...line)])
 })

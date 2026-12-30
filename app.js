@@ -190,7 +190,10 @@ function setOut(color) {
     onEnter: (history, start) => explorer.record(color, history, { start, level }),
     onAppraise: () => { if (game?.color === color && dungeon) renderTree() },
   }))
-  run(() => game.arrive())
+  run(async () => {
+    await game.arrive()
+    lookAhead(game)
+  })
 }
 
 function practise() {
@@ -319,8 +322,13 @@ async function follow(current, result) {
       return game === current && enterTown(current)
     }
   }
-  if (game === current) render()
+  if (game !== current) return
+  render()
+  if (dungeon) lookAhead(current)
 }
+
+// A failure shows once the trainee climbs.
+const lookAhead = trip => trip.foresee().catch(() => {})
 
 // Shows the last climb of a trip that is over, up the stair from the first hall.
 function climbToTown() {

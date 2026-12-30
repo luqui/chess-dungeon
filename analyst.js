@@ -25,20 +25,24 @@ function passed(key) {
 // Every verdict rests on the value of a position, and a move is worth what the
 // position after it is worth. So a verdict does not change once the reply is played.
 export class Analyst {
-  #values = new Map()
-  #lines = new Map()
-  #moves = new Map()
-  #likely = new Map()
+  #known
 
   // `predict` maps a rating and the moves so far to how likely people are to play each move: { uci: probability }.
-  constructor(book, engine, { nodes = 200000, predict = null } = {}) {
+  constructor(book, engine, { nodes = 200000, predict = null } = {}, known = { values: new Map(), lines: new Map(), moves: new Map(), likely: new Map() }) {
     Object.assign(this, { book, engine, nodes, predict })
+    this.#known = known
+  }
+
+  // One who knows and learns the same, but whose searches give way to all others.
+  get idle() {
+    const { book, engine, nodes, predict } = this
+    return new Analyst(book, { grade: (key, options) => engine.grade(key, { ...options, isIdle: true }) }, { nodes, predict }, this.#known)
   }
 
   // The eval of a position, and the move that earns it.
   #value(key) {
-    if (!this.#values.has(key)) this.#values.set(key, this.#moves.get(key)?.then(([best]) => best) ?? this.#appraise(key, this.nodes))
-    return this.#values.get(key)
+    if (!this.#known.values.has(key)) this.#known.values.set(key, this.#known.moves.get(key)?.then(([best]) => best) ?? this.#appraise(key, this.nodes))
+    return this.#known.values.get(key)
   }
 
   async #appraise(key, nodes) {
@@ -51,8 +55,8 @@ export class Analyst {
 
   // The best few moves, best first.
   lines(key) {
-    if (!this.#lines.has(key)) this.#lines.set(key, this.#search(key, { lines: LINES, nodes: this.nodes }))
-    return this.#lines.get(key)
+    if (!this.#known.lines.has(key)) this.#known.lines.set(key, this.#search(key, { lines: LINES, nodes: this.nodes }))
+    return this.#known.lines.get(key)
   }
 
   // All moves that are graded in the book, or all there are. They are searched at once, so that
@@ -60,8 +64,8 @@ export class Analyst {
   #allMoves(key) {
     const known = this.book.moves(key)
     if (known.length) return known
-    if (!this.#moves.has(key)) this.#moves.set(key, this.#search(key, { lines: boardAt(key).moves().length, nodes: 2 * this.nodes }))
-    return this.#moves.get(key)
+    if (!this.#known.moves.has(key)) this.#known.moves.set(key, this.#search(key, { lines: boardAt(key).moves().length, nodes: 2 * this.nodes }))
+    return this.#known.moves.get(key)
   }
 
   // Grades the moves from a place among players with a rating, as { merits, best }. The `merits` are what
@@ -110,7 +114,7 @@ export class Analyst {
   // asked of the place next needs no search.
   async slips(line, holds, rating) {
     const key = after(line)
-    if (!this.#values.has(key)) this.#allMoves(key)
+    if (!this.#known.values.has(key)) this.#allMoves(key)
     const [likely, { cp: best }] = await Promise.all([this.#likelyMoves(line, rating), this.#value(key)])
     return chanceOfSlip(likely, ({ cp }) => holds(cp, best))
   }
@@ -127,8 +131,8 @@ export class Analyst {
   // What players with a rating are likely to play outside the book, as [{ uci, chance, cp }].
   #likelyMoves(line, rating) {
     const id = [rating, ...line].join(' ')
-    if (!this.#likely.has(id)) this.#likely.set(id, this.predict(rating, line).then(chances => this.#gradeLikely(line, chances)))
-    return this.#likely.get(id)
+    if (!this.#known.likely.has(id)) this.#known.likely.set(id, this.predict(rating, line).then(chances => this.#gradeLikely(line, chances)))
+    return this.#known.likely.get(id)
   }
 
   async #gradeLikely(line, chances) {
@@ -141,7 +145,7 @@ export class Analyst {
       if (!this.#isTheory(key, uci)) likely.push({ uci, chance })
     }
     if (!likely.length) return []
-    const moves = await (this.#moves.get(key) ?? this.#search(key, { lines: likely.length, nodes: this.nodes, only: likely.map(m => m.uci) }))
+    const moves = await (this.#known.moves.get(key) ?? this.#search(key, { lines: likely.length, nodes: this.nodes, only: likely.map(m => m.uci) }))
     return likely.map(move => ({ ...move, cp: moves.find(({ uci }) => uci === move.uci).cp }))
   }
 
