@@ -3,19 +3,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { Worker } from 'node:worker_threads'
 import { Analyst } from '../analyst.js'
-import { humanStyle, opponent, pickWeighted } from '../opponent.js'
-import { Game } from '../game.js'
 import { endangers, givesAway } from '../judgement.js'
 import { Book, boardAt, winPercent } from '../book.js'
 import { spawnEngine } from '../build/engine.mjs'
-import { at, maia, makeBook, seeded } from './fixture.js'
+import { at, maia, makeBook } from './fixture.js'
 
 const enginePath = fileURLToPath(new URL('../vendor/stockfish/stockfish-19-lite-single.js', import.meta.url))
 const book = new Book(JSON.parse(readFileSync(new URL('../book.json', import.meta.url))))
-
-// A trainee who errs often: the chance of a move falls with the score it gives up.
-const sloppiness = loss => (1 + loss / 8) ** -2
 
 // The last move leaves a knight hanging.
 const hanging = 'e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4 d1e2 d8e7 d2d3 e4f6 b1c3 e7e2 f1e2 d6d5 c1g5 f8e7 g5f6 e7f6 c3d5 f6d8 '
@@ -146,64 +142,23 @@ test('a move is worth what the position after it is worth, so mistakes show befo
   }
 }))
 
-test('whole games keep their promises, whatever the trainee plays', { timeout: 100000 }, async () => {
+test('whole games keep their promises, whatever the trainee plays', async t => {
   const seeds = Array.from({ length: 24 }, (_, i) => i + 1)
   const seen = new Set()
-  const human = opponent(humanStyle(book, moves => maia(1500, moves)))
-  await Promise.all(Array.from({ length: 4 }, () => withEngine(async engine => {
-    for (let seed; (seed = seeds.shift());) {
-      const random = seeded(seed * 7919)
-      const analyst = new Analyst(book, engine, { nodes: 3000, predict: maia })
-      const game = new Game({ analyst, opponent: human, color: 'wb'[seed % 2], advantage: 200, helper: 1500, forgiving: seed % 4 < 2, random })
-      let mistakeAt = null
-      let shown = null
-      game.onMove = () => { shown = game.key }
-      for (let ply = 0; !game.outcome; ply++) {
-        const context = `seed ${seed}, ply ${ply}, ${game.key}`
-        assert.ok(ply < 600, context)
-        const before = game.key
-        let result
-        const { review } = game
-        if (review) {
-          // Mostly improve the loosest move, and sometimes guess.
-          const worst = review.moves.reduce((a, b) => (b.loss > a.loss ? b : a))
-          while (game.reviewed !== worst) game.step(-1)
-          const lines = await analyst.lines(game.key)
-          result = await game.play(lines[random() < 0.7 ? 0 : lines.length - 1].uci)
-          if (result === 'repaired') assert.equal(game.history.length, worst.at + 1, context)
-          if (result === 'same') result = await game.play(lines.find(m => m.uci !== worst.uci)?.uci ?? worst.uci)
-          if (result === 'same') break
-        } else if (game.recovery?.isSunk) {
-          assert.ok(!game.myTurn && !game.theirTurn, context)
-          game.step(-1)
-          assert.ok(game.myTurn, context)
-        } else if (game.recovery?.hint) {
-          result = await game.play(game.recovery.hint)
-          assert.notEqual(result, 'over', `${context}: a hint can be trusted`)
-          seen.add('hint')
-        } else if (game.myTurn) {
-          const lines = await analyst.lines(game.key)
-          const loss = m => winPercent(lines[0].cp) - winPercent(m.cp)
-          result = await game.play(pickWeighted(lines, m => sloppiness(loss(m)), random).uci)
-          if (result === 'mistake') mistakeAt = before
-        } else {
-          result = await game.reply()
-          if (result === 'mistake') mistakeAt = game.history.at(-1).from
-        }
-        if (result === 'slide') assert.ok(game.review.moves.length > 1 && game.myTurn, context)
-        seen.add(result)
-        if (result === 'mistake' && game.forgiving) assert.equal(game.recovery.hint, null, context)
-        if (result === 'mistake') assert.ok(game.recovery && game.myTurn && shown === game.key, context)
-        if (result === 'refuted') {
-          assert.ok(game.paused && !game.myTurn, context)
-          game.goBack()
-          assert.deepEqual([game.key, game.side], [mistakeAt, game.color], context)
-        }
-        assert.equal(result === 'over', !!game.outcome, context)
-      }
-      if (game.outcome.result === 'lost') assert.ok(game.recovery || game.review || boardAt(game.key).isGameOver(), `seed ${seed}: lost without an error`)
-      if (game.outcome) seen.add(game.outcome.result)
-    }
-  })))
+  const standing = []
+  const playOn = i => new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./games.js', import.meta.url))
+    const next = () => worker.postMessage(seeds.shift() ?? null)
+    worker.on('message', ({ stands, seen: results }) => {
+      if (stands) return standing[i] = stands
+      results.forEach(result => seen.add(result))
+      next()
+    })
+    worker.on('error', reject)
+    worker.on('exit', resolve)
+    next()
+  })
+  const report = setInterval(() => t.diagnostic(`still playing: ${standing.join(' | ')}`), 60000)
+  try { await Promise.all(Array.from({ length: 4 }, (_, i) => playOn(i))) } finally { clearInterval(report) }
   for (const result of ['good', 'mistake', 'refuted', 'slide', 'repaired', 'won', 'lost', 'hint']) assert.ok(seen.has(result), result)
 })
