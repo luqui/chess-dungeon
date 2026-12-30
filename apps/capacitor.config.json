@@ -1,0 +1,11 @@
+{
+  "appId": "org.nolamusic.lukepalmer.chessdungeon",
+  "appName": "Chess Dungeon",
+  "webDir": "www",
+  "backgroundColor": "#16130f",
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    }
+  }
+}

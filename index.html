@@ -7,7 +7,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Chess Dungeon">
 <title>Chess Dungeon</title>
-<link rel="icon" href="../practice-tools/favicon.ico">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="vendor/cm-chessboard/assets/chessboard.css">
 <link rel="stylesheet" href="vendor/cm-chessboard/assets/extensions/markers/markers.css">
 <link rel="stylesheet" href="vendor/cm-chessboard/assets/extensions/promotion-dialog/promotion-dialog.css">
@@ -194,6 +196,12 @@
       </label>
     </fieldset>
     <fieldset>
+      <legend>Your progress</legend>
+      <button id="save-copy" type="button">Save a copy</button>
+      <button id="load-copy" type="button">Load a copy</button>
+      <input id="copy" type="file" accept=".json,application/json" hidden>
+    </fieldset>
+    <fieldset id="testing">
       <legend>Testing</legend>
       <label>Your level
         <select id="put-on-level"></select>
@@ -209,9 +217,16 @@
 <dialog id="credits" aria-label="Credits">
   <form method="dialog">
     <h2 tabindex="-1" autofocus>Credits</h2>
-    <p>This game is free software, under the <a href="LICENSE" target="_blank" rel="noopener">GNU AGPL</a>. You may share and change it, but for the parts listed here under terms that do not allow it. It comes with no warranty.</p>
+    <p>This game is free software, under the <a href="LICENSE.txt" target="_blank" rel="noopener">GNU AGPL</a>. You may share and change it, but for the parts listed here under terms that do not allow it. It comes with no warranty.</p>
     <a class="source" target="_blank" rel="noopener">Get the source code</a>
+    <a href="privacy.txt" target="_blank" rel="noopener">Privacy</a>
     <ul></ul>
+    <button class="primary">Close</button>
+  </form>
+</dialog>
+<dialog id="terms" aria-label="Licence">
+  <form method="dialog">
+    <pre tabindex="-1" autofocus></pre>
     <button class="primary">Close</button>
   </form>
 </dialog>

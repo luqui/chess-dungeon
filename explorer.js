@@ -2,6 +2,7 @@ import { START, applyUci, turnOf } from './book.js'
 
 const STORAGE_KEY = 'openings-tree'
 const LEGACY_KEY = 'openings-progress'
+export const KEYS = [STORAGE_KEY, LEGACY_KEY]
 
 // What the trainee has explored, for each colour: `edges` counts the moves played
 // by either side at each position, `levels` holds the lowest level of opponent to
@@ -14,7 +15,7 @@ export class Explorer {
   }
 
   // Erases what is stored. A new Explorer then starts empty.
-  forget() { for (const key of [STORAGE_KEY, LEGACY_KEY]) this.storage.removeItem(key) }
+  forget() { for (const key of KEYS) this.storage.removeItem(key) }
 
   edges(color) { return this.trees[color].edges }
   ends(color) { return this.trees[color].ends }
