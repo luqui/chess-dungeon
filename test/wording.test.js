@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { MATE_CP } from '../engine.js'
 import { LEVELS, levelInfo } from '../levels.js'
-import { achieved, captions, ceremony, climb, ending, gate, news, hints, noteOnMove, opening, pointing, remarks, standing } from '../voice.js'
+import { achieved, captions, ceremony, climb, ending, gate, news, hints, noteOnMove, opening, pointing, remarks, shop, standing } from '../voice.js'
 import { evalFor, isPictured, moveText, ownEval, textOf } from '../wording.js'
 import { at } from './fixture.js'
 
@@ -99,10 +99,12 @@ test('all that is said is short, plain and in one style', () => {
     ...['portal', 'walk'].map(via => news({ result: 'home', via, cp: 200, banked: 3, isRecord: true, rose: true }, { color: 'w', level })),
     ...[2, LEVELS, LEVELS + 1].map(number => ({ detail: ceremony(levelInfo(number)).detail })),
     ...Object.values(hints).map(detail => ({ detail })),
+    ...[true, false].flatMap(hasInvite => [true, false].map(isAtLimit => shop.offer({ hasInvite, isAtLimit, price: '$15.00' }))),
+    shop.waiting, shop.late, shop.thanks, shop.unreachable,
   ]
   const labels = [
     captions.duel('+3.6', '+1.5', 1, 6), captions.hearts(1, 5), captions.stake(1), captions.multiplier(3), captions.combo(3, 1, 4), captions.stake(6), gate.name('w'),
-    achieved.level(level), achieved.rating(1137, 0), achieved.rating(1137, 40), gate.closed('b'), achieved.haul({ best: 6, carried: 0 }), achieved.haul({ best: 6, carried: 2 }), achieved.haul({ best: 0, carried: 0 }), captions.progress({ home: 123, goal: 500 }), gate.graves(2, [place]), gate.graves(12, [place, place]), gate.action(true),
+    achieved.level(level), achieved.rating(1137, 0), achieved.rating(1137, 40), gate.closed('b'), achieved.haul({ best: 6, carried: 0 }), achieved.haul({ best: 6, carried: 2 }), achieved.haul({ best: 0, carried: 0 }), captions.progress({ home: 123, goal: 500 }), gate.graves(2, [place]), gate.graves(12, [place, place]), gate.action(true), gate.action(false, true), shop.buy, shop.get, shop.signIn, shop.continueWith('google'), shop.continueWith('apple'),
   ]
   for (const text of [...said.flatMap(words => Object.values(words).flat().map(textOf)), ...labels]) {
     assert.doesNotMatch(text, /rooms? (\w+ )?(brought|at stake|lost|to win back|you lost)|(lose|bring|win|new) (\w+ )?(rooms?|them(?! all))/, `rooms stay where they are: ${text}`)

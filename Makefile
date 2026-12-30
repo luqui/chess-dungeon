@@ -10,7 +10,7 @@ WORK ?= build/work
 
 test: test-game test-tree
 
-test-game: apps/node_modules
+test-game: apps/node_modules server/node_modules
 	cd apps && npx playwright install chromium-headless-shell
 	npm test --silent
 
@@ -45,8 +45,8 @@ export ANDROID_HOME ?= /opt/homebrew/share/android-commandlinetools
 web:
 	node build/release.mjs dist/web $(SOUNDS)
 
-apps/node_modules: apps/package-lock.json
-	cd apps && npm ci --silent
+apps/node_modules server/node_modules: %/node_modules: %/package-lock.json
+	cd $* && npm ci --silent
 	touch $@
 
 apps: apps/node_modules
@@ -62,10 +62,21 @@ phone: android
 ios: apps
 	xcodebuild -quiet -project apps/ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -derivedDataPath apps/ios/DerivedData CODE_SIGNING_ALLOWED=NO build
 
+# `make play` serves the game with its shop, where all sign-ins and payments are pretended. `make server` releases the real one.
+play:
+	node server/play.mjs
+
+server: server/node_modules
+	cd server && npx wrangler d1 migrations apply chess-dungeon --remote && npx wrangler deploy
+
+# `make invite FOR=Ann` makes a link that gives a friend the full game.
+invite:
+	@node server/invite.mjs "$(FOR)"
+
 screenshots: web apps/node_modules
 	node apps/screenshots.mjs dist/screenshots
 
 icons:
 	uv run build/icons.py
 
-.PHONY: test test-game test-tree book maia web apps android phone ios icons screenshots
+.PHONY: play server invite test test-game test-tree book maia web apps android phone ios icons screenshots

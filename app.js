@@ -8,6 +8,7 @@ import { Castle } from './castle.js'
 import { celebrate, prepareScene } from './ceremony.js'
 import { CREDITS, SOURCE } from './credits.js'
 import { cueOfStep, listenTo } from './cues.js'
+import { Cloud } from './cloud.js'
 import { backup, handOver } from './device.js'
 import { Dungeon } from './dungeon.js'
 import { drawCombo, drawDungeon, write } from './dungeonview.js'
@@ -28,15 +29,17 @@ import { ascend, descend } from './longwalk.js'
 import { DIAMOND, loadArt, lootIcon } from './loot.js'
 import { loadMasonry } from './masonry.js'
 import { BRILLIANT } from './merit.js'
-import { mayUse } from './offers.js'
+import { maySetOut, mayUse } from './offers.js'
 import { opponent } from './opponent.js'
 import { watchPointer } from './pointer.js'
-import { SETTINGS_KEY, mirrored, pack, replace, restore, unpack } from './progress.js'
+import { SETTINGS_KEY, mirrored, pack, positionsIn, replace, restore, unpack } from './progress.js'
 import { analysisUrl } from './record.js'
 import { RECOVERY_MOVES } from './refutation.js'
 import { connect } from './remote.js'
 import { remembered } from './remembered.js'
 import { drawSeal, placeOfSeal, sealFor } from './seal.js'
+import { serverFor } from './shop.js'
+import { ShopView } from './shopview.js'
 import { Speaker } from './speaker.js'
 import { spinTo } from './spin.js'
 import { StakeView } from './stakeview.js'
@@ -48,6 +51,9 @@ import { evalFor, moveText } from './wording.js'
 
 const REPLY_DELAY_MS = 250
 const REPLAY_DELAY_MS = 350
+// How long the game waits for the account when it starts, and how long changes may stay on the device alone.
+const SYNC_PATIENCE_MS = 4000
+const SYNC_MS = 20_000
 // How likely each reply is to lead towards dropped loot, where one does.
 const GRAVE_PULL = 0.8
 // Whose moves the map goes by outside the book: about those of the players in it.
@@ -67,7 +73,15 @@ const predict = remembered(connect(new Worker('maiaworker.js', { type: 'module' 
 
 if (backup) await restore(localStorage, backup)
 else navigator.storage?.persist?.()
-const storage = backup ? mirrored(localStorage, backup) : localStorage
+const cloud = new Cloud({ storage: backup ? mirrored(localStorage, backup) : localStorage, server: serverFor(location.origin) })
+const { storage } = cloud
+const arrival = cloud.arrive(location.href)
+history.replaceState(null, '', arrival.address)
+if (cloud.isSignedIn) await Promise.race([cloud.sync().catch(console.error), wait(SYNC_PATIENCE_MS)])
+cloud.onReplace = () => {
+  cloud.close()
+  location.reload()
+}
 
 const settings = $('settings')
 const savedSettings = JSON.parse(storage.getItem(SETTINGS_KEY) ?? '{}')
@@ -105,6 +119,21 @@ const hallsView = new HallsView($('map'), { flame, onDraw: (now, seconds) => lan
 const gates = [...document.querySelectorAll('.gate')].map(element => ({
   element, color: element.dataset.color, map: new WarrenView(element.querySelector('.view')),
 }))
+
+const shop = new ShopView({ dialog: $('shop'), settings: $('full-game'), cloud, positions: () => positionsIn(storage) })
+const isLocked = () => !!cloud.server && !quest.away && !maySetOut({ positions: positionsIn(storage), hasPaid: cloud.isPaid })
+
+let isSyncDue = null
+async function sync() {
+  clearTimeout(isSyncDue)
+  isSyncDue = null
+  if (!cloud.isSignedIn) return
+  await cloud.sync().catch(console.error)
+  shop.draw()
+  if (!game) drawTown()
+}
+cloud.onEdit = () => { isSyncDue ??= setTimeout(sync, SYNC_MS) }
+document.addEventListener('visibilitychange', sync)
 
 // The Expedition that the trainee is on, or null in town.
 let game = null
@@ -164,7 +193,7 @@ function renderGate({ element, color, map }) {
   const at = dungeons[color]
   const { graves, journey } = at
   drawGate(element, {
-    color, level: quest.level, away: quest.away, dropped: graves.reduce((sum, { count }) => sum + count, 0),
+    color, level: quest.level, away: quest.away, isLocked: isLocked(), dropped: graves.reduce((sum, { count }) => sum + count, 0),
     places: graves.map(grave => placeOf(historyOf(grave.line))),
   })
   const nodes = explored(castleOf(at))
@@ -707,7 +736,7 @@ $('flip').addEventListener('click', flip)
 $('portal').addEventListener('click', takePortal)
 const goOn = () => enterTown(game)
 $('again').addEventListener('click', goOn)
-for (const { element, color } of gates) element.addEventListener('click', () => setOut(color))
+for (const { element, color } of gates) element.addEventListener('click', () => (isLocked() ? shop.offer() : setOut(color)))
 
 const linkTo = (href, text) => Object.assign(document.createElement('a'), { href, textContent: text, target: '_blank', rel: 'noopener' })
 $('credits').querySelector('.source').href = SOURCE
@@ -812,6 +841,7 @@ $('testing').hidden = !mayUse('choose a level')
 for (const button of document.querySelectorAll('.menu')) {
   button.addEventListener('click', () => {
     $('to-town').hidden = !game
+    shop.draw()
     $('reset-hints').disabled = !hints.met.length
     const { number: current } = quest.level
     $('put-on-level').replaceChildren(...Array.from({ length: Math.max(LEVELS, current) }, (_, i) => {
@@ -851,3 +881,5 @@ settings.addEventListener('change', ({ target }) => {
 const { away } = quest
 if (away) setOut(away)
 else enterTown()
+if (arrival.hasPaid) shop.welcome().then(() => { if (!game) drawTown() })
+else if (arrival.wantsToBuy && !cloud.isPaid) shop.buy()

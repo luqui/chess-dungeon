@@ -1,0 +1,26 @@
+// The game with its shop on this machine. Sign-ins and payments are pretended, as in standin.mjs.
+import { fileURLToPath } from 'node:url'
+import { listen, serve } from '../build/serve.mjs'
+import { standIn } from './standin.mjs'
+
+export async function play({ port } = {}) {
+  let it = null
+  const shop = await listen(async (request, response) => {
+    const chunks = []
+    for await (const chunk of request) chunks.push(chunk)
+    const answer = await it.serve(new Request(new URL(request.url, shop.url), {
+      method: request.method, headers: request.headers, ...(chunks.length && { body: Buffer.concat(chunks) }),
+    }))
+    response.writeHead(answer.status, Object.fromEntries(answer.headers)).end(Buffer.from(await answer.arrayBuffer()))
+  })
+  const url = shop.url.slice(0, -1)
+  const game = await serve(fileURLToPath(new URL('..', import.meta.url)), { port, instead: { 'shop.js': `export const serverFor = () => '${url}'` } })
+  it = standIn({ url, gameUrl: game.url })
+  return { url: game.url, server: it, shop: url, close() { for (const { close } of [game, shop]) close() } }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { url, shop } = await play({ port: 8080 })
+  const { url: invitation } = await (await fetch(`${shop}/invites`, { method: 'POST', headers: { authorization: 'Bearer admin' }, body: '{}' })).json()
+  console.log(`The game: ${url}\nAs an invited friend: ${invitation}`)
+}

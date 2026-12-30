@@ -134,7 +134,7 @@ export const gate = {
   name: color => `${colorName(color)} Gate`,
   closed: away => `Finish your run as ${colorName(away)} first`,
   graves: (count, places) => `${elos(count)} to pick up ${places.length > 1 ? `in ${places.length} places` : `after ${places[0].move}`}`,
-  action: isAway => (isAway ? 'Continue' : 'Set out'),
+  action: (isAway, isLocked) => (isAway ? 'Continue' : isLocked ? 'Unlock' : 'Set out'),
 }
 
 // What is said the first time that a matter comes up, by the names in hints.js.
@@ -150,4 +150,28 @@ export const hints = {
   lantern: 'Your lantern shows you the strength of your position. You reached this weak position by playing many small inaccuracies. You may want to turn back.',
   death: 'Your elos lie where you fell. Go back there to pick them up.',
   grave: 'This pile marks the way to the elos that you dropped. Tap it to go there.',
+}
+
+const providers = { google: 'Google', apple: 'Apple' }
+
+// About the full game, and the account that it takes.
+export const shop = {
+  offer: ({ hasInvite, isAtLimit, price }) => ({
+    title: isAtLimit ? '1,000 positions explored' : 'The full game',
+    detail: hasInvite ? 'You are invited to the full game. Sign in to go on.'
+      : `Explore without a limit, on all your devices, in as many dungeons as you like. You pay ${price} once.`,
+  }),
+  waiting: { title: 'One moment', detail: 'Your payment is on its way.' },
+  late: { title: 'Still waiting', detail: 'Your payment takes longer than usual. The full game opens as soon as it arrives.' },
+  thanks: { title: 'The full game is yours', detail: 'Your dungeon is saved to your account.' },
+  unreachable: { title: 'No connection', detail: 'The shop cannot be reached. Try again later.' },
+  buy: 'Buy the full game',
+  get: 'Get the full game',
+  signIn: 'Sign in',
+  continueWith: provider => `Continue with ${providers[provider]}`,
+  nameNew: 'Name of the new dungeon',
+  rename: 'New name of this dungeon',
+  remove: name => `Delete the dungeon \u201c${name}\u201d on all your devices? This cannot be undone.`,
+  forget: 'Delete your account, with the full game and all dungeons saved to it? This cannot be undone.',
+  failure: message => `That did not work: ${message}.`,
 }

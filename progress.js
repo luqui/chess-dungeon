@@ -1,16 +1,17 @@
 import { Explorer, KEYS as EXPLORER_KEYS } from './explorer.js'
 import { Hints, KEY as HINTS_KEY } from './hints.js'
 import { Quest } from './quest.js'
-import { KEYS as QUEST_KEYS } from './saved.js'
+import { KEYS as QUEST_KEYS, readSaved } from './saved.js'
 
 export const SETTINGS_KEY = 'openings-settings'
 // All that is stored of a player, in whatever has the methods of localStorage.
-export const PROGRESS_KEYS = [...QUEST_KEYS, ...EXPLORER_KEYS, HINTS_KEY, SETTINGS_KEY]
+export const DUNGEON_KEYS = [...QUEST_KEYS, ...EXPLORER_KEYS]
+export const PROGRESS_KEYS = [...DUNGEON_KEYS, HINTS_KEY, SETTINGS_KEY]
 
 const GAME = 'chess-dungeon'
 const VERSION = 1
 
-const savedIn = storage => Object.fromEntries(PROGRESS_KEYS.map(key => [key, storage.getItem(key)]).filter(([, value]) => value !== null))
+const savedIn = (storage, keys = PROGRESS_KEYS) => Object.fromEntries(keys.map(key => [key, storage.getItem(key)]).filter(([, value]) => value !== null))
 
 // The progress in a storage, as the text of a file.
 export const pack = storage => JSON.stringify({ game: GAME, version: VERSION, saved: savedIn(storage) })
@@ -19,15 +20,28 @@ export const pack = storage => JSON.stringify({ game: GAME, version: VERSION, sa
 export function unpack(text) {
   try {
     const { game, version, saved } = JSON.parse(text)
-    const entries = Object.entries(saved)
-    if (game !== GAME || version !== VERSION || !entries.length) throw new Error('it is of another kind')
-    for (const [key, value] of entries) if (!PROGRESS_KEYS.includes(key) || typeof value !== 'string') throw new Error(`it has a bad ${key}`)
-    tryOut(saved)
-    return saved
+    if (game !== GAME || version !== VERSION || !Object.keys(saved).length) throw new Error('it is of another kind')
+    return checked(saved, PROGRESS_KEYS)
   } catch (cause) {
     throw new Error('this file is not saved progress of Chess Dungeon', { cause })
   }
 }
+
+function checked(saved, keys) {
+  for (const [key, value] of Object.entries(saved)) if (!keys.includes(key) || typeof value !== 'string') throw new Error(`it has a bad ${key}`)
+  tryOut(saved)
+  return saved
+}
+
+const through = (content, stream) => new Response(new Blob([content]).stream().pipeThrough(stream))
+
+// A dungeon alone, without the settings of the device, as bytes. It may be empty.
+export const packDungeon = storage => through(JSON.stringify(savedIn(storage, DUNGEON_KEYS)), new CompressionStream('gzip')).arrayBuffer()
+export const unpackDungeon = async bytes => checked(await through(bytes, new DecompressionStream('gzip')).json(), DUNGEON_KEYS)
+
+// How many positions were explored in a dungeon, as either colour.
+export const positionsIn = storage =>
+  Object.values(readSaved(storage)?.sides ?? {}).reduce((sum, { rooms }) => sum + Object.keys(rooms).length, 0)
 
 // Throws if the game could not start from this progress.
 function tryOut(saved) {
@@ -41,8 +55,10 @@ function tryOut(saved) {
   for (const color of ['w', 'b']) for (const part of [explorer.edges(color), explorer.ends(color)]) Object.keys(part)
 }
 
-export function replace(storage, saved) {
-  for (const key of PROGRESS_KEYS) {
+export const replaceDungeon = (storage, saved) => replace(storage, saved, DUNGEON_KEYS)
+
+export function replace(storage, saved, keys = PROGRESS_KEYS) {
+  for (const key of keys) {
     if (key in saved) storage.setItem(key, saved[key])
     else storage.removeItem(key)
   }

@@ -1,0 +1,64 @@
+// The server on this machine, with stand-ins for its database, for Google and for Stripe.
+import { readFileSync, readdirSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { createServer } from './server.js'
+import { providersIn } from './signin.js'
+import { signed } from './stripe.js'
+
+const migrations = new URL('migrations/', import.meta.url)
+const statements = readdirSync(migrations).sort().flatMap(name => readFileSync(new URL(name, migrations), 'utf8').replace(/^--.*$/gm, '').split(';'))
+  .map(sql => sql.trim()).filter(Boolean)
+export async function migrate(run) { for (const sql of statements) await run(sql) }
+
+// SQLite with the interface of D1.
+export function database() {
+  const sqlite = new DatabaseSync(':memory:')
+  for (const sql of statements) sqlite.exec(sql)
+  return {
+    prepare: sql => ({
+      bind: (...values) => ({
+        first: async () => sqlite.prepare(sql).get(...values) ?? null,
+        all: async () => ({ results: sqlite.prepare(sql).all(...values) }),
+        run: async () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...values).changes) } }),
+      }),
+    }),
+  }
+}
+
+// `serve` answers requests. Whoever signs in is `person`. The checkout page is at `url`/pay, and pays at once.
+export function standIn({ url, gameUrl, db = database(), now = Date.now }) {
+  const env = {
+    GAME_URL: gameUrl, ADMIN_TOKEN: 'admin', STRIPE_KEY: 'sk', STRIPE_PRICE: 'price_1', STRIPE_WEBHOOK_SECRET: 'whsec',
+    GOOGLE_CLIENT_ID: 'us', GOOGLE_CLIENT_SECRET: 'secret',
+  }
+  const it = { person: 'ann', env, claims: {}, payments: 0, asked: [] }
+  const token = person => `.${Buffer.from(JSON.stringify({
+    aud: 'us', iss: 'https://accounts.google.com', sub: person, email: `${person}@example.com`, exp: now() / 1000 + 60, ...it.claims,
+  })).toString('base64url')}.`
+  const fetch = async (address, { body } = {}) => {
+    const form = new URLSearchParams(body)
+    it.asked.push({ address, form })
+    if (address.startsWith('https://oauth2.googleapis.com/')) return Response.json({ id_token: token(form.get('code')) })
+    if (address.includes('/prices/')) return Response.json({ unit_amount: 1500, currency: 'usd' })
+    return Response.json({ url: `${url}/pay?${new URLSearchParams({ account: form.get('client_reference_id'), back: form.get('success_url') })}` })
+  }
+  const { google } = providersIn(env)
+  const serve = createServer({ db, env, fetch, now, providers: { google: { ...google, authorize: `${url}/google-page` } } })
+
+  it.tell = async (type, object, signature = null) => {
+    const body = JSON.stringify({ type, data: { object } })
+    return serve(new Request(`${url}/stripe`, { method: 'POST', body, headers: { 'stripe-signature': signature ?? await signed(body, 'whsec', now()) } }))
+  }
+  it.pay = account => it.tell('checkout.session.completed', { client_reference_id: account, payment_status: 'paid', payment_intent: `pi_${++it.payments}` })
+  it.serve = async request => {
+    const { pathname, searchParams: asked } = new URL(request.url)
+    const go = location => new Response(null, { status: 302, headers: { location } })
+    if (pathname.endsWith('/google-page')) return go(`${asked.get('redirect_uri')}?${new URLSearchParams({ state: asked.get('state'), code: it.person })}`)
+    if (pathname.endsWith('/pay')) {
+      await it.pay(asked.get('account'))
+      return go(asked.get('back'))
+    }
+    return serve(request)
+  }
+  return it
+}

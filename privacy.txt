@@ -1,13 +1,22 @@
 CHESS DUNGEON: PRIVACY
 
-Chess Dungeon does not collect any data about you. It has no accounts, no advertising, no
-analytics and no trackers.
+Chess Dungeon has no advertising, no analytics and no trackers. Without an account, it does not
+collect any data about you.
 
 What is stored
-  Your map, level, elos and settings are stored on your device only. The makers of the game cannot
-  see them. The backup of your phone may include them, if you have turned that on.
+  Without an account, your map, level, elos and settings are stored on your device only. The makers
+  of the game cannot see them. The backup of your phone may include them, if you have turned that on.
   "Erase all progress" in the settings of the game deletes your map, level and elos. Removing the
   app deletes all that it stored on the device.
+
+Accounts
+  Only the full game takes an account. You sign in with Google or Apple. The server of the game then
+  stores the number that they know you by, your email address if they give it, when you signed in,
+  what gave you the full game, and your dungeons. It uses these for nothing but the game.
+  The server runs at Cloudflare. Payments go through Stripe, which receives your email address and
+  the number of your account. The game never sees your card.
+  "Delete account" in the settings deletes all that the server stores about you, at once. Stripe
+  keeps its records of payments, as the law asks.
 
 Copies
   "Save a copy" makes a file with your progress. It goes only where you send it.
