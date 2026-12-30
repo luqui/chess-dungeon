@@ -660,31 +660,6 @@ test('whatever happens on random trips, the rules hold', async () => {
   }
 })
 
-test('the trainee is known to stand as they last did where it was safe, also after a pause', async () => {
-  const line = ['e2e4', 'e7e5', 'g1f3', 'b8c6']
-  const [won, risky] = [at(...line.slice(0, 2)), at(...line)]
-  const options = { winning: [won], sharp: [risky], storage: memoryStorage() }
-  const { trip } = start({ ...options, replies: [line[1], line[3]] })
-  assert.equal(trip.stands, 0)
-  await turn(trip, line[0])
-  assert.deepEqual([trip.free, trip.stands], [true, 300])
-  await turn(trip, line[2])
-  assert.deepEqual([trip.isInDanger, trip.footing.cp, trip.stands], [true, 0, 300])
-  const { trip: later } = start(options)
-  await later.arrive()
-  assert.deepEqual([later.isInDanger, later.stands], [true, 300])
-})
-
-test('whoever climbs back stands as they did there', async () => {
-  const line = ['e2e4', 'e7e5', 'g1f3', 'b8c6']
-  const { trip } = start({ winning: [at(...line)], replies: [line[1], line[3], line[3], line[1]] })
-  await turn(trip, line[0])
-  await turn(trip, line[2])
-  assert.equal(trip.stands, 300)
-  await climb(trip)
-  assert.deepEqual([trip.key, trip.stands], [at(...line.slice(0, 2)), 0])
-})
-
 test('the trainee is not shown that the opponent blundered until they have made use of it', async () => {
   const line = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5', 'a7a6']
   const blunder = at(...line.slice(0, 4))
@@ -721,4 +696,31 @@ test('whoever is mated leaves no loot behind, but one who fails in a battle does
   await turn(other, 'f2f3')
   await other.play('g2g4')
   assert.deepEqual([other.outcome.lost, other.outcome.isGone, there.graves.length], [1, false, 1])
+})
+
+test('a hall always shows how the last move of the trainee left them, on the way down, up, after a pause and in danger', async () => {
+  const line = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5', 'a7a6', 'b5a4', 'g8f6']
+  const placeAt = ply => at(...line.slice(0, ply))
+  const evals = Object.fromEntries(line.map((_, i) => [placeAt(i + 1), 37 * (i + 1) * (-1) ** (i >> 1)]))
+  for (const [color, length] of [['w', 8], ['b', 7]]) {
+    const isMine = ply => ply % 2 === (color === 'w' ? 0 : 1)
+    const left = ply => (ply < 2 && isMine(ply) ? 0 : ply && 0 - evals[placeAt(isMine(ply) ? ply - 1 : ply)])
+    const options = { color, evals, isCalm: false, sharp: [placeAt(isMine(4) ? 4 : 5)], storage: memoryStorage(), replies: async history => line[history.length] }
+    const { trip } = start(options)
+    const check = (it, way) => assert.equal(it.stands, left(it.history.length), `${color}, ${way}, ply ${it.history.length}`)
+    let dangers = 0
+    if (color === 'b') await trip.reply()
+    for (;;) {
+      check(trip, 'down')
+      dangers += trip.isInDanger
+      const { trip: later } = start(options)
+      await later.arrive()
+      check(later, 'after a pause')
+      if (trip.history.length === length) break
+      await turn(trip, line[trip.history.length])
+    }
+    assert.equal(dangers, 1)
+    while (await trip.back() === 'back') check(trip, 'up')
+    assert.equal(trip.outcome.result, 'home')
+  }
 })

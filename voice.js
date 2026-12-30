@@ -157,6 +157,6 @@ export const rules = [
   "You earn elo when you make a move that's good for your level. But you have to bring it back to town. Make many good moves without making mistakes to increase your elo multiplier.",
   'Go deeper in the dungeon by making moves, and climb back out by undoing them. You can roam freely until the opponent makes a threat. Then you have to neutralize the threat before you can keep walking. A candle marks a door once you have cleared what is behind it.',
   "To get to town, climb back up and hope you aren't ambushed with a threat you can't handle. Or keep going down until you reach a winning position, and find a portal back to town.",
-  'Your lantern shows how your last move left you. It burns low when you are losing, and climbing back to a better position brightens it. It does not tell when the opponent makes a mistake. In danger it does not change.',
+  'Your lantern shows how your last move left you. It burns low when you are losing, and climbing back to a better position brightens it. It does not tell when the opponent makes a mistake.',
   'If you make a mistake, you lose a heart and start a battle. To win it, you have to refute the mistake: play the other side and show how they would punish it. Every mistake in the battle costs another heart. Lose all your hearts and you die: you drop your looted elo and wake up in town. You can go back for it. If you are checkmated, it is gone for good.',
 ]

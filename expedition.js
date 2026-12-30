@@ -33,8 +33,8 @@ const RISKY = 0.05
 //
 // - `onAppraise` hears when the dungeon knows what the moves from where they stand deserve.
 //
-// `stands` is the eval that the trainee's own last move left them with, where they were last safe. It does not tell that the
-// opponent blundered since, unless a portal does. In danger it stays as it was.
+// `stands` is the eval that the trainee's own last move left them with. It does not tell that the opponent blundered since,
+// unless a portal does.
 // `ambushes` counts those that the trainee was caught in and survived.
 // `outcome` is null, or what the dungeon made of the trip, with a `result` of 'home'
 // or 'died'. `lesson` compares a move that ended something with a better one.
@@ -49,7 +49,7 @@ export class Expedition {
     const { journey } = dungeon
     const { line, mistake } = journey ?? { line: [] }
     this.line = new Line({ moves: line })
-    Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, earned: null, hasDropped: false, reclaimed: 0, ambushes: 0, stands: journey?.stands ?? 0 })
+    Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, earned: null, hasDropped: false, reclaimed: 0, ambushes: 0, stands: 0 })
     this.isWalking = !!journey && !mistake
     if (mistake) this.#err(mistake)
     this.line.onMove = onMove
@@ -180,20 +180,23 @@ export class Expedition {
   async arrive() {
     this.reclaimed = 0
     if (this.recovery) return this.recovery.look()
-    if (!this.line.length) this.stands = 0
+    this.stands = await this.#leftWith()
     if (!this.line.length || (this.theirTurn && !this.line.isOver)) return
     this.footing = await this.#survey(this.history.map(h => h.uci), this.key, this.line.isOver)
     const { stable, portal, cp } = this.footing
     this.#wasInDanger = !stable && !this.dungeon.isCleared(this.key)
-    if (this.free) this.stands = portal || this.line.isOver ? cp : await this.#leftWith()
+    if (portal || this.line.isOver) this.stands = cp
     this.reclaimed = stable ? this.dungeon.clear(this.history, portal) : this.dungeon.reach(this.history)
     this.#save()
     // A failure shows once a move is played.
     if (this.myTurn && this.dungeon.pays(this.history)) this.#appraise().catch(() => {})
   }
 
-  // The eval before the opponent's last move.
-  async #leftWith() { return 0 - await this.analyst.best(this.history.at(-1).from) }
+  // The eval after the trainee's own last move.
+  async #leftWith() {
+    const moved = turnOf(this.key) === this.color ? this.history.slice(0, -1) : this.history
+    return moved.length ? 0 - await this.analyst.best(moved.at(-1).key) : 0
+  }
 
   async #appraise() {
     const { key } = this
@@ -287,5 +290,5 @@ export class Expedition {
   }
 
   // Keeps the place, and any mistake there that is still to be refuted.
-  #save(mistake) { this.dungeon.saveJourney({ line: this.soundHistory.map(h => h.uci), mistake, stands: this.stands }) }
+  #save(mistake) { this.dungeon.saveJourney({ line: this.soundHistory.map(h => h.uci), mistake }) }
 }
