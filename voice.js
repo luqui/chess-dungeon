@@ -153,7 +153,7 @@ export const gate = {
 
 // What is said the first time that a matter comes up, by the names in hints.js.
 export const hints = {
-  elos: 'You earned your first elos. They are yours once you carry them back to town.',
+  elos: 'You pick up elos when you make moves that are above average for your rating. Carry them back to town to keep them.',
   threat: "There is a threat, so you can't go up until you reach a safe position.",
   mistake: 'That was a mistake. Now play the other side, and show how to punish it.',
   portal: 'You are winning. The portal takes you and your elos straight to town.',
