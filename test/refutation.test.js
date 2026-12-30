@@ -5,13 +5,16 @@ import { randomFrom } from '../chance.js'
 import { givesAway } from '../judgement.js'
 import { Line } from '../line.js'
 import { RECOVERY_MOVES, Refutation, isPunishable } from '../refutation.js'
-import { seeded } from './fixture.js'
+import { at, seeded } from './fixture.js'
+
+// What an analyst says of the answers to a refutation where these change nothing.
+const calm = cp => ({ lines: async () => [{ uci: 'a2a3' }], best: async () => cp, isStable: async () => false })
 
 // What comes of refuting a mistake with a move that leaves the refuting side at `kept`.
 async function refuteWith(kept, { best, cp, advantage }) {
   const line = new Line({ moves: ['g2g4'] })
   const judge = async () => ({ cp: kept, best: Math.max(kept, -cp), bestUci: 'd7d5' })
-  return new Refutation({ analyst: { judge, confirm: judge }, advantage, line, best, cp }).play('a7a6')
+  return new Refutation({ analyst: { judge, confirm: judge, ...calm(advantage) }, advantage, line, best, cp }).play('a7a6')
 }
 
 test('a refutation may give back up to half of what the mistake gave, or keep a significant advantage', async () => {
@@ -57,10 +60,10 @@ test('each move of a refutation has its own hint, or none', async () => {
     confirm: (key, uci) => analyst.judge(key, uci),
     best: async () => 400,
     isStable: async () => false,
-    lines: async () => [{ uci: replies.shift() }],
+    lines: async key => [{ uci: replies[key] }],
     hint: async (moves, hold, rating) => { asked.push([moves.length, hold, rating]); return hints[moves.length] ?? null },
   }
-  const replies = ['a2a3', 'b2b3']
+  const replies = { [at('g2g4', 'd7d5')]: 'a2a3', [at('g2g4', 'd7d5', 'a2a3', 'e7e5')]: 'b2b3' }
   const refutation = new Refutation({ analyst, advantage: 150, helper: 1300, line, best: 0, cp: -400 })
   await refutation.look()
   assert.equal(refutation.hint, 'd7d5')
@@ -88,6 +91,7 @@ test('whoever lets the edge go has slipped, even if a closer look finds that no 
       const analyst = {
         judge: async () => ({ cp, best: 194, bestUci: 'd7d5' }),
         confirm: async () => ({ cp, best, bestUci: 'd7d5' }),
+        ...calm(hold),
       }
       const refutation = new Refutation({ analyst, advantage: hold, line, best: 0, cp: -600 })
       const isAsGood = winPercent(best) - winPercent(cp) <= 1
@@ -146,19 +150,30 @@ test('wherever the trainee goes in a refutation, all is as if they had come ther
         if (await refutation.play(uci) === 'slip') continue
         if (held < tried.length) seen.replaced++
         tried = [...tried.slice(0, held), uci]
-        await refutation.reply()
+        if (!refutation.done) await refutation.reply()
         if (refutation.isSunk) seen.sunk++
       }
       const direct = await refutationIn(analyst)
       for (const uci of tried.slice(0, refutation.held)) {
         await direct.refutation.play(uci)
-        await direct.refutation.reply()
+        if (!direct.refutation.done) await direct.refutation.reply()
       }
       assert.deepEqual(stateOf(wanderer), stateOf(direct), `seed ${seed}, step ${i}`)
     }
   }
   assert.ok(Object.values(seen).every(count => count > 10), JSON.stringify(seen))
 })
+
+// The line with the best answer to its last move, if that is Black's.
+async function answered(analyst, { key, history }) {
+  if (turnOf(key) === 'b' || boardAt(key).isGameOver()) return history
+  const [{ uci }] = await analyst.lines(key)
+  return [...history, { from: key, uci, ...applyUci(key, uci) }]
+}
+const evalAfterAnswer = async (analyst, line) => {
+  const { key } = (await answered(analyst, line)).at(-1)
+  return (turnOf(key) === 'b' ? 1 : -1) * await analyst.best(key)
+}
 
 test('when the edge sinks, the mistake stands refuted only if better moves would not have kept it', async () => {
   const seen = { sunk: 0, refuted: 0 }
@@ -170,11 +185,11 @@ test('when the edge sinks, the mistake stands refuted only if better moves would
       const moves = analyst.graded(line.key).filter(({ cp }, i) => !i || cp >= refutation.hold)
       const { uci, cp } = isPerfect ? moves[0] : moves.at(-1)
       wasted += winPercent(moves[0].cp) - winPercent(cp)
-      assert.equal(await refutation.play(uci), 'good')
-      const result = await refutation.reply()
-      assert.equal(result, refutation.isSunk ? 'sunk' : refutation.done ? 'refuted' : 'good')
+      const result = await refutation.play(uci)
+      assert.equal(result, refutation.done ? 'refuted' : 'good')
+      if (!refutation.done) assert.equal(await refutation.reply(), refutation.isSunk ? 'sunk' : refutation.done ? 'refuted' : 'good')
     }
-    const now = refutation.evals.at(-1)
+    const now = await evalAfterAnswer(analyst, line)
     const isExplained = winPercent(now) + wasted >= winPercent(refutation.hold)
     assert.equal(refutation.isSunk, now < refutation.hold && isExplained, `seed ${seed}`)
     if (isPerfect) assert.ok(refutation.done, 'nobody who plays the best moves has to go back')
@@ -193,7 +208,7 @@ const wonBy = history => history.reduce((sum, { from, uci }) => {
   return sum + (color === 'b' ? 1 : -1) * (WORTH[captured] ?? 0)
 }, 0)
 
-test('a refutation that holds ends once it has won two pawns or more, but not after a single move', async () => {
+test('a refutation that holds ends with the move that wins two pawns or more for good, but not with the first', async () => {
   const seen = { won: 0, long: 0, early: 0 }
   const hangsBishop = ['e2e4', 'd7d6', 'f1a6']
   for (let seed = 1; seed <= 30; seed++) for (const moves of [['g2g4'], hangsBishop]) {
@@ -203,12 +218,13 @@ test('a refutation that holds ends once it has won two pawns or more, but not af
     while (!refutation.done) {
       const moves = analyst.graded(line.key)
       await refutation.play(moves[Math.floor(random() * moves.length)].uci)
-      if (refutation.done) break
-      await refutation.reply()
+      if (boardAt(line.key).isGameOver()) break
       const { held } = refutation
-      const hasWon = wonBy(line.history) >= 2
+      const hasWon = wonBy(await answered(analyst, line)) >= 2
+      if (!refutation.done) await refutation.reply()
       if (line.isOver) break
       assert.equal(refutation.done, held >= RECOVERY_MOVES || (held >= 2 && hasWon), `seed ${seed}, move ${held}`)
+      if (refutation.done) assert.equal(turnOf(line.key), 'w', 'it ends with the move that proves it, not with the answer')
       if (hasWon && held < 2) seen.early++
       if (refutation.done) seen[hasWon ? 'won' : 'long']++
     }

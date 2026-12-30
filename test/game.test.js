@@ -10,6 +10,7 @@ import { at } from './fixture.js'
 // chosen answers about stability. Unscripted moves and positions are level.
 function scripted({ evals = {}, theory = [], best = {}, stable = () => false, engine = [], refutation, hint = null }) {
   const bestAt = key => best[key] ?? 0
+  const answers = {}
   const judge = async (key, uci) => {
     const cp = evals[uci] ?? bestAt(key)
     return { cp, best: Math.max(cp, bestAt(key)), bestUci: refutation, isTheory: theory.includes(uci) }
@@ -19,7 +20,7 @@ function scripted({ evals = {}, theory = [], best = {}, stable = () => false, en
     compare: async (key, ucis) => ucis.map(uci => ({ uci, cp: evals[uci] ?? bestAt(key) })).sort((a, b) => b.cp - a.cp),
     best: async key => bestAt(key),
     isStable: async (key, cp) => stable(key, cp),
-    lines: async () => [{ uci: engine.shift() }],
+    lines: async key => [{ uci: answers[key] ??= engine.shift() }],
     hint: async () => hint,
   }
 }
@@ -54,11 +55,10 @@ test('refuting your own mistake, for more than one move, returns you to where yo
   assert.deepEqual([game.side, game.myTurn], ['b', true])
   assert.equal(await game.play('d7d5'), 'good')
   assert.equal(await game.reply(), 'good', 'one move could be luck')
-  assert.equal(await game.play('e7e5'), 'good')
-  assert.equal(await game.reply(), 'refuted')
-  assert.equal(game.recovery.evals.length, 5, 'the eval is known at every step')
+  assert.equal(await game.play('e7e5'), 'refuted')
+  assert.equal(game.recovery.evals.length, 4, 'the eval is known at every step')
   assert.deepEqual([game.key, game.side, game.paused, game.myTurn],
-    [at('g2g4', 'd7d5', 'a2a3', 'e7e5', 'b2b3'), 'b', true, false], 'the refutation stays on the board')
+    [at('g2g4', 'd7d5', 'a2a3', 'e7e5'), 'b', true, false], 'the refutation stays on the board')
   game.goBack()
   assert.deepEqual([game.key, game.side, game.myTurn, game.recovery], [START, 'w', true, null])
   assert.deepEqual(game.refuted, { uci: 'g2g4', san: 'g4' })
@@ -108,7 +108,10 @@ test('a refutation held long enough counts even if the position never settles', 
   game.analyst.best = async () => 250
   await game.play('g2g4')
   const results = []
-  for (const uci of shuffle) { await game.play(uci); results.push(await game.reply()) }
+  for (const uci of shuffle) {
+    results.push(await game.play(uci))
+    if (!game.paused) assert.equal(await game.reply(), 'good')
+  }
   assert.deepEqual(results, [...Array(RECOVERY_MOVES - 1).fill('good'), 'refuted'])
 })
 

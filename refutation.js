@@ -25,7 +25,8 @@ export const isPunishable = async ({ analyst, advantage, helper, moves, best, cp
 //   The `lesson` compares it with a better one.
 // - 'sunk', for a reply after which no move holds, though better ones before would have kept the edge. The
 //   trainee must step() back then, as long as it `isSunk`.
-// - 'refuted' or 'failed', which end it. Only checkmate is a failure.
+// - 'refuted' or 'failed', which end it. Only checkmate is a failure. A refutation ends with the trainee's move that proves it, whatever
+//   the best answer is. That one is not played then.
 // `hint` is a move that holds, where most players rated `helper` would miss all of those.
 // `evals` holds the eval after the mistake and after every move since, for the refuting side.
 //
@@ -95,37 +96,49 @@ export class Refutation {
     this.#tried.push(uci)
     this.#evals.push(verdict.cp)
     line.play(uci)
-    return line.isOver ? this.#finish('refuted') : 'good'
+    return line.isOver || await this.#outlook(await this.#answer()) === 'refuted' ? this.#finish('refuted') : 'good'
   }
 
   async reply() {
-    const { analyst, line } = this
-    const [{ uci }] = await analyst.lines(line.key)
-    this.#evals.push(await analyst.best(applyUci(line.key, uci).key))
-    this.#tried.push(uci)
-    line.play(uci)
-    if (boardAt(line.key).isCheckmate()) return this.#finish('failed')
-    if (this.isSunk && await this.#wasKeepable()) return 'sunk'
-    if (line.isOver || await this.#isProven()) return this.#finish('refuted')
+    const { line } = this
+    const answer = await this.#answer()
+    const outlook = await this.#outlook(answer)
+    this.#evals.push(answer.cp)
+    this.#tried.push(answer.uci)
+    line.play(answer.uci)
+    if (outlook === 'sunk') return 'sunk'
+    if (outlook !== 'good') return this.#finish(outlook)
+    if (line.isOver) return this.#finish('refuted')
     await this.look()
     return 'good'
   }
 
-  async #isProven() {
-    const { analyst, line, hold, held } = this
-    if (held >= RECOVERY_MOVES || this.isSunk) return true
-    return held >= MIN_RECOVERY_MOVES && (this.#gain >= DECISIVE_GAIN || analyst.isStable(line.key, hold))
+  // The best answer to the trainee's last move, as { uci, key, cp }, with the eval after it.
+  async #answer() {
+    const { analyst, line } = this
+    const [{ uci }] = await analyst.lines(line.key)
+    const { key } = applyUci(line.key, uci)
+    return { uci, key, cp: await analyst.best(key) }
   }
 
-  // What the refuting side has won since before the mistake, in pawns.
-  get #gain() {
-    const { key, history } = this.line
+  // What the trainee's moves come to if they are answered like that: 'good', 'sunk', 'refuted' or 'failed'.
+  async #outlook({ key, cp }) {
+    const { analyst, hold, held } = this
+    if (boardAt(key).isCheckmate()) return 'failed'
+    if (cp < hold) return await this.#wasKeepable(cp) ? 'sunk' : 'refuted'
+    if (held >= RECOVERY_MOVES) return 'refuted'
+    const isProven = held >= MIN_RECOVERY_MOVES && (this.#gainAt(key) >= DECISIVE_GAIN || await analyst.isStable(key, hold))
+    return isProven ? 'refuted' : 'good'
+  }
+
+  // What the refuting side, whose turn it is at a place, has won there since before the mistake, in pawns.
+  #gainAt(key) {
     const side = turnOf(key)
-    return materialLead(key, side) - materialLead(history[this.at].from, side)
+    return materialLead(key, side) - materialLead(this.line.history[this.at].from, side)
   }
 
-  // Whether the trainee has given away as much as is missing.
-  async #wasKeepable() {
+  // Whether the trainee has given away as much as is missing at an eval.
+  async #wasKeepable(cp) {
     const { line, analyst, hold } = this
     const wasted = []
     for (let at = this.at + 1; at < line.length; at += 2) {
@@ -134,7 +147,7 @@ export class Refutation {
       wasted.push({ at, uci, verdict, loss: winPercent(verdict.best) - winPercent(verdict.cp) })
     }
     this.#weakest = wasted.reduce((a, b) => (b.loss > a.loss ? b : a))
-    return winPercent(this.evals.at(-1)) + wasted.reduce((sum, { loss }) => sum + loss, 0) >= winPercent(hold)
+    return winPercent(cp) + wasted.reduce((sum, { loss }) => sum + loss, 0) >= winPercent(hold)
   }
 
   #finish(result) {
