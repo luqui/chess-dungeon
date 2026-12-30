@@ -156,9 +156,9 @@ const providers = { google: 'Google', apple: 'Apple' }
 
 // About the full game, and the account that it takes.
 export const shop = {
-  offer: ({ hasInvite, isAtLimit, price }) => ({
-    title: isAtLimit ? '1,000 positions explored' : 'The full game',
-    detail: hasInvite ? 'You are invited to the full game. Sign in to go on.'
+  offer: ({ hasInvite, limit, price }) => ({
+    title: limit ? `${limit.toLocaleString('en')} positions explored` : 'The full game',
+    detail: hasInvite ? 'Your invitation covers the price of the full game. You pay nothing. Sign in to go on.'
       : `Explore without a limit, on all your devices, in as many dungeons as you like. You pay ${price} once.`,
   }),
   waiting: { title: 'One moment', detail: 'Your payment is on its way.' },

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { FREE_POSITIONS, maySetOut, mayUse } from '../offers.js'
+import { maySetOut, mayUse } from '../offers.js'
+import { FREE_POSITIONS } from '../shop.js'
 
 test('a paid feature takes a payment, a free one does not, and an unknown one is a mistake', () => {
   const offers = { map: 'free', atlas: 'paid' }
