@@ -32,7 +32,7 @@ import { BRILLIANT } from './merit.js'
 import { maySetOut, mayUse } from './offers.js'
 import { opponent } from './opponent.js'
 import { watchPointer } from './pointer.js'
-import { SETTINGS_KEY, mirrored, pack, positionsIn, replace, restore, unpack } from './progress.js'
+import { SETTINGS_KEY, mirrored, pack, replace, restore, unpack } from './progress.js'
 import { analysisUrl } from './record.js'
 import { RECOVERY_MOVES } from './refutation.js'
 import { connect } from './remote.js'
@@ -120,8 +120,8 @@ const gates = [...document.querySelectorAll('.gate')].map(element => ({
   element, color: element.dataset.color, map: new WarrenView(element.querySelector('.view')),
 }))
 
-const shop = new ShopView({ dialog: $('shop'), settings: $('full-game'), cloud, positions: () => positionsIn(storage) })
-const isLocked = () => !!cloud.server && !quest.away && !maySetOut({ positions: positionsIn(storage), hasPaid: cloud.isPaid })
+const shop = new ShopView({ trial: $('trial'), dialog: $('shop'), settings: $('full-game'), cloud, positions: () => quest.positions })
+const isLocked = () => !!cloud.server && !quest.away && !maySetOut({ positions: quest.positions, hasPaid: cloud.isPaid })
 
 let isSyncDue = null
 async function sync() {
@@ -185,6 +185,7 @@ async function openLevel({ level }) {
 }
 
 function drawTown() {
+  shop.drawTrial()
   drawQuest($('quest'), quest)
   gates.forEach(renderGate)
 }

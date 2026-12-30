@@ -165,6 +165,7 @@ export const shop = {
   late: { title: 'Still waiting', detail: 'Your payment takes longer than usual. The full game opens as soon as it arrives.' },
   thanks: { title: 'The full game is yours', detail: 'Your dungeon is saved to your account.' },
   unreachable: { title: 'No connection', detail: 'The shop cannot be reached. Try again later.' },
+  left: count => (count ? `${plural(count, 'free position')} left` : 'No free positions left'),
   buy: 'Buy the full game',
   get: 'Get the full game',
   signIn: 'Sign in',

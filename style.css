@@ -257,6 +257,9 @@ body.stepping #stake { grid-column: 3; justify-self: end; max-width: 100%; }
 }
 #town > header { display: flex; justify-content: space-between; align-items: center; }
 #town h1 { font-size: 1.7rem; }
+#trial { display: grid; justify-items: end; margin-left: auto; padding-right: 0.4rem; color: var(--dim); font-size: 0.8rem; line-height: 1.3; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#trial button { padding: 0; border: 0; background: none; color: var(--accent); }
+@media (hover: hover) { #trial button:hover { text-decoration: underline; } }
 #town > :not(#gates) { flex: none; }
 #news {
   display: grid; grid-template-columns: 1fr auto auto; column-gap: 0.8rem; align-items: center;

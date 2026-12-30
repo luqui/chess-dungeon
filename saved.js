@@ -6,6 +6,10 @@ const COLORS = ['w', 'b']
 const formerKey = color => `${KEY}-${color}`
 export const KEYS = [KEY, ...COLORS.map(formerKey)]
 
+// How many positions were explored, as either colour, but for the one that all games start from.
+export const positionsOf = sides =>
+  Object.values(sides).reduce((sum, { rooms }) => sum + Object.keys(rooms).filter(key => key !== START).length, 0)
+
 // What a Quest saved, in the form that it has now, or null. Every older form becomes the next one.
 export function readSaved(storage) {
   const saved = JSON.parse(storage.getItem(KEY) ?? 'null')

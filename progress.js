@@ -1,7 +1,7 @@
 import { Explorer, KEYS as EXPLORER_KEYS } from './explorer.js'
 import { Hints, KEY as HINTS_KEY } from './hints.js'
 import { Quest } from './quest.js'
-import { KEYS as QUEST_KEYS, readSaved } from './saved.js'
+import { KEYS as QUEST_KEYS, positionsOf, readSaved } from './saved.js'
 
 export const SETTINGS_KEY = 'openings-settings'
 // All that is stored of a player, in whatever has the methods of localStorage.
@@ -39,9 +39,7 @@ const through = (content, stream) => new Response(new Blob([content]).stream().p
 export const packDungeon = storage => through(JSON.stringify(savedIn(storage, DUNGEON_KEYS)), new CompressionStream('gzip')).arrayBuffer()
 export const unpackDungeon = async bytes => checked(await through(bytes, new DecompressionStream('gzip')).json(), DUNGEON_KEYS)
 
-// How many positions were explored in a dungeon, as either colour.
-export const positionsIn = storage =>
-  Object.values(readSaved(storage)?.sides ?? {}).reduce((sum, { rooms }) => sum + Object.keys(rooms).length, 0)
+export const positionsIn = storage => positionsOf(readSaved(storage)?.sides ?? {})
 
 // Throws if the game could not start from this progress.
 function tryOut(saved) {

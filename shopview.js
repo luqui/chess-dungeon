@@ -15,13 +15,13 @@ const priceText = ({ amount, currency }) => {
 const CHECKS = 15
 const CHECK_MS = 2000
 
-// The dialog that offers the full game, and the part of the settings about the account. `positions()` tells how many were explored.
+// What tells in town how much is left of the trial, the dialog that offers the full game, and the part of the settings about the account. `positions()` tells how many were explored.
 export class ShopView {
-  constructor({ dialog, settings, cloud, positions, go = url => location.assign(url) }) {
-    Object.assign(this, { dialog, settings, cloud, positions, go })
+  constructor({ trial, dialog, settings, cloud, positions, go = url => location.assign(url) }) {
+    Object.assign(this, { trial, dialog, settings, cloud, positions, go })
     const part = name => settings.querySelector(`.${name}`)
     this.dungeons = part('dungeons')
-    part('get').addEventListener('click', () => this.offer())
+    for (const way of [part('get'), trial.querySelector('button')]) way.addEventListener('click', () => this.offer())
     this.dungeons.addEventListener('change', event => {
       event.stopPropagation()
       this.#change(() => cloud.open(this.dungeons.value))
@@ -44,11 +44,21 @@ export class ShopView {
     this.draw()
   }
 
+  drawTrial() {
+    const { trial, cloud } = this
+    trial.hidden = !cloud.server || cloud.isPaid
+    trial.querySelector('.left').textContent = words.left(Math.max(0, FREE_POSITIONS - this.positions()))
+    trial.querySelector('button').textContent = this.#way
+  }
+
+  get #way() { return this.cloud.hasInvite ? words.signIn : words.get }
+
   draw() {
     const { settings, cloud } = this
+    this.drawTrial()
     settings.hidden = !cloud.server
     settings.querySelector('.get').hidden = cloud.isPaid
-    settings.querySelector('.get').textContent = cloud.hasInvite ? words.signIn : words.get
+    settings.querySelector('.get').textContent = this.#way
     for (const element of settings.querySelectorAll('.paid')) element.hidden = !cloud.isPaid || !cloud.dungeon
     for (const element of settings.querySelectorAll('.account')) element.hidden = !cloud.isSignedIn
     settings.querySelector('.who').textContent = cloud.account?.email ?? ''

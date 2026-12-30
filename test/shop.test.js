@@ -121,14 +121,43 @@ describe('the shop', () => {
     await context.close()
   })
 
-  test('the shop fits on any screen', async () => {
-    for (const size of [{ width: 320, height: 568 }, { width: 740, height: 360 }, { width: 1280, height: 800 }]) {
-      const { context, page, gate, shop } = await visit(explored(FREE_POSITIONS), { size })
-      await gate.click()
+  test('the town tells how much is left, and leads to the shop, until the full game is there', async () => {
+    site.server.person = 'cat'
+    const { context, page, gate, shop, openMenu } = await visit(explored(FREE_POSITIONS - 100))
+    const [trial, left] = [page.locator('#trial'), page.locator('#trial .left')]
+    assert.equal(await left.textContent(), '100 free positions left')
+    await gate.click()
+    await page.locator('body.dungeon:not(.thinking)').waitFor()
+    assert.equal(await trial.isVisible(), false)
+    for (const square of ['e2', 'e4']) await page.locator(`#board .square[data-square="${square}"]`).click({ force: true })
+    await page.locator('#moves').getByText(/1\. e4 \S+/).waitFor()
+    await page.locator('body.dungeon:not(.thinking)').waitFor()
+    await openMenu()
+    await page.locator('#to-town').click()
+    assert.equal(await left.textContent(), '98 free positions left')
+    await trial.getByRole('button').click()
+    await shop.getByRole('button', { name: 'Continue with Google' }).click()
+    await shop.getByText('The full game is yours').waitFor()
+    await page.waitForFunction(() => document.querySelector('#trial').hidden)
+    await context.close()
+  })
+
+  test('the shop, and what is left, fit on any screen', async () => {
+    await Promise.all([[320, 568], [390, 844], [740, 360], [1280, 800]].map(async ([width, height]) => {
+      const at = `${width}x${height}`
+      const { context, page, shop, picture } = await visit(explored(1), { size: { width, height } })
+      const excess = part => page.evaluate(part => {
+        const { scrollWidth, clientWidth, scrollHeight, clientHeight } = document.querySelector(part)
+        return [scrollWidth - clientWidth, scrollHeight - clientHeight]
+      }, part)
+      const places = await page.evaluate(() => [...document.querySelectorAll('#town > header > *')].map(e => { const { left, right } = e.getBoundingClientRect(); return [left, right] }))
+      places.slice(1).forEach(([left], i) => assert.ok(left >= places[i][1], `${at}: the header overlaps: ${places}`))
+      assert.deepEqual([await excess('html'), await excess('#town')], [[0, 0], [0, 0]], at)
+      await picture(`town-${at}`)
+      await page.locator('#trial button').click()
       await shop.locator('.choices button').waitFor()
-      const excess = await page.evaluate(() => [document.querySelector('#shop'), document.documentElement].map(e => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]))
-      assert.deepEqual(excess, [[0, 0], [0, 0]], `${size.width}x${size.height}`)
+      assert.deepEqual([await excess('html'), await excess('#shop')], [[0, 0], [0, 0]], at)
       await context.close()
-    }
+    }))
   })
 })

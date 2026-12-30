@@ -2,7 +2,7 @@ import { historyOf, isMate, other, positionAfter } from './book.js'
 import { dropped, multiplierOf, raised } from './combo.js'
 import { levelInfo, opponentAt } from './levels.js'
 import { RULES, elosFor, timesOver } from './merit.js'
-import { KEY, KEYS, readSaved } from './saved.js'
+import { KEY, KEYS, positionsOf, readSaved } from './saved.js'
 
 // How many elos, brought home, open the next level. The ratings of levels are as far apart.
 export const GOAL = 100
@@ -53,6 +53,7 @@ export class Quest {
   get hearts() { return this.state.hearts }
   get points() { return this.state.points }
   get multiplier() { return multiplierOf(this.points) }
+  get positions() { return positionsOf(this.state.sides) }
   get away() { return this.state.away }
   // The elos on the way home, and those at home that count for this level.
   get purse() { return this.state.purse }
