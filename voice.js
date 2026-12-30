@@ -147,7 +147,7 @@ export const hints = {
   multiplier: 'Your multiplier went up, so good moves earn more elos. It resets when you go back to town.',
   stumble: 'Your mistake lowered your multiplier.',
   portal: 'You are winning. The portal takes you and your elos straight to town.',
-  lantern: 'Your lantern shows you the strength of your position. You reached this weak position by playing many small inaccuracies.',
+  lantern: 'Your lantern shows you the strength of your position. You reached this weak position by playing many small inaccuracies. You may want to turn back.',
   death: 'Your elos lie where you fell. Go back there to pick them up.',
   grave: 'This pile marks the way to the elos that you dropped. Tap it to go there.',
 }
