@@ -154,8 +154,8 @@ export const gate = {
 export const hints = {
   elos: 'You pick up elos when you make moves that are above average for your rating. Carry them back to town to keep them.',
   threat: "There is a threat, so you can't go up until you reach a safe position.",
-  heart: 'You lost a heart. Without any left, you die and drop the elos you carry. Your hearts refill in town.',
-  mistake: 'That was a mistake. Now play the other side, and show how to punish it.',
+  heart: 'You made a mistake and lost a heart. If you lose them all, you drop your elos and wake up in town.',
+  battle: 'This is a battle \u2014 show how your opponent would punish your mistake to win the battle.',
   multiplier: 'Your multiplier went up, so good moves earn more elos. It resets when you go back to town.',
   stumble: 'Your mistake lowered your multiplier. Good moves raise it again.',
   portal: 'You are winning. The portal takes you and your elos straight to town.',

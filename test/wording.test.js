@@ -105,7 +105,7 @@ test('all that is said is short, plain and in one style', () => {
     achieved.level(level), achieved.rating(1137, 0), achieved.rating(1137, 40), gate.closed('b'), achieved.haul({ best: 6, carried: 0 }), achieved.haul({ best: 6, carried: 2 }), achieved.haul({ best: 0, carried: 0 }), captions.progress({ home: 123, goal: 500 }), gate.graves(2, [place]), gate.graves(12, [place, place]), gate.action(true),
   ]
   for (const text of [...said.flatMap(words => Object.values(words).flat().map(textOf)), ...labels]) {
-    assert.doesNotMatch(text, /rooms? (\w+ )?(brought|at stake|lost|to win back|you lost)|(lose|bring|win|new) (\w+ )?(rooms?|them)/, `rooms stay where they are: ${text}`)
+    assert.doesNotMatch(text, /rooms? (\w+ )?(brought|at stake|lost|to win back|you lost)|(lose|bring|win|new) (\w+ )?(rooms?|them(?! all))/, `rooms stay where they are: ${text}`)
   }
   for (const text of [...said.flatMap(words => Object.values(words).flat().map(textOf)), ...labels]) {
     assert.doesNotMatch(text, /\bloot\b(?! the)|\b1 elos|\b([02-9]|\d\d+) elo\b/i, `elos are counted as such: ${text}`)

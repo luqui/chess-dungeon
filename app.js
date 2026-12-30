@@ -18,7 +18,7 @@ import { Expedition } from './expedition.js'
 import { Explorer } from './explorer.js'
 import { Game } from './game.js'
 import { FULL, Flame, OUT, glowAt } from './flame.js'
-import { Hints, encountersAfter, encountersIn } from './hints.js'
+import { HURT, Hints, encountersAfter, encountersIn } from './hints.js'
 import { HallsView, STEP_MS } from './hallsview.js'
 import { LanternView } from './lanternview.js'
 import { ADVANTAGE, givesAway, goodOptions } from './judgement.js'
@@ -127,6 +127,8 @@ let saved
 let busy = false
 // Whether the trainee has turned the board around.
 let isFlipped = false
+// Whether a mistake lowered the multiplier since the trainee came here.
+let hasStumbled = false
 // The side at the bottom of the board, once it `hasTurned`.
 let facing = board.getOrientation()
 let hasTurned = Promise.resolve()
@@ -185,6 +187,7 @@ function start(created) {
   hear = listenTo(game)
   placed = null
   isFlipped = false
+  hasStumbled = false
   remark = {}
   show('play')
   render()
@@ -198,7 +201,7 @@ function setOut(color) {
   start(new Expedition({
     ...playersOf(color, opponent(dungeon.style, ...steering)), dungeon, ahead: aheadOfTrainee(),
     onEnter: (history, start) => explorer.record(color, history, { start, level }),
-    onAppraise: () => { if (game?.color === color && dungeon) renderTree() },
+    onAppraise: () => { if (game?.color === color && dungeon) refreshTree() },
   }))
   run(async () => {
     await game.arrive()
@@ -271,7 +274,7 @@ async function run(action) {
   if (!live()) return
   setBusy(false)
   render()
-  giveHints(encountersIn(game, { isDungeon: !!dungeon, carried: quest.carried, multiplier: quest.multiplier, marksLoot: !!dungeon && hallsView.marksLoot }))
+  giveHints(encountersIn(game, { isDungeon: !!dungeon, carried: quest.carried, multiplier: quest.multiplier, hasStumbled, marksLoot: !!dungeon && hallsView.marksLoot }))
 }
 
 function setBusy(value) {
@@ -321,6 +324,10 @@ async function follow(current, result) {
   if (['mistake', 'slide', 'refuted', 'sunk', 'back'].includes(result)) remark = {}
   if (result === 'mistake' && dungeon) remark = remarks.hurt(current.hasDropped ? quest.multiplier : null)
   if (result === 'sunk' && dungeon) remark = remarks.hurt(null)
+  if (result === 'mistake' && dungeon) {
+    hasStumbled ||= current.hasDropped
+    await giveHints(HURT)
+  }
   if (result === 'ambush') {
     const { from, san } = current.history.at(-1)
     remark = { ...remarks.ambush({ color: turnOf(from), san }), seal: remark.seal }
@@ -511,7 +518,7 @@ function guessFrom(line) {
     likely.set(id, null)
     predict(MAP_RATING, line).then(moves => {
       likely.set(id, Object.keys(moves).filter(uci => moves[uci] >= LIKELY))
-      if (dungeon && game.history.map(h => h.uci).join(' ') === id) renderTree()
+      if (dungeon && game.history.map(h => h.uci).join(' ') === id) refreshTree()
     }).catch(() => likely.delete(id))
   }
   return likely.get(id) ?? []
@@ -551,6 +558,9 @@ function sourceOfElos() {
   const { left, top, width } = $('board').getBoundingClientRect()
   return { x: left + (x * width) / 8, y: top + (y * width) / 8 }
 }
+
+// Shows what became known of the place. While the game is busy that waits, as all is drawn afterwards.
+const refreshTree = () => { if (!busy) renderTree() }
 
 function renderTree() {
   const { color, recovery, review, outcome } = game
