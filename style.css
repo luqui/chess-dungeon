@@ -136,6 +136,8 @@ body.dungeon figcaption { gap: 0.6rem; }
 /* The pile may rise above its line, but does not make room for itself. */
 #stake .pile { font-size: 1.3rem; margin: -20rem 0.4rem 0 0; }
 #stake.more { animation: gain 1.2s ease-out; }
+#sky { position: fixed; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+#sky canvas { position: absolute; top: 0; left: 0; filter: drop-shadow(0 1px 1px #000); }
 
 /* The pad has the arrows on every side of the lantern. It stands beside the hall, or below it where there is space. */
 #pad {

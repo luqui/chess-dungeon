@@ -10,7 +10,7 @@ import { CREDITS, SOURCE } from './credits.js'
 import { cueOfStep, listenTo } from './cues.js'
 import { backup, handOver } from './device.js'
 import { Dungeon } from './dungeon.js'
-import { drawCombo, drawDungeon, drawStake } from './dungeonview.js'
+import { drawCombo, drawDungeon } from './dungeonview.js'
 import { GOAL, Quest } from './quest.js'
 import { drawDuel, drawHeld } from './duelview.js'
 import { Engine } from './engine.js'
@@ -34,8 +34,9 @@ import { analysisUrl } from './record.js'
 import { RECOVERY_MOVES } from './refutation.js'
 import { connect } from './remote.js'
 import { remembered } from './remembered.js'
-import { drawSeal, sealFor } from './seal.js'
+import { drawSeal, placeOfSeal, sealFor } from './seal.js'
 import { Speaker } from './speaker.js'
+import { StakeView } from './stakeview.js'
 import { drawGate, drawNews, drawQuest } from './townview.js'
 import { drawTree } from './treeview.js'
 import { captions, climb, ending, news, noteOnMove, pointing, remarks, rules, standing } from './voice.js'
@@ -100,6 +101,7 @@ const board = new Chessboard($('board'), {
 const sealed = Object.assign(document.createElement('div'), { id: 'seal', ariaHidden: 'true' })
 $('board').append(sealed)
 
+const stake = new StakeView($('stake'), $('sky'))
 const flame = new Flame()
 const lantern = new LanternView($('lantern'), flame)
 const hallsView = new HallsView($('map'), { flame, onDraw: (now, seconds) => lantern.draw(now, seconds) })
@@ -504,6 +506,15 @@ function renderStepper() {
   markMove(game.reviewed.uci, MARKER_TYPE.framePrimary)
 }
 
+// The point in the window where the seal of the trainee's move is, if theirs is the last one on the board.
+function sourceOfElos() {
+  const last = placed?.at(-1)
+  if (!last || turnOf(positionAfter(placed.slice(0, -1))) !== game.color) return null
+  const { x, y } = placeOfSeal(last.uci.slice(2, 4), board.getOrientation())
+  const { left, top, width } = $('board').getBoundingClientRect()
+  return { x: left + (x * width) / 8, y: top + (y * width) / 8 }
+}
+
 function renderTree() {
   const { color, recovery, outcome } = game
   const line = recovery ? game.history.slice(0, recovery.at) : game.history
@@ -518,7 +529,7 @@ function renderTree() {
   $('stake').hidden = !!outcome
   $('combo').hidden = !dungeon || !!outcome
   if (dungeon) drawCombo($('combo'), quest)
-  if (dungeon) drawStake($('stake'), quest.purse)
+  if (dungeon) stake.show(quest.purse, sourceOfElos())
   else $('stake').textContent = captions.won(explorer.wins(color), color)
   $('map').hidden = !dungeon
   $('clearing').hidden = !dungeon || isRefuting

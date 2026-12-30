@@ -1,10 +1,9 @@
 import { STEP, towardNext } from './combo.js'
-import { lootPile } from './loot.js'
 import { HEARTS } from './quest.js'
 import { captions } from './voice.js'
 
 // Starts the animation of a class, again if it had it. It replaces those of `others`.
-function animate(element, name, others = [name]) {
+export function animate(element, name, others = [name]) {
   element.classList.remove(...others)
   void element.offsetWidth
   element.classList.add(name)
@@ -47,13 +46,4 @@ export function drawCombo(element, { points, multiplier }) {
   element.dataset.multiplier = multiplier
   if (multiplier === before) return
   animate(element, multiplier > before ? 'up' : 'down', ['up', 'down'])
-}
-
-// Shows the elos that the trainee carries, and marks when there are more of them.
-export function drawStake(element, elos) {
-  const { length: count } = elos
-  const before = Number(element.dataset.count ?? 0)
-  element.dataset.count = count
-  element.replaceChildren(lootPile(elos), captions.stake(count))
-  if (count > before) animate(element, 'more')
 }

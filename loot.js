@@ -56,20 +56,41 @@ export function pileOf(elos) {
   return { width: 2 * (reach + MARGIN), height: Math.max(...pieces.map(({ y }) => y)) + 2 * MARGIN, pieces }
 }
 
-// A picture of a pile, on a scale where a queen is 1em high.
-export function lootPile(elos) {
+function drawPiece(context, { kind, turn }, x, y) {
+  context.save()
+  context.translate(x, y)
+  context.rotate(turn)
+  drawLoot(context, kind, 0, 0, PIECE)
+  context.restore()
+}
+
+// A picture of a pile, on a scale where a queen is 1em high. It has room for the pieces that are not shown.
+export function lootPile(elos, isShown = () => true) {
   const { width, height, pieces } = pileOf(elos)
   const canvas = document.createElement('canvas')
   Object.assign(canvas, { width: Math.ceil(width), height: Math.ceil(height), className: 'pile' })
   canvas.style.width = `${width / PIECE}em`
   const context = canvas.getContext('2d')
-  for (const { kind, x, y, turn } of pieces.toSorted((a, b) => b.y - a.y)) {
-    context.save()
-    context.translate(width / 2 + x, height - MARGIN - y)
-    context.rotate(turn)
-    drawLoot(context, kind, 0, 0, PIECE)
-    context.restore()
+  for (const piece of pieces.filter((_, i) => isShown(i)).toSorted((a, b) => b.y - a.y)) {
+    drawPiece(context, piece, width / 2 + piece.x, height - MARGIN - piece.y)
   }
+  return canvas
+}
+
+// The point in the window where a piece lies in the picture of its pile.
+export function spotIn(picture, { x, y }) {
+  const { left, bottom, width } = picture.getBoundingClientRect()
+  const scale = width / picture.width
+  return { x: left + width / 2 + x * scale, y: bottom - (MARGIN + y) * scale }
+}
+
+// A picture of one piece of a pile, on the same scale.
+export function lootPiece(piece) {
+  const canvas = document.createElement('canvas')
+  const size = 2 * MARGIN
+  Object.assign(canvas, { width: Math.ceil(size), height: Math.ceil(size) })
+  canvas.style.width = `${size / PIECE}em`
+  drawPiece(canvas.getContext('2d'), piece, size / 2, size / 2)
   return canvas
 }
 
