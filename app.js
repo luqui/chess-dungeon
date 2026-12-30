@@ -41,7 +41,7 @@ import { spinTo } from './spin.js'
 import { StakeView } from './stakeview.js'
 import { drawGate, drawNews, drawQuest } from './townview.js'
 import { drawTree } from './treeview.js'
-import { captions, climb, ending, hints as hintTexts, news, noteOnMove, pointing, remarks, standing } from './voice.js'
+import { captions, climb, ending, hints as hintTexts, news, noteOnMove, opening, pointing, remarks, standing } from './voice.js'
 import { explored, gemsOf } from './warren.js'
 import { WarrenView } from './warrenview.js'
 import { evalFor, moveText } from './wording.js'
@@ -380,10 +380,10 @@ function say({ title, detail = '', note = '', tone = '', isBrilliant = false }) 
   $('words').className = tone
 }
 
-const nameOf = keys => [START, ...keys].map(key => book.name(key)).filter(Boolean).at(-1) ?? 'Starting position'
+const nameOf = keys => opening(book.nameOf(keys), keys.length > 0)
 const lineText = history => history.map((h, i) => (i % 2 ? '' : `${i / 2 + 1}. `) + h.san).join(' ')
 // A place by its name and the last move there.
-const placeOf = history => ({ name: nameOf(history.map(h => h.key)).split(':')[0], move: moveText(history) })
+const placeOf = history => ({ name: book.nameOf(history.map(h => h.key))?.split(':')[0], move: moveText(history) })
 
 // Lets the step to a line be heard as it comes on the board.
 function place(history) {

@@ -54,6 +54,8 @@ export class Book {
 
   has(key) { return Object.hasOwn(this.positions, key) }
   name(key) { return this.positions[key]?.name }
+  // The name of the opening that a line of positions after the start went into last, or null.
+  nameOf(keys) { return keys.map(key => this.name(key)).filter(Boolean).at(-1) ?? null }
 
   // Every graded move. It includes the best one, but not every legal one.
   moves(key) {

@@ -14,6 +14,9 @@ const times = multiplier => `\u00d7${multiplier}`
 const elos = count => plural(count, 'elo')
 const RECORD = 'Best haul yet'
 
+// What the opening on the board is called, by its name in the book if it has one.
+export const opening = (name, hasBegun) => name ?? (hasBegun ? 'Off-book' : 'Starting position')
+
 // Where a game stands, or null while that is not known yet.
 export function standing(game, isDungeon) {
   const { color, side, recovery, review, refuted, footing, free, history, stands } = game
@@ -107,7 +110,7 @@ export function ending({ result, cp, lost, isGone }, { side, key }) {
 }
 
 // What a trip came to, as { title, detail, badges, tone }. `place` is where a
-// trainee died, as { name, move }.
+// trainee died, as { name, move }. Its name is null if it is in no opening.
 export function news({ result, via, cp, banked, isRecord, lost, isGone, rose }, { color, level, place }) {
   if (result === 'died' && lost && isGone) {
     return { title: `${elos(lost)} lost`, tone: 'bad', badges: [], detail: `You were checkmated, so ${lost === 1 ? 'it is' : 'they are'} gone for good.` }
@@ -115,7 +118,7 @@ export function news({ result, via, cp, banked, isRecord, lost, isGone, rose }, 
   if (result === 'died') {
     return {
       title: lost ? `${elos(lost)} dropped` : 'Nothing lost', tone: 'bad', badges: [],
-      detail: lost ? `After ${place.move} in the ${place.name}.` : pictured('You carried no elos.'),
+      detail: lost ? `After ${place.move}${place.name ? ` in the ${place.name}` : ', off-book'}.` : pictured('You carried no elos.'),
     }
   }
   const way = pictured(via === 'portal' ? `Through the portal, at ${evalFor(color, cp)}.` : 'On foot.')

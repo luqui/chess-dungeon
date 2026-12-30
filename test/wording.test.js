@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { MATE_CP } from '../engine.js'
 import { LEVELS, levelInfo } from '../levels.js'
-import { achieved, captions, ceremony, ending, gate, news, hints, noteOnMove, pointing, remarks, standing } from '../voice.js'
+import { achieved, captions, ceremony, ending, gate, news, hints, noteOnMove, opening, pointing, remarks, standing } from '../voice.js'
 import { evalFor, isPictured, limitFor, moveText, textOf } from '../wording.js'
 import { at } from './fixture.js'
 
@@ -78,6 +78,8 @@ test('where the picture shows how the trainee stands, nothing is written, and el
 
 test('a trainee who dies is told where the elos lie, or that they are gone', () => {
   assert.match(news({ result: 'died', lost: 3 }, { place }).detail, /3\. Bc4 in the Italian Game\.$/)
+  assert.match(news({ result: 'died', lost: 3 }, { place: { ...place, name: null } }).detail, /^After 3\. Bc4, off-book\.$/)
+  assert.deepEqual([opening(null, false), opening(null, true), opening('Italian Game', true)], ['Starting position', 'Off-book', 'Italian Game'])
   assert.match(news({ result: 'died', lost: 3, isGone: true }, { place }).detail, /gone for good/)
   assert.match(ending({ result: 'died', lost: 3, isGone: true }, { side: 'w', key: at('e2e4') }).detail, /lose 3 elos for good/)
   assert.match(gate.graves(8, [place]), /8 elos .* after 3\. Bc4$/)
