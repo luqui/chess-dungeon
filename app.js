@@ -280,7 +280,7 @@ async function follow(current, result) {
   if (result === 'mistake') {
     remark = remarks.hurt(current.hasDropped ? quest.multiplier : null)
     hasStumbled ||= current.hasDropped
-    await giveHints(HURT)
+    await turnToRefute(current)
   }
   if (result === 'ambush') {
     const { from, san } = current.history.at(-1)
@@ -296,7 +296,6 @@ async function follow(current, result) {
   }
   if (game !== current) return
   render()
-  if (result === 'mistake') await showAgain(current.history.at(-1))
   lookAhead(current)
 }
 
@@ -362,13 +361,32 @@ async function giveHints(matters) {
   }
 }
 
-// Shows a mistake once more from where the trainee sits now, who is to refute it.
-async function showAgain({ from, key }) {
-  await hasTurned
-  board.setPosition(from)
-  await wait(REPLAY_DELAY_MS)
-  await board.setPosition(key, true)
+// Leads from a mistake to its refutation: the trainee is hurt, the move is taken back, and the board turns. What follows makes the move again.
+async function turnToRefute(trip) {
+  const { from } = trip.history.at(-1)
+  const steps = [
+    () => {
+      announce()
+      document.body.classList.add('red')
+      drawStatus()
+      return giveHints(HURT)
+    },
+    () => wait(REPLAY_DELAY_MS),
+    () => {
+      board.removeMarkers(MARKER_TYPE.square)
+      place(trip.history.slice(0, -1))
+      return board.setPosition(from, true)
+    },
+    () => {
+      face(sideAtBottom())
+      return hasTurned
+    },
+    () => wait(REPLAY_DELAY_MS),
+  ]
+  for (const step of steps) if (game === trip) await step()
 }
+
+const drawStatus = () => drawDungeon($('dungeon'), { level: quest.level, progress: quest.progress, hearts: game.hearts })
 
 function announce() {
   hear().forEach(cue => speaker.play(cue))
@@ -390,7 +408,7 @@ function render() {
   document.body.classList.toggle('over', !!outcome)
   document.body.classList.toggle('danger', game.isInDanger)
   burn(outcome ? OUT : glowAt(game.stands))
-  drawDungeon($('dungeon'), { level: quest.level, progress: quest.progress, hearts: game.hearts })
+  drawStatus()
   document.body.style.setProperty('--hue', levelInfo(levelReached(history)).hue)
   face(sideAtBottom())
   board.setPosition(key, !wasPreviewed)
