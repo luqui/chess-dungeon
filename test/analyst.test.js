@@ -142,7 +142,7 @@ test('a move is worth what the position after it is worth, so mistakes show befo
   }
 }))
 
-test('whole games keep their promises, whatever the trainee plays', async t => {
+test('whole trips keep their promises, whatever the trainee plays', async t => {
   const seeds = Array.from({ length: 24 }, (_, i) => i + 1)
   const seen = new Set()
   const standing = []
@@ -160,5 +160,5 @@ test('whole games keep their promises, whatever the trainee plays', async t => {
   })
   const report = setInterval(() => t.diagnostic(`still playing: ${standing.join(' | ')}`), 60000)
   try { await Promise.all(Array.from({ length: 4 }, (_, i) => playOn(i))) } finally { clearInterval(report) }
-  for (const result of ['good', 'mistake', 'refuted', 'slide', 'repaired', 'won', 'lost', 'hint']) assert.ok(seen.has(result), result)
+  for (const result of ['good', 'mistake', 'refuted', 'slip', 'hint', 'back', 'ambush', 'portal', 'home', 'died']) assert.ok(seen.has(result), result)
 })
