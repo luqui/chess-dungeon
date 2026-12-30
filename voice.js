@@ -80,7 +80,7 @@ export const pointing = {
   reply: (san, isCleared) => ({ title: `Follow ${san}`, detail: beyond(isCleared), tone: '' }),
   refuted: san => ({ title: `Play ${san}`, detail: 'You have refuted this move. It costs a heart again.', tone: 'bad' }),
   loot: depth => ({ title: 'To your elos', detail: pictured(`Go down ${plural(depth, 'level')}. You stop where the way parts, or if you are caught.`), tone: '' }),
-  fog: { title: 'Shut door', detail: 'Find the move on the board.', tone: '' },
+  fog: isBrilliant => ({ title: 'Shut door', detail: isBrilliant ? 'There is a brilliant move to find in this position.' : 'Find the move on the board.', tone: '' }),
   stuck: { title: 'Danger', detail: "You can't go up until you reach a safe position.", tone: 'bad' },
 }
 
@@ -154,8 +154,11 @@ export const gate = {
 export const hints = {
   elos: 'You pick up elos when you make moves that are above average for your rating. Carry them back to town to keep them.',
   threat: "There is a threat, so you can't go up until you reach a safe position.",
+  heart: 'You lost a heart. Without any left, you die and drop the elos you carry. Your hearts refill in town.',
   mistake: 'That was a mistake. Now play the other side, and show how to punish it.',
+  multiplier: 'Your multiplier went up, so good moves earn more elos. A mistake lowers it.',
   portal: 'You are winning. The portal takes you and your elos straight to town.',
   lantern: 'Your lantern burns low when you are losing. Climb to a better place to brighten it.',
   death: 'Your elos lie where you fell. Go back there to pick them up.',
+  grave: 'This pile marks the way to the elos that you dropped. Tap it to go there.',
 }

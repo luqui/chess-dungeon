@@ -2,20 +2,23 @@ import { isLow } from './flame.js'
 
 export const KEY = 'openings-hints'
 // What a trainee may come upon that takes a word the first time.
-export const HINTS = ['elos', 'threat', 'mistake', 'portal', 'lantern', 'death']
+export const HINTS = ['elos', 'threat', 'heart', 'mistake', 'multiplier', 'portal', 'lantern', 'death', 'grave']
 
-// What the trainee comes upon in a game, or null. In a dungeon, `carried` is how many elos they have with them.
-export function encounterIn(game, { isDungeon, carried = 0 }) {
+// What the trainee comes upon where a game waits for them, the most urgent first. In a dungeon, `carried` is how many elos they have
+// with them, and `marksLoot` tells whether they see a way to those that they dropped.
+export function encountersIn(game, { isDungeon, carried = 0, multiplier = 1, marksLoot = false }) {
   const { recovery, footing, free, stands, outcome } = game
-  if (outcome) return null
-  if (recovery) return recovery.done || recovery.isSunk ? null : 'mistake'
-  if (!isDungeon) return null
-  if (!free) return game.isInDanger && footing ? 'threat' : null
-  return footing?.portal ? 'portal' : isLow(stands) ? 'lantern' : carried ? 'elos' : null
+  const those = matters => Object.keys(matters).filter(id => matters[id])
+  if (outcome) return []
+  if (recovery) return those({ heart: isDungeon, mistake: !recovery.done && !recovery.isSunk })
+  if (!isDungeon) return []
+  if (game.isInDanger) return those({ threat: footing })
+  if (!free) return those({ grave: marksLoot })
+  return those({ portal: footing?.portal, lantern: isLow(stands) && !footing?.portal, elos: carried, multiplier: multiplier > 1, grave: marksLoot })
 }
 
-// What the trainee came upon after a trip that ended, or null.
-export const encounterAfter = ({ result, lost, isGone }) => (result === 'died' && lost && !isGone ? 'death' : null)
+// What the trainee came upon by a trip that ended.
+export const encountersAfter = ({ result, lost, isGone }) => (result === 'died' && lost && !isGone ? ['death'] : [])
 
 // Which hints were met.
 export class Hints {
@@ -25,9 +28,9 @@ export class Hints {
     this.met = HINTS.filter(id => met.has(id))
   }
 
-  // Tells whether a matter, which may be null, comes up for the first time.
+  // Tells whether a matter comes up for the first time.
   meet(id) {
-    if (!id || this.met.includes(id)) return false
+    if (this.met.includes(id)) return false
     this.met = HINTS.filter(other => other === id || this.met.includes(other))
     this.storage.setItem(KEY, JSON.stringify(this.met))
     return true

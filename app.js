@@ -18,7 +18,7 @@ import { Expedition } from './expedition.js'
 import { Explorer } from './explorer.js'
 import { Game } from './game.js'
 import { FULL, Flame, OUT, glowAt } from './flame.js'
-import { Hints, encounterAfter, encounterIn } from './hints.js'
+import { Hints, encountersAfter, encountersIn } from './hints.js'
 import { HallsView, STEP_MS } from './hallsview.js'
 import { LanternView } from './lanternview.js'
 import { ADVANTAGE, givesAway, goodOptions } from './judgement.js'
@@ -152,7 +152,7 @@ function enterTown(trip = null) {
   }), trip?.outcome.elos)
   if (trip) $('news').querySelector('.analysis').href = analysisOf(trip)
   drawTown()
-  if (trip) giveHint(encounterAfter(trip.outcome))
+  if (trip) giveHints(encountersAfter(trip.outcome))
   if (trip?.outcome.rose) openLevel(quest)
 }
 
@@ -271,6 +271,7 @@ async function run(action) {
   if (!live()) return
   setBusy(false)
   render()
+  giveHints(encountersIn(game, { isDungeon: !!dungeon, carried: quest.carried, multiplier: quest.multiplier, marksLoot: !!dungeon && hallsView.marksLoot }))
 }
 
 function setBusy(value) {
@@ -396,11 +397,14 @@ function face(side) {
   hasTurned = placed ? spinTo(board, $('board'), side) : board.setOrientation(side)
 }
 
-// Gives the hint about a matter, which may be null, if it comes up for the first time.
-function giveHint(id) {
-  if (!hints.meet(id)) return
-  $('hint-text').textContent = hintTexts[id]
-  $('hint').showModal()
+// Gives the hints about some matters, one after another, but only those that come up for the first time.
+async function giveHints(matters) {
+  for (const id of matters) {
+    if (!hints.meet(id)) continue
+    $('hint-text').textContent = hintTexts[id]
+    $('hint').showModal()
+    await new Promise(resolve => $('hint').addEventListener('close', resolve, { once: true }))
+  }
 }
 
 // Shows a mistake once more from where the trainee sits now, who is to refute it.
@@ -423,7 +427,6 @@ function render() {
   previewed = null
   pointer.forget()
   say(outcome ? ending(outcome, game) : { ...standing(game, !!dungeon) ?? { tone: '' }, ...remark })
-  if (!busy) giveHint(encounterIn(game, { isDungeon: !!dungeon, carried: quest.carried }))
   document.body.classList.remove('preview')
   document.body.classList.toggle('red', !!(recovery || review) && !game.paused && !outcome)
   document.body.classList.remove('town')
@@ -611,7 +614,7 @@ function preview(step) {
   if (!isPlace) render()
   hallsView.highlight(step)
   if (step?.portal) say(pointing.portal)
-  else if (step?.fog) say(pointing.fog)
+  else if (step?.fog) say(pointing.fog(step.isBrilliant))
   else if (step && !isPlace) say(pointing.stuck)
   if (!isPlace) return
   const { history, key } = game
@@ -695,7 +698,7 @@ function pointedAt(x, y) {
 
 const pointer = watchPointer($('explored'), {
   targetAt: pointedAt,
-  same: (a, b) => a?.uci === b?.uci && a?.back === b?.back && a?.portal === b?.portal && a?.fog === b?.fog && a?.depthOfGrave === b?.depthOfGrave,
+  same: (a, b) => a?.uci === b?.uci && a?.back === b?.back && a?.portal === b?.portal && a?.fog === b?.fog && a?.isBrilliant === b?.isBrilliant && a?.depthOfGrave === b?.depthOfGrave,
   preview, act: travel,
 })
 

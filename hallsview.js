@@ -159,6 +159,9 @@ export class HallsView {
     return door ? this.halls.stepBy(door) : null
   }
 
+  // Whether a door of the hall where the trainee is leads to dropped loot.
+  get marksLoot() { return this.halls.at(this.#shown.line).doors.some(door => door.depthOfGrave) }
+
   // Takes the trainee to the next door, to the right if `direction` is 1 or to the left if it is -1. Returns the step by it, as `facing`.
   sidle(direction) {
     const { line } = this.#shown

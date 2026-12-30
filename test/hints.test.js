@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { HINTS, Hints, encounterAfter, encounterIn } from '../hints.js'
+import { HINTS, Hints, encountersAfter, encountersIn } from '../hints.js'
 import { hints as texts } from '../voice.js'
 import { memoryStorage, seeded } from './fixture.js'
 
@@ -18,28 +18,33 @@ test('each hint is met once, also after the game was closed, until all are forgo
         hints.forget()
         met.clear()
       }
-      const id = pick([null, ...HINTS], random)
-      assert.equal(hints.meet(id), !!id && !met.has(id), `seed ${seed}, step ${step}`)
-      if (id) met.add(id)
+      const id = pick(HINTS, random)
+      assert.equal(hints.meet(id), !met.has(id), `seed ${seed}, step ${step}`)
+      met.add(id)
       assert.deepEqual(hints.met, HINTS.filter(id => met.has(id)))
     }
   }
 })
 
-test('what the trainee comes upon is what stands in their way, or else what is new', () => {
+test('what the trainee comes upon is what stands in their way, and else all that is new', () => {
   const footing = { stable: true, portal: false }
   const calm = { free: true, stands: 0, footing }
-  const met = (more, about) => encounterIn({ ...calm, ...more }, { isDungeon: true, ...about })
-  assert.equal(met({}), null)
-  assert.equal(met({}, { carried: 2 }), 'elos')
-  assert.equal(met({ stands: -400 }, { carried: 2 }), 'lantern')
-  assert.equal(met({ stands: -400, footing: { ...footing, portal: true } }, { carried: 2 }), 'portal')
-  assert.equal(met({ free: false, isInDanger: true }, { carried: 2 }), 'threat')
-  assert.equal(met({ free: false, isInDanger: true, footing: null }), null, 'nobody knows yet')
-  assert.equal(met({ free: false, recovery: {} }, { isDungeon: false }), 'mistake')
-  for (const over of [{ recovery: { done: true } }, { recovery: { isSunk: true } }, { outcome: {}, recovery: {} }]) assert.equal(met({ free: false, ...over }), null)
-  assert.equal(met({}, { isDungeon: false, carried: 2 }), null)
-  assert.deepEqual([{ lost: 3 }, { lost: 3, isGone: true }, { lost: 0 }].map(trip => encounterAfter({ result: 'died', ...trip })), ['death', null, null])
+  const met = (more, about) => encountersIn({ ...calm, ...more }, { isDungeon: true, ...about })
+  const rich = { carried: 9, multiplier: 2, marksLoot: true }
+  assert.deepEqual(met({}), [])
+  assert.deepEqual(met({}, { carried: 2 }), ['elos'])
+  assert.deepEqual(met({}, rich), ['elos', 'multiplier', 'grave'])
+  assert.deepEqual(met({ stands: -400 }, { carried: 2 }), ['lantern', 'elos'])
+  assert.deepEqual(met({ stands: -400, footing: { ...footing, portal: true } }), ['portal'])
+  assert.deepEqual(met({ free: false, isInDanger: true }, rich), ['threat'])
+  assert.deepEqual(met({ free: false, isInDanger: true, footing: null }), [], 'nobody knows yet')
+  assert.deepEqual(met({ free: false, footing: null }, rich), ['grave'], 'at the gate')
+  assert.deepEqual(met({ free: false, recovery: {} }, rich), ['heart', 'mistake'])
+  assert.deepEqual(met({ free: false, recovery: {} }, { isDungeon: false }), ['mistake'], 'there are no hearts in practice')
+  for (const over of [{ done: true }, { isSunk: true }]) assert.deepEqual(met({ free: false, recovery: over }), ['heart'])
+  assert.deepEqual(met({ free: false, outcome: {}, recovery: {} }, rich), [])
+  assert.deepEqual(met({}, { ...rich, isDungeon: false }), [])
+  assert.deepEqual([{ lost: 3 }, { lost: 3, isGone: true }, { lost: 0 }].map(trip => encountersAfter({ result: 'died', ...trip })), [['death'], [], []])
 })
 
-test('every hint has its words', () => assert.deepEqual(Object.keys(texts), HINTS))
+test('every hint has its words', () => assert.deepEqual(Object.keys(texts).sort(), [...HINTS].sort()))
