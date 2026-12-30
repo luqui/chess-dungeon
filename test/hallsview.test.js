@@ -324,3 +324,20 @@ test('flames slow down before they rest, and go on from where they were', () => 
   page.pass(200)
   assert.ok(frames[0].seconds >= rested && frames[0].seconds - rested <= 0.1, `they jump by ${frames[0].seconds - rested} s`)
 })
+
+test('the ways back and to dropped loot are where pointing at them means just that', () => {
+  for (const [screen, [panel, clearing]] of Object.entries(SCREENS)) for (let seed = 1; seed <= 12; seed++) {
+    const page = fakePage(panel)
+    const view = new HallsView(page.element)
+    const { castle, line } = walker(seed, 12)
+    const place = line.slice(0, seed % 5)
+    const marked = { color: castle.color, doors: (...asked) => castle.doors(...asked).map((door, i, all) => ({ ...door, dropped: door === all.findLast(({ isHidden }) => !isHidden) ? 3 : 0 })) }
+    showing(view, marked, clearing)(place)
+    page.run(3000)
+    const stepIn = ({ left, right, top, bottom }) => view.stepAt((left + right) / 2, (top + bottom) / 2)
+    const context = `${screen}, seed ${seed}`
+    assert.deepEqual(stepIn(view.wayBack), { back: true }, context)
+    assert.equal(!!view.wayToLoot, view.marksLoot, context)
+    if (view.marksLoot) assert.equal(stepIn(view.wayToLoot).dropped, 3, context)
+  }
+})

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { HINTS, Hints, encountersAfter, encountersIn } from '../hints.js'
+import { SUBJECTS } from '../hintview.js'
 import { hints as texts } from '../voice.js'
 import { memoryStorage, seeded } from './fixture.js'
 
@@ -49,4 +50,6 @@ test('what the trainee comes upon is what stands in their way, and else all that
   assert.deepEqual([{ lost: 3 }, { lost: 3, isGone: true }, { lost: 0 }].map(trip => encountersAfter({ result: 'died', ...trip })), [['death'], [], []])
 })
 
-test('every hint has its words', () => assert.deepEqual(Object.keys(texts).sort(), [...HINTS].sort()))
+test('every hint has its words, and something to point at', () => {
+  for (const known of [texts, SUBJECTS]) assert.deepEqual(Object.keys(known).sort(), [...HINTS].sort())
+})

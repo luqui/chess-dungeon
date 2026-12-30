@@ -18,6 +18,7 @@ import { Expedition } from './expedition.js'
 import { Explorer } from './explorer.js'
 import { fitText } from './fit.js'
 import { Flame, OUT, glowAt } from './flame.js'
+import { showHint, SUBJECTS } from './hintview.js'
 import { HURT, Hints, encountersAfter, encountersIn } from './hints.js'
 import { HallsView, STEP_MS } from './hallsview.js'
 import { LanternView } from './lanternview.js'
@@ -145,7 +146,7 @@ function enterTown(trip = null) {
   }), trip?.outcome.elos)
   if (trip) $('news').querySelector('.analysis').href = analysisOf(trip)
   drawTown()
-  if (trip) giveHints(encountersAfter(trip.outcome))
+  if (trip) giveHints(encountersAfter(trip.outcome), trip)
   if (trip?.outcome.rose) openLevel(quest)
 }
 
@@ -355,12 +356,10 @@ function face(side) {
 }
 
 // Gives the hints about some matters, one after another, but only those that come up for the first time.
-async function giveHints(matters) {
+async function giveHints(matters, trip = game) {
   for (const id of matters) {
     if (!hints.meet(id)) continue
-    $('hint-text').textContent = hintTexts[id]
-    $('hint').showModal()
-    await new Promise(resolve => $('hint').addEventListener('close', resolve, { once: true }))
+    await showHint($('hint'), hintTexts[id], () => SUBJECTS[id]({ trip, hallsView }))
   }
 }
 

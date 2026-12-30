@@ -134,10 +134,38 @@ export class HallsView {
   stepAt(clientX, clientY) {
     if (!this.view || !this.#walk.isDone) return null
     const { left, top } = this.element.getBoundingClientRect()
+    const { scale, x, y } = this.#rest
+    return this.halls.stepAt(this.#shown.line, { x: (clientX - left) / scale - x, y: (clientY - top) / scale - y })
+  }
+
+  // The scale of the view once the trainee has come to their hall, and where the castle begins on the panel then.
+  get #rest() {
     const { line } = this.#shown
     const { scale, middle, foot, width } = this.#viewAt(this.halls.zoomOf(line, this.view.width))
     const { x, y } = this.halls.aim(line, width)
-    return this.halls.stepAt(line, { x: (clientX - left) / scale - middle + x, y: (clientY - top) / scale - foot + y })
+    return { scale, x: middle - x, y: foot - y }
+  }
+
+  // The part of the window, with the sides of a DOMRect, that shows what is around a place in the castle once all is at rest.
+  #partOf(x, y, width, height) {
+    const { left, top } = this.element.getBoundingClientRect()
+    const rest = this.#rest
+    const [across, down] = [left + (rest.x + x) * rest.scale, top + (rest.y + y) * rest.scale]
+    const [halfWidth, halfHeight] = [width * rest.scale / 2, height * rest.scale / 2]
+    return { left: across - halfWidth, right: across + halfWidth, top: down - halfHeight, bottom: down + halfHeight }
+  }
+
+  // Where the way back from the hall of the trainee is in the window, or null if it is out of sight.
+  get wayBack() {
+    if (!this.view) return null
+    const { bay } = this.halls.at(this.#shown.line)
+    return this.#partOf(bay.x, bay.foot - WALL / 2, BAY, WALL)
+  }
+
+  // Where the first mark of a way to dropped loot is in the window, or null if there is none in sight.
+  get wayToLoot() {
+    const door = this.view && this.halls.at(this.#shown.line).doors.find(door => door.dropped)
+    return door ? this.#partOf(door.x, door.foot - DOOR.height - HEAP.above, 2 * HEAP.reach, 2 * HEAP.reach) : null
   }
 
   // Whoever climbs comes out of the door that they took.
