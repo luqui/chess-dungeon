@@ -6,36 +6,24 @@ import { memoryStorage, seeded } from './fixture.js'
 
 const pick = (list, random) => list[Math.floor(random() * list.length)]
 
-test('each hint is given the first time that it comes up, and at no other place, also after the game was closed', () => {
+test('each hint is met once, also after the game was closed, until all are forgotten', () => {
   for (let seed = 1; seed <= 50; seed++) {
     const random = seeded(seed * 7919)
     const storage = memoryStorage()
     let hints = new Hints(storage)
-    const first = new Map()
-    for (let step = 0, place = 0; step < 100; step++) {
-      if (random() < 0.6) place++
+    const met = new Set()
+    for (let step = 0; step < 100; step++) {
       if (random() < 0.1) hints = new Hints(storage)
+      if (random() < 0.05) {
+        hints.forget()
+        met.clear()
+      }
       const id = pick([null, ...HINTS], random)
-      const isNew = !!id && !first.has(id)
-      if (isNew) first.set(id, place)
-      const isGiven = hints.comesUp(id, place)
-      if (isNew) assert.ok(isGiven, `seed ${seed}, step ${step}`)
-      if (isGiven) assert.equal(first.get(id), place, `seed ${seed}, step ${step}`)
-      if (isGiven) assert.ok(hints.comesUp(id, place), 'it stays while the trainee does')
+      assert.equal(hints.meet(id), !!id && !met.has(id), `seed ${seed}, step ${step}`)
+      if (id) met.add(id)
+      assert.deepEqual(hints.met, HINTS.filter(id => met.has(id)))
     }
-    assert.deepEqual(hints.met, HINTS.filter(id => first.has(id)))
   }
-})
-
-test('a hint comes again for whoever is reminded, or forgets them all', () => {
-  const hints = new Hints(memoryStorage())
-  hints.comesUp('threat', 'here')
-  assert.ok(!hints.comesUp('threat', 'there'))
-  hints.remind('threat', 'there')
-  assert.ok(hints.comesUp('threat', 'there'))
-  hints.forget()
-  assert.deepEqual(hints.met, [])
-  assert.ok(hints.comesUp('threat', 'elsewhere'))
 })
 
 test('what the trainee comes upon is what stands in their way, or else what is new', () => {

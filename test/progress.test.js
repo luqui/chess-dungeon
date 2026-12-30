@@ -17,7 +17,7 @@ function played(level) {
   const quest = new Quest(storage)
   quest.putOn(level)
   storage.setItem('openings-settings', '{"sound":"off"}')
-  new Hints(storage).remind('threat', '')
+  new Hints(storage).meet('threat')
   storage.setItem('openings-tree', JSON.stringify({ w: { edges: {}, ends: {} }, b: { edges: {}, ends: {} } }))
   return storage
 }

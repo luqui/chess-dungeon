@@ -30,14 +30,13 @@ export function drawGate(element, { color, level, away, dropped, places }) {
   set('action', isClosed ? '' : gate.action(!!away))
 }
 
-// `loot` are the elos that the news is about. A `hint` may go with it.
-export function drawNews(element, news, loot = [], hint = '') {
+// `loot` are the elos that the news is about.
+export function drawNews(element, news, loot = []) {
   element.hidden = !news
   if (!news) return
   element.className = news.tone
   element.querySelector('h2').textContent = news.title
   write(element.querySelector('p'), news.detail)
-  element.querySelector('.hint').textContent = hint
   element.querySelector('.haul').replaceChildren(lootPile(loot))
   element.querySelector('.badges').replaceChildren(...news.badges.map(text => {
     const badge = document.createElement('b')

@@ -1,5 +1,8 @@
 import { winPercent } from './book.js'
 
+// The advantage that a mistake gives away, and that opens a portal, in centipawns.
+export const ADVANTAGE = 150
+
 // How far apart moves may be, in points of expected score (percent), and still count as equally good.
 const TIED = 1
 

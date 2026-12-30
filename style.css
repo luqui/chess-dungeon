@@ -116,9 +116,6 @@ body.over #words { min-height: 0; }
 #detail { font-size: 0.95rem; line-height: 1.3; }
 #note { font-size: 0.8rem; color: var(--dim); }
 #note .loot { height: 1.1em; margin-left: 0.4em; vertical-align: -0.2em; }
-#hint { font-size: 0.9rem; line-height: 1.3; }
-.hint:empty { display: none; }
-.hint { color: var(--accent); }
 #words.good h2 { color: var(--good); }
 #words.bad h2 { color: var(--bad); }
 #standing { font: 400 1.7rem/1.1 var(--serif); font-variant-numeric: tabular-nums; }
@@ -250,8 +247,7 @@ body.dungeon figcaption { min-height: 1.9rem; }
 #news.bad { border-color: var(--bad); }
 #news.rose { border-color: var(--accent); background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 32%, var(--card)), var(--card) 70%); }
 #news.rose h2 { font-size: 1.6rem; color: var(--accent); }
-#news p { grid-column: 1; font-size: 0.9rem; }
-#news p:not(.hint) { color: var(--dim); }
+#news p { grid-column: 1; font-size: 0.9rem; color: var(--dim); }
 #news .analysis { grid-area: 1 / 2; }
 .haul { grid-column: 1 / -1; }
 .haul .pile { margin-top: 0.35rem; font-size: 1.5rem; animation: land 0.5s ease-in 0.3s backwards; }
@@ -306,6 +302,9 @@ dialog {
   background: var(--card); color: var(--text); border: 1px solid var(--border);
 }
 dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+/* A hint leaves most of what it is about in sight. */
+#hint { margin-bottom: 10dvh; border-color: var(--accent); font-size: 1.05rem; animation: arrive 0.3s ease-out; }
+#hint::backdrop { background: rgb(0 0 0 / 0.35); }
 #credits, #terms { width: min(34rem, 92vw); }
 #terms pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.75rem; }
 dialog form { display: grid; gap: 0.9rem; }
@@ -316,10 +315,9 @@ dialog form { display: grid; gap: 0.9rem; }
 }
 fieldset:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; padding: 0.8rem 0 0; border: 0; border-top: 1px solid var(--border); }
 fieldset label:only-of-type { grid-column: 1 / -1; }
-#hints > * { grid-column: 1 / -1; }
-#hints ul { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
 legend { padding-right: 0.6rem; font-family: var(--serif); font-size: 1rem; color: var(--text); }
-dialog #start-fresh, dialog #show-credits { min-height: 2rem; border: 0; color: var(--dim); font-size: 0.85rem; }
+dialog button:disabled { opacity: 0.45; cursor: default; }
+dialog #reset-hints, dialog #start-fresh, dialog #show-credits { min-height: 2rem; border: 0; color: var(--dim); font-size: 0.85rem; }
 #credits ul { display: grid; gap: 0.8rem; line-height: 1.45; }
 
 #credits ul { margin: 0; padding: 0; list-style: none; font-size: 0.9rem; }
