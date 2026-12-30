@@ -1,0 +1,10 @@
+{
+  "name": "Chess Dungeon",
+  "subtitle": "Loot your way to openings",
+  "short": "Learn chess openings by looting a dungeon of positions, one good move at a time.",
+  "keywords": "openings,trainer,tactics,puzzle,learn,study,elo,offline,repertoire,practice,roguelike,maia",
+  "description": "Every chess position is a room. Every move is a door. How deep can you go?\n\nChess Dungeon teaches you openings by letting you explore them. Good moves earn elo. Carry it back to town and it is yours. Make a mistake and you fight for your life: play the other side, and show how the mistake is punished.\n\n• Face opponents who play like people of your level, not like a weakened computer\n• Earn elo for moves that are good for your rating\n• Refute your own mistakes, and learn why they fail\n• Build a map of every line that you have explored, as White and as Black\n• Rise through the levels as your elo grows\n• Play without the internet: the engines run on your device\n• No ads, no accounts, no tracking\n\nChess Dungeon is free software under the GNU AGPL. The source code is at https://github.com/luqui/chess-dungeon. It is made with Stockfish and Maia.",
+  "category": { "apple": ["Games/Board", "Education"], "google": "Board" },
+  "privacyUrl": "https://lukepalmer.nolamusic.org/chess-dungeon/privacy.txt",
+  "supportUrl": "https://github.com/luqui/chess-dungeon/issues"
+}

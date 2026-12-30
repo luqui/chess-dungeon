@@ -31,4 +31,33 @@ $(WORK)/games.pgn.zst:
 maia:
 	uv run build/maia.py vendor/maia/maia3-5m.onnx test/maia-reference.json
 
-.PHONY: test book maia
+# `make web`, `make android` and `make ios` build what players get, in `dist` and in `apps`. The sounds of the
+# official game are laid over the free ones, where they are.
+SOUNDS ?= $(wildcard ../chess-dungeon-sounds)
+export JAVA_HOME ?= /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
+export ANDROID_HOME ?= /opt/homebrew/share/android-commandlinetools
+
+web:
+	node build/release.mjs dist/web $(SOUNDS)
+
+apps/node_modules: apps/package-lock.json
+	cd apps && npm ci --silent
+	touch $@
+
+apps: apps/node_modules
+	node build/release.mjs apps/www $(SOUNDS)
+	cd apps && npx cap sync
+
+android: apps
+	cd apps/android && ./gradlew -q :app:assembleDebug :app:lintDebug
+
+ios: apps
+	xcodebuild -quiet -project apps/ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -derivedDataPath apps/ios/DerivedData CODE_SIGNING_ALLOWED=NO build
+
+screenshots: web apps/node_modules
+	node apps/screenshots.mjs dist/screenshots
+
+icons:
+	uv run build/icons.py
+
+.PHONY: test book maia web apps android ios icons screenshots

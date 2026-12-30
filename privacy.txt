@@ -1,0 +1,28 @@
+CHESS DUNGEON: PRIVACY
+
+Chess Dungeon does not collect any data about you. It has no accounts, no advertising, no
+analytics and no trackers.
+
+What is stored
+  Your map, level, elos and settings are stored on your device only. The makers of the game cannot
+  see them. The backup of your phone may include them, if you have turned that on.
+  "Erase all progress" in the settings of the game deletes your map, level and elos. Removing the
+  app deletes all that it stored on the device.
+
+Copies
+  "Save a copy" makes a file with your progress. It goes only where you send it.
+
+Other services
+  The chess engines run on your device. The apps play without the internet.
+  "Analyse" opens a game on lichess.org, which then receives its moves. The privacy policy of
+  Lichess applies there.
+  The web version is served by GitHub Pages, which logs the addresses of its visitors for security.
+  The privacy statement of GitHub applies to that.
+
+Children
+  The game is safe for all ages, and it collects no data from children either.
+
+Questions
+  https://github.com/luqui/chess-dungeon/issues
+
+In force from 30 December 2026. Changes appear in this file.
