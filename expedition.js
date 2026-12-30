@@ -226,15 +226,19 @@ export class Expedition {
   async #survey(line, key, isOver) {
     if (isOver) return { stable: true, portal: boardAt(key).isCheckmate(), cp: boardAt(key).isCheckmate() ? MATE_CP : 0 }
     const { analyst, advantage } = this
-    const stable = await analyst.slips(line, (cp, best) => !endangers(best, cp, advantage), this.dungeon.quest.strength) < RISKY
+    const stable = await this.#isStable(line)
     const best = await analyst.best(key)
     return { stable, cp: best, portal: stable && best >= advantage && await analyst.isStable(key, advantage) }
   }
 
+  async #isStable(line) {
+    return await this.analyst.slips(line, (cp, best) => !endangers(best, cp, this.advantage), this.dungeon.quest.strength) < RISKY
+  }
+
   async #isDangerous(reply) {
     const { key } = applyUci(this.key, reply)
-    const line = [...this.history.map(h => h.uci), reply]
-    return !this.dungeon.isCleared(key) && !(await this.#survey(line, key, false)).stable
+    if (boardAt(key).isGameOver()) return boardAt(key).isCheckmate()
+    return !this.dungeon.isCleared(key) && !await this.#isStable([...this.history.map(h => h.uci), reply])
   }
 
   async #meet(uci) {
