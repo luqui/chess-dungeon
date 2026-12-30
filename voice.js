@@ -44,7 +44,7 @@ export function standing(game, isDungeon) {
   }
   if (free && isLow(stands)) return { title: pictured(isOut(stands) ? 'Lantern out' : 'Lantern low'), tone: '', detail: pictured('You are losing here. It is time to climb home.') }
   if (free) return { title: pictured(footing.stable ? 'Safe' : 'Cleared'), tone: '', detail: pictured('Go deeper, or climb home.') }
-  return { title: 'Danger', tone: 'bad', detail: pictured('The way home is barred. Play on until it is safe.') }
+  return { title: 'Danger', tone: 'bad', detail: pictured("You can't go up until you reach a safe position.") }
 }
 
 const merits = { [GOOD]: 'a good move', [GREAT]: 'a great move', [BRILLIANT]: 'a brilliant move' }
@@ -81,7 +81,7 @@ export const pointing = {
   refuted: san => ({ title: `Play ${san}`, detail: 'You have refuted this move. It costs a heart again.', tone: 'bad' }),
   loot: depth => ({ title: 'To your elos', detail: pictured(`Go down ${plural(depth, 'level')}. You stop where the way parts, or if you are caught.`), tone: '' }),
   fog: { title: 'Shut door', detail: 'Find the move on the board.', tone: '' },
-  stuck: { title: 'Danger', detail: 'The way home is barred until it is safe.', tone: 'bad' },
+  stuck: { title: 'Danger', detail: "You can't go up until you reach a safe position.", tone: 'bad' },
 }
 
 export const captions = {
@@ -154,7 +154,7 @@ export const gate = {
 // What is said the first time that a matter comes up, by the names in hints.js.
 export const hints = {
   elos: 'You earned your first elos. They are yours once you carry them back to town.',
-  threat: 'There is a threat, so the stair is barred. Find moves that make you safe.',
+  threat: "There is a threat, so you can't go up until you reach a safe position.",
   mistake: 'That was a mistake. Now play the other side, and show how to punish it.',
   portal: 'You are winning. The portal takes you and your elos straight to town.',
   lantern: 'Your lantern burns low when you are losing. Climb to a better place to brighten it.',
