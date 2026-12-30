@@ -1,4 +1,4 @@
-import { START, applyUci, historyOf, positionAfter, turnOf } from './book.js'
+import { START, applyUci, historyOf, isMate, positionAfter, turnOf } from './book.js'
 
 // How likely a cleared door is to be opened again, next to one that is not.
 const REVISIT = 0.25
@@ -13,7 +13,7 @@ const keysOf = history => [START, ...history.map(h => h.key)]
 // The trainee earns loot by good moves. Rooms are cleared by the rules in expedition.js, and only stay
 // cleared once the trainee is home. If they die, the loot of the trip lies in a grave there.
 // Whoever reaches that place takes all of it. Until then it stays there, even if its moves are
-// played again, or the trainee dies elsewhere.
+// played again, or the trainee dies elsewhere. Checkmate destroys it, since nobody can come back there.
 //
 // A door is an opponent's reply. It is open when the opponent leads
 // there with a chance of at least their cutoff, given the trainee's moves.
@@ -139,18 +139,19 @@ export class Dungeon {
     this.quest.save()
   }
 
-  // Loses a trip at the end of a line. Returns { lost, elos }: how much loot went with
-  // it, and which elos.
+  // Loses a trip at the end of a line. Returns { lost, elos, isGone }: how much loot went with
+  // it, which elos, and whether they are gone for good.
   die(history) {
     const { quest, side } = this
     const { carried: lost } = quest
     const { trip, purse, graves } = quest.state
     const rooms = trip.filter(key => this.isCleared(key))
-    if (lost) graves.push({ color: this.color, line: history.map(h => h.uci), rooms, elos: purse })
+    const isGone = isMate(positionAfter(history))
+    if (lost && !isGone) graves.push({ color: this.color, line: history.map(h => h.uci), rooms, elos: purse })
     for (const key of trip) side.rooms[key].cleared = false
     quest.endTrip()
     quest.save()
-    return { lost, elos: purse }
+    return { lost, elos: purse, isGone }
   }
 
   // The opponent, as a style.

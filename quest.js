@@ -1,4 +1,4 @@
-import { other } from './book.js'
+import { historyOf, isMate, other, positionAfter } from './book.js'
 import { dropped, multiplierOf, raised } from './combo.js'
 import { levelInfo, opponentAt } from './levels.js'
 import { RULES, elosFor, timesOver } from './merit.js'
@@ -30,7 +30,7 @@ export class Quest {
     //   the rooms it came to that were not cleared, and `journey` is where they are.
     // - `hearts` is how many are left on this trip. They are all back in town.
     // - `points` are those of the multiplier, as in combo.js. Each trip starts without any.
-    // - `graves` are where trips were lost with loot that is still there, as
+    // - `graves` are where trips were lost with loot that is still there, which is never at a checkmate, as
     //   { color, line, rooms, elos }. The `rooms` are those that were cleared on the trip.
     // - `sides` has what the trainee knows as each colour: `rooms` maps positions to
     //   { cleared, portal }, where `portal` tells whether one opened there, and `refuted` maps them to
@@ -44,6 +44,7 @@ export class Quest {
     for (const [color, side] of Object.entries(this.state.sides)) this.state.sides[color] = { ...untouched(), ...side }
     if (this.state.rules !== RULES) for (const side of Object.values(this.state.sides)) Object.assign(side, ungraded())
     this.state.rules = RULES
+    this.state.graves = this.state.graves.filter(({ line }) => !isMate(positionAfter(historyOf(line))))
   }
 
   get level() { return levelInfo(this.state.level) }

@@ -74,6 +74,8 @@ test('a book move is called one, also when it is paid for', () => {
 
 test('a trainee who dies is told where the elos lie, and that they stay there', () => {
   assert.match(news({ result: 'died', lost: 3 }, { place }).detail, /3\. Bc4 in the Italian Game\. They stay there/)
+  assert.match(news({ result: 'died', lost: 3, isGone: true }, { place }).detail, /gone for good/)
+  assert.match(ending({ result: 'died', lost: 3, isGone: true }, { side: 'w', key: at('e2e4') }).detail, /lose 3 elos for good/)
   assert.match(gate.graves(8, [place]), /8 elos .* after 3\. Bc4$/)
   assert.match(gate.graves(8, [place, place]), /8 elos .* in 2 places$/)
 })
@@ -89,7 +91,7 @@ test('all that is said is short, plain and in one style', () => {
     ...[{ seen: 0, isTheory: true }, { seen: 3, isTheory: true }, { isTheory: false }, { isTheory: true, cost: [20, -130] },
       ...[1, 2, 3].flatMap(merit => [{ isTheory: true, earned: { merit, count: 1 } }, { isTheory: false, earned: { merit, count: merit } }, { isTheory: false, earned: { merit, times: 3, count: 3 * merit } }])]
       .map(about => ({ note: noteOnMove('w', { san: 'Nf3', ...about }) })),
-    news({ result: 'died', lost: 12 }, { place }), news({ result: 'died', lost: 1 }, { place }), news({ result: 'died', lost: 0 }, { place }),
+    news({ result: 'died', lost: 12 }, { place }), news({ result: 'died', lost: 1 }, { place }), news({ result: 'died', lost: 1, isGone: true }, { place }), news({ result: 'died', lost: 0 }, { place }),
     ...['portal', 'walk'].map(via => news({ result: 'home', via, cp: 200, banked: 3, isRecord: true, rose: true }, { color: 'w', level })),
     ...[2, LEVELS, LEVELS + 1].map(number => ({ detail: ceremony(levelInfo(number)).detail })),
     ...rules.map(detail => ({ detail })),

@@ -37,6 +37,8 @@ export function historyOf(line) {
 // The position that a history leads to.
 export const positionAfter = history => history.at(-1)?.key ?? START
 
+export const isMate = key => boardAt(key).isCheckmate()
+
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
 
 // How many pawns' worth of pieces a side has more than the other.

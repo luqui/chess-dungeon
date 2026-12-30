@@ -711,3 +711,14 @@ test('whoever draws by their own move stands level', async () => {
   await trip.play(line.at(-1))
   assert.deepEqual([trip.line.isOver, trip.stands], [true, 0])
 })
+
+test('whoever is mated leaves no loot behind, but one who fails in a battle does', async () => {
+  const { trip, dungeon } = start({ replies: ['e7e5', 'd8h4'] })
+  await turn(trip, 'f2f3')
+  await turn(trip, 'g2g4')
+  assert.deepEqual([trip.outcome.result, trip.outcome.lost, trip.outcome.isGone, dungeon.graves], ['died', 2, true, []])
+  const { trip: other, dungeon: there } = start({ replies: ['e7e5'], hearts: 1, moves: { g2g4: -250 } })
+  await turn(other, 'f2f3')
+  await other.play('g2g4')
+  assert.deepEqual([other.outcome.lost, other.outcome.isGone, there.graves.length], [1, false, 1])
+})

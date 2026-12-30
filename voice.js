@@ -97,10 +97,10 @@ export const captions = {
 }
 
 // How a game ended on the board, as { title, detail, tone }.
-export function ending({ result, cp, lost }, { side, key }) {
+export function ending({ result, cp, lost, isGone }, { side, key }) {
   if (result === 'died') {
     const cause = boardAt(key).isGameOver() ? 'The game is over.' : 'You are out of hearts.'
-    return { title: 'You died', tone: 'bad', detail: `${cause}${lost ? ` You drop ${elos(lost)}.` : ''}` }
+    return { title: 'You died', tone: 'bad', detail: `${cause}${lost ? ` You ${isGone ? 'lose' : 'drop'} ${elos(lost)}${isGone ? ' for good' : ''}.` : ''}` }
   }
   if (result === 'won') return { title: 'Won', tone: 'good', detail: boardAt(key).isCheckmate() ? 'Checkmate.' : `A stable advantage of ${evalFor(side, cp)}.` }
   if (result === 'drawn') return { title: 'Drawn', tone: '', detail: 'Neither side made a mistake.' }
@@ -109,7 +109,10 @@ export function ending({ result, cp, lost }, { side, key }) {
 
 // What a trip came to, as { title, detail, badges, tone }. `place` is where a
 // trainee died, as { name, move }.
-export function news({ result, via, cp, banked, isRecord, lost, rose }, { color, level, place }) {
+export function news({ result, via, cp, banked, isRecord, lost, isGone, rose }, { color, level, place }) {
+  if (result === 'died' && lost && isGone) {
+    return { title: `${elos(lost)} lost`, tone: 'bad', badges: [], detail: `You were checkmated, so ${lost === 1 ? 'it is' : 'they are'} gone for good.` }
+  }
   if (result === 'died') {
     return {
       title: lost ? `${elos(lost)} dropped` : 'Nothing lost', tone: 'bad', badges: [],
@@ -155,5 +158,5 @@ export const rules = [
   'Go deeper in the dungeon by making moves, and climb back out by undoing them. You can roam freely until the opponent makes a threat. Then you have to neutralize the threat before you can keep walking. A candle marks a door once you have cleared what is behind it.',
   "To get to town, climb back up and hope you aren't ambushed with a threat you can't handle. Or keep going down until you reach a winning position, and find a portal back to town.",
   'Your lantern shows how your last move left you. It burns low when you are losing, and climbing back to a better position brightens it. It does not tell when the opponent makes a mistake. In danger it does not change.',
-  'If you make a mistake, you lose a heart and start a battle. To win it, you have to refute the mistake: play the other side and show how they would punish it. Every mistake in the battle costs another heart. Lose all your hearts and you die: you drop your looted elo and wake up in town.',
+  'If you make a mistake, you lose a heart and start a battle. To win it, you have to refute the mistake: play the other side and show how they would punish it. Every mistake in the battle costs another heart. Lose all your hearts and you die: you drop your looted elo and wake up in town. You can go back for it. If you are checkmated, it is gone for good.',
 ]

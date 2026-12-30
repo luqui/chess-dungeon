@@ -314,7 +314,7 @@ test('loot lost by dying waits at the place of death until the trainee gets ther
   assert.equal(travel(back, first), 0, 'only once')
 
   const again = await lose()
-  assert.deepEqual(await again.die(historyOf(second.slice(0, 2))), { lost: 0, elos: [] })
+  assert.deepEqual(await again.die(historyOf(second.slice(0, 2))), { lost: 0, elos: [], isGone: false })
   assert.deepEqual(again.graves.map(g => g.count), [count], 'whoever dies with nothing leaves nothing, and takes nothing away')
   travel(again, second)
   await again.die(historyOf(second))
@@ -373,7 +373,7 @@ test('loot is in one place at a time, and what was dropped is only picked up whe
       const [carried, home, graves] = [quest.state.purse, [...quest.state.hoard], dungeon.graves]
       if (random() < 0.5) {
         if (carried.length) cleared.set(line.slice(0, 2 * depth).join(), new Set(quest.state.trip.filter(key => dungeon.isCleared(key))))
-        assert.deepEqual(await dungeon.die(historyOf(line.slice(0, 2 * depth))), { lost: carried.length, elos: carried }, context)
+        assert.deepEqual(await dungeon.die(historyOf(line.slice(0, 2 * depth))), { lost: carried.length, elos: carried, isGone: false }, context)
         assert.deepEqual(dungeon.graves.slice(0, graves.length), graves, `${context}: older piles stay`)
         assert.deepEqual(dungeon.graves.slice(graves.length).map(g => g.loot), carried.length ? [carried] : [], `${context}: all that was carried is dropped`)
         assert.deepEqual(quest.state.hoard, home, context)
@@ -581,4 +581,25 @@ test('the opponent is surveyed once, even if the page is closed', async () => {
   assert.ok(before > 0)
   assert.deepEqual(await survey(dungeonOf(storage, counting)), styles)
   assert.equal(asked, before)
+})
+
+const MATED = ['f2f3', 'e7e5', 'g2g4', 'd8h4']
+
+test('checkmate destroys loot, which can then be earned anew', () => {
+  const dungeon = dungeonOf()
+  travel(dungeon, MATED.slice(0, 2))
+  const { carried } = dungeon.quest
+  assert.ok(carried)
+  const { lost, isGone } = dungeon.die(historyOf(MATED))
+  assert.deepEqual([lost, isGone, dungeon.graves, dungeon.quest.carried], [carried, true, [], 0])
+  assert.equal(earn(dungeon, [], 1), 1)
+})
+
+test('loot that was left at a checkmate before is gone, and other loot is not', () => {
+  const graveAt = line => ({ color: 'w', line, rooms: [], elos: elosOn(line) })
+  const storage = memoryStorage()
+  const { quest } = dungeonOf(storage)
+  quest.state.graves = [graveAt(MATED), graveAt(MATED.slice(0, 2))]
+  quest.save()
+  assert.deepEqual(dungeonOf(storage).graves.map(({ line }) => line), [MATED.slice(0, 2)])
 })

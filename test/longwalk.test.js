@@ -73,11 +73,11 @@ test('a mistake on the way stops them', async () => {
   assert.deepEqual(trip.soundHistory.map(h => h.uci), LINE.slice(0, 2))
 })
 
-test('they never choose between two ways, nor take one that is boarded up or ends in checkmate', async () => {
-  const mate = ['f2f3', 'e7e5', 'g2g4', 'd8h4']
-  const { castle, dungeon } = await seeker([mate, LINE])
+test('they never choose between two ways, nor take one that is boarded up', async () => {
+  const other = ['f2f3', 'e7e5', 'g2g4', 'd7d5']
+  const { castle, dungeon } = await seeker([other, LINE])
   assert.equal(castle().towardLoot([]), null, 'two doors are marked')
-  assert.deepEqual([1, 2, 3].map(ply => castle().towardLoot(mate.slice(0, ply))), ['e7e5', 'g2g4', null])
+  assert.deepEqual([1, 2, 3].map(ply => castle().towardLoot(other.slice(0, ply))), other.slice(1))
   assert.equal(castle().towardLoot(['a2a3']), null)
   dungeon.refute(at('e2e4', 'e7e5'), 'g1f3')
   assert.equal(castle().towardLoot(LINE.slice(0, 2)), null)

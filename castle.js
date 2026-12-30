@@ -1,4 +1,4 @@
-import { applyUci, boardAt, historyOf, positionAfter, turnOf } from './book.js'
+import { applyUci, historyOf, positionAfter, turnOf } from './book.js'
 import { chanceOf } from './chance.js'
 import { goodOptions } from './judgement.js'
 import { GOOD } from './merit.js'
@@ -49,7 +49,7 @@ export class Castle {
   // if the trainee should not go there unasked.
   towardLoot(line) {
     const [door, ...others] = this.doors(line).filter(d => d.depthOfGrave)
-    if (!door || others.length || !door.isOpen || door.isRefuted || boardAt(door.key).isCheckmate()) return null
+    if (!door || others.length || !door.isOpen || door.isRefuted) return null
     return door.uci
   }
 
