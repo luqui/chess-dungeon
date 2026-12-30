@@ -447,7 +447,7 @@ function render() {
   const last = history.at(-1)
   if (last) markMove(last.uci, MARKER_TYPE.square)
   board.removeMarkers(MARKER_TYPE.framePrimary)
-  renderStepper()
+  if (review && !outcome) markMove(game.reviewed.uci, MARKER_TYPE.framePrimary)
   if (game.refuted) markMove(game.refuted.uci, MARKER_TYPE.framePrimary)
   board.removeArrows()
   if (lesson) {
@@ -532,16 +532,14 @@ function showHalls(history) {
 const drawArrow = (type, { uci }) => board.addArrow(type, uci.slice(0, 2), uci.slice(2, 4))
 const markMove = (uci, type) => [uci.slice(0, 2), uci.slice(2, 4)].forEach(square => board.addMarker(type, square))
 
-function renderStepper() {
-  const { review, outcome } = game
-  const [mayGoBack, mayGoOn] = [-1, 1].map(direction => game.mayStep(direction))
-  $('stepper').hidden = !!outcome || !(review || mayGoBack || mayGoOn)
-  $('step-back').disabled = !mayGoBack
-  $('step-forward').disabled = !mayGoOn
-  $('reviewed').textContent = captions.retry
-  if (!review || outcome) return
-  $('reviewed').textContent = captions.reviewed(game.reviewed)
-  markMove(game.reviewed.uci, MARKER_TYPE.framePrimary)
+// Whether the trainee may look back at the moves that they tried, to replace one.
+const isStepping = () => !game.outcome && !game.paused && !!(game.recovery || game.review)
+
+function step(direction) {
+  if (busy || !game.mayStep(direction)) return
+  remark = {}
+  game.step(direction)
+  render()
 }
 
 // The point in the window where the seal of the trainee's move is, if theirs is the last one on the board.
@@ -554,7 +552,7 @@ function sourceOfElos() {
 }
 
 function renderTree() {
-  const { color, recovery, outcome } = game
+  const { color, recovery, review, outcome } = game
   const line = recovery ? game.history.slice(0, recovery.at) : game.history
   const path = [START, ...line.map(h => h.key)]
   const here = path.at(-1)
@@ -563,7 +561,7 @@ function renderTree() {
   const found = options.filter(m => explorer.count(color, here, m.uci)).length
   const isRefuting = !!recovery && !outcome
   document.body.classList.toggle('duel', isRefuting)
-  $('caption').textContent = isRefuting || dungeon || !options.length ? '' : captions.found(found, options.length)
+  $('caption').textContent = review && !outcome ? captions.reviewed(game.reviewed) : isRefuting || dungeon || !options.length ? '' : captions.found(found, options.length)
   $('stake').hidden = !!outcome
   $('combo').hidden = !dungeon || !!outcome
   if (dungeon) drawCombo($('combo'), quest)
@@ -571,7 +569,9 @@ function renderTree() {
   else $('stake').textContent = captions.won(explorer.wins(color), color)
   $('map').hidden = !dungeon
   $('clearing').hidden = !dungeon || isRefuting
-  $('pad').hidden = !dungeon || isRefuting || !!outcome
+  $('pad').hidden = !isStepping() && (!dungeon || isRefuting || !!outcome)
+  document.body.classList.toggle('stepping', isStepping())
+  if (isStepping()) drawPad()
   $('held').hidden = !isRefuting
   $('duel').toggleAttribute('hidden', !isRefuting)
   $('tree').toggleAttribute('hidden', !!dungeon || isRefuting)
@@ -737,14 +737,6 @@ board.enableMoveInput(event => {
   }
 })
 
-for (const [id, direction] of [['step-back', -1], ['step-forward', 1]]) {
-  $(id).addEventListener('click', () => {
-    if (busy) return
-    remark = {}
-    game.step(direction)
-    render()
-  })
-}
 function takeBack() {
   if (busy) return
   remark = {}
@@ -806,7 +798,11 @@ const leadsNowhere = {
   ArrowDown: () => !hallsView.facing && !mayYield(),
 }
 
+// What the keys do instead while the trainee looks back, as directions in time.
+const backAndForth = { ArrowLeft: -1, ArrowRight: 1 }
+
 function stride(key) {
+  if (isStepping()) return step(backAndForth[key])
   if (!mayTravel() || leadsNowhere[key]?.()) return
   strides[key]()
   drawPad()
@@ -815,7 +811,11 @@ function stride(key) {
 const padKeys = $('pad').querySelectorAll('button')
 
 function drawPad() {
-  for (const button of padKeys) button.ariaDisabled = String(!!leadsNowhere[button.dataset.key]?.())
+  for (const button of padKeys) {
+    const { key, walk, step } = button.dataset
+    button.ariaLabel = isStepping() && step ? step : walk
+    button.ariaDisabled = String(isStepping() ? !game.mayStep(backAndForth[key]) : !!leadsNowhere[key]?.())
+  }
 }
 
 for (const button of padKeys) button.addEventListener('click', () => stride(button.dataset.key))
@@ -833,8 +833,7 @@ document.addEventListener('keydown', event => {
   const isShown = id => !$(id).hidden
   const press = {
     f: flip,
-    ...(isShown('stepper') && { ArrowLeft: () => $('step-back').click(), ArrowRight: () => $('step-forward').click() }),
-    ...(mayTravel() && Object.fromEntries(Object.keys(strides).map(key => [key, () => stride(key)]))),
+    ...((isStepping() || mayTravel()) && Object.fromEntries(Object.keys(isStepping() ? backAndForth : strides).map(key => [key, () => stride(key)]))),
     Enter: () => (isShown('result') ? goOn() : isShown('go-back') && takeBack()),
   }[event.key]
   if (!press) return

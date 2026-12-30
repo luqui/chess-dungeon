@@ -89,11 +89,6 @@
         <button id="go-back" class="primary" hidden>Take it back</button>
       </div>
     </div>
-    <nav id="stepper" aria-label="Your recent moves" hidden>
-      <button id="step-back" aria-label="Earlier move">&#9664;</button>
-      <span id="reviewed"></span>
-      <button id="step-forward" aria-label="Later move">&#9654;</button>
-    </nav>
     <section id="result" hidden>
       <table id="lesson">
         <tr class="played"><th>Played</th><td></td><td></td></tr>
@@ -107,12 +102,12 @@
       <div id="held" role="img" hidden></div>
       <svg id="duel" role="img" aria-label="The evals of the refutation" hidden></svg>
       <svg id="tree" role="img" aria-label="Tree of the lines you have explored"></svg>
-      <div id="pad" role="group" aria-label="Walk" title="Or use the arrow keys" hidden>
-        <button data-key="ArrowUp" aria-label="Climb" aria-keyshortcuts="ArrowUp">&uarr;</button>
-        <button data-key="ArrowLeft" aria-label="Left" aria-keyshortcuts="ArrowLeft">&larr;</button>
+      <div id="pad" role="group" aria-label="Arrows" title="Or use the arrow keys" hidden>
+        <button data-key="ArrowUp" data-walk="Climb" aria-keyshortcuts="ArrowUp">&uarr;</button>
+        <button data-key="ArrowLeft" data-walk="Left" data-step="Earlier move" aria-keyshortcuts="ArrowLeft">&larr;</button>
         <span id="lamp" aria-hidden="true"><canvas id="lantern"></canvas></span>
-        <button data-key="ArrowRight" aria-label="Right" aria-keyshortcuts="ArrowRight">&rarr;</button>
-        <button data-key="ArrowDown" aria-label="Go in" aria-keyshortcuts="ArrowDown">&darr;</button>
+        <button data-key="ArrowRight" data-walk="Right" data-step="Later move" aria-keyshortcuts="ArrowRight">&rarr;</button>
+        <button data-key="ArrowDown" data-walk="Go in" aria-keyshortcuts="ArrowDown">&darr;</button>
       </div>
       <figcaption>
         <span id="caption"></span><span id="combo" role="img" hidden></span><span id="stake"></span>

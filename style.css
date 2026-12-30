@@ -30,7 +30,7 @@ button, select { font: inherit; }
 button { cursor: pointer; }
 :focus, h2:focus-visible { outline: none; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#talk button, #result button, #stepper button, #practise, dialog button {
+#talk button, #result button, #practise, dialog button {
   min-height: 2.6rem; padding: 0 1rem; border-radius: 0.6rem; white-space: nowrap;
   border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); background: none; color: var(--accent);
   transition: background 0.15s;
@@ -46,7 +46,7 @@ button { cursor: pointer; }
 .icon svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .analysis { color: var(--accent); font-size: 0.9rem; text-underline-offset: 0.2em; }
 @media (hover: hover) {
-  #talk button:not(.primary):hover, #stepper button:hover, #practise:hover, dialog button:not(.primary):hover {
+  #talk button:not(.primary):hover, #practise:hover, dialog button:not(.primary):hover {
     background: color-mix(in srgb, var(--accent) 14%, transparent);
   }
   button.primary:hover { filter: brightness(1.08); }
@@ -163,9 +163,6 @@ body.dungeon figcaption { gap: 0.6rem; }
 #lantern { position: absolute; left: 50%; top: 50%; width: 250%; height: 250%; transform: translate(-50%, -50%); }
 @container (max-height: 10rem) { #pad { --key: 2.2rem; --lamp: 2.7rem; margin-bottom: 0.1rem; } }
 
-#stepper { display: flex; align-items: center; justify-content: space-between; margin-top: 0.3rem; }
-#stepper button { width: 3.5rem; padding: 0; }
-#stepper button:disabled { opacity: 0.3; }
 
 #result { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem 1rem; align-items: center; margin-top: 0.2rem; }
 #lesson { grid-row: 1 / span 2; border-collapse: collapse; justify-self: start; }
@@ -206,6 +203,14 @@ body.dungeon:not(.duel, .over) #explored figcaption { grid-area: 2 / 1; align-it
 /* What is said never moves the map, or it would slip away from the pointer. */
 body.dungeon:not(.duel, .over) #words { height: 4.6rem; }
 body.dungeon figcaption { min-height: 1.9rem; }
+/* Whoever looks back at their moves has the left and right arrows where they are else. */
+body.stepping #explored { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; column-gap: 0.5rem; }
+body.stepping #explored > * { grid-column: 1 / 3; }
+body.stepping #explored #pad { grid-area: 3 / 2; grid-template: 'left . right' var(--lamp) / var(--key) var(--lamp) var(--key); }
+body.stepping #explored figcaption { grid-area: 3 / 1; align-items: end; }
+body.stepping #tree, body.stepping #duel { grid-row: 2; height: 100%; }
+@container (max-height: 12rem) { .stepping #held :is(span, b) { display: none; } }
+.stepping #lamp, .stepping #pad [data-key='ArrowUp'], .stepping #pad [data-key='ArrowDown'] { display: none; }
 
 #duel text { fill: var(--text); font-size: 11px; font-variant-numeric: tabular-nums; }
 #duel text.limit { fill: var(--bad); }

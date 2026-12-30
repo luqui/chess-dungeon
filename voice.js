@@ -86,7 +86,6 @@ export const pointing = {
 
 export const captions = {
   found: (found, all) => `Good moves found here: ${found} of ${all}`,
-  retry: 'Go back to try another move',
   reviewed: ({ at, san }) => `You played ${numbered(at, san)}`,
   held: (held, all) => `Moves held: ${held} of ${all}`,
   progress: ({ home, goal }) => `${home} of ${goal} elos`,
