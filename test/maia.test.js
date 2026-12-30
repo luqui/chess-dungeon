@@ -43,3 +43,16 @@ test('players of nearly the same rating play alike', async () => {
     }
   }
 })
+
+test('the network does not claim more memory than a phone gives', async () => {
+  const claimed = []
+  const { Memory } = WebAssembly
+  WebAssembly.Memory = function (limits) {
+    claimed.push(limits.maximum)
+    return new Memory(limits)
+  }
+  await import('../maia.js?again')
+  const memory = new WebAssembly.Memory({ initial: 1, maximum: 65536, shared: true })
+  WebAssembly.Memory = Memory
+  assert.ok(memory.buffer.byteLength > 0 && claimed.length === 1 && claimed[0] <= 4096)
+})

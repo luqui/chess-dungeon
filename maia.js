@@ -4,6 +4,11 @@ import { inTurn } from './inturn.js'
 
 ort.env.wasm.numThreads = 1
 
+// The runtime asks for as much as 4 GB of address space, which iPhones may refuse.
+const MOST_PAGES = 4096
+const { Memory } = WebAssembly
+WebAssembly.Memory = function (limits) { return new Memory({ ...limits, maximum: Math.min(limits.maximum, MOST_PAGES) }) }
+
 const HISTORY = 8
 const SQUARES = 64
 const PIECES = 'pnbrqk'
