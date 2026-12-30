@@ -3,6 +3,9 @@ import { departures, fly } from './flight.js'
 import { lootPiece, lootPile, pileOf, spotIn } from './loot.js'
 import { captions } from './voice.js'
 
+// How big the elos are in flight, next to those in the pile.
+const SCALE = 1.5
+
 const isStill = matchMedia('(prefers-reduced-motion: reduce)')
 
 // Shows the elos that the trainee carries, on an element. New ones may fly there over `sky`, and count once they land.
@@ -38,10 +41,10 @@ export class StakeView {
   #send(start, from, pile) {
     const pieces = pileOf(this.#elos).pieces.slice(start)
     const delays = departures(pieces.length)
-    const size = getComputedStyle(pile).fontSize
+    const size = SCALE * parseFloat(getComputedStyle(pile).fontSize)
     pieces.forEach((piece, i) => {
       const sprite = lootPiece(piece)
-      sprite.style.fontSize = size
+      sprite.style.fontSize = `${size}px`
       this.#flights.set(start + i, fly(this.#sky, sprite, { from, to: spotIn(pile, piece), delay: delays[i] }, () => {
         this.#flights.delete(start + i)
         this.#draw()
