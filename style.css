@@ -206,21 +206,27 @@ body.stepping #tree, body.stepping #duel { grid-row: 2; height: 100%; }
 .sunk #pad [data-key='ArrowLeft'] { border-color: var(--accent); color: var(--accent); animation: beckon 0.9s ease-in-out infinite alternate; }
 .stepping #lamp, .stepping #pad [data-key='ArrowUp'], .stepping #pad [data-key='ArrowDown'] { display: none; }
 
-/* What the mistake gave away, and then a slot for each move that refutes it, with a column as high as the edge that it kept, and a line that it
-   must reach. A notch in each tells where the sides are even. */
-#duel { display: flex; gap: 0.8rem; max-height: 14rem; padding: 0.4rem 0; }
+/* An eval bar with what the mistake did to it, and then a slot for each move that refutes it, with a column as high as the edge that it kept,
+   and a line that it must reach. A notch in each tells where the sides are even. */
+#duel { --mine: #17130f; --theirs: #efe9dc; display: flex; gap: 0.8rem; max-height: 14rem; padding: 0.4rem 0; }
+#duel.white { --mine: #efe9dc; --theirs: #17130f; }
 #duel .slots { position: relative; flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.4rem; }
 #duel .gift { flex: none; width: 3rem; }
 #duel :is(.gift, i) {
   position: relative; overflow: hidden; border-radius: 0.4rem; box-shadow: inset 0 0 0 1px var(--border);
   background: linear-gradient(var(--dim), var(--dim)) center / 100% 1px no-repeat rgb(0 0 0 / 0.25); transition: opacity 0.8s;
 }
-#duel .gift::before {
-  content: ''; position: absolute; left: 0; right: 0; bottom: calc(100% * var(--from)); top: calc(100% * (1 - var(--to))); background: var(--bad);
+#duel .gift { background: var(--theirs); }
+#duel .gift::before { content: ''; position: absolute; inset: auto 0 0; height: calc(100% * var(--to)); background: var(--mine); animation: give 0.7s 1.2s ease-in-out backwards; }
+#duel .gift::after {
+  content: ''; position: absolute; left: calc(50% - 0.5rem); width: 1rem; bottom: calc(100% * var(--from)); top: calc(100% * (1 - var(--to))); background: #e0402f;
+  clip-path: polygon(50% 0, 100% 0.7rem, 68% 0.7rem, 68% 100%, 32% 100%, 32% 0.7rem, 0 0.7rem); animation: reveal 0.7s 1.2s ease-in-out backwards;
 }
-#duel .gift span { position: absolute; left: 0; right: 0; height: 1.2em; font-size: 0.8rem; line-height: 1.2em; text-align: center; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 3px #000; }
-#duel .gift span:first-child { bottom: max(0px, 100% * var(--from) - 1.2em); }
-#duel .gift span:last-child { bottom: min(100% - 1.2em, 100% * var(--to)); }
+#duel .gift span { position: absolute; z-index: 1; left: 0; right: 0; height: 1.2em; font-size: 0.8rem; font-weight: 600; line-height: 1.2em; text-align: center; font-variant-numeric: tabular-nums; }
+#duel .gift span:first-child { bottom: max(0px, 100% * var(--from) - 1.2em); color: var(--theirs); }
+#duel .gift span:last-child { bottom: min(100% - 1.2em, 100% * var(--to)); color: var(--mine); animation: reveal 0.3s 1.9s backwards; }
+@keyframes give { from { height: calc(100% * var(--from)); } }
+@keyframes reveal { from { opacity: 0; } }
 #duel i::before {
   content: ''; position: absolute; inset: auto 0 0; height: calc(100% * var(--height)); background: var(--good); transition: height 0.6s ease-out, background 0.4s;
 }

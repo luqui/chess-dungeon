@@ -29,6 +29,7 @@ export function drawDuel(element, { side, ...duel }) {
   const [from, to] = [duel.before, duel.evals[0]].map(cp => evalFor(side, cp))
   element.setAttribute('aria-label', captions.duel(from, to, duel.held, duel.moves))
   element.classList.toggle('done', !!duel.done)
+  element.classList.toggle('white', side === 'w')
   for (const [name, value] of Object.entries({ from: gift.from, to: gift.to, line })) element.style.setProperty(`--${name}`, value)
   ;[from, to].forEach((text, i) => { given.children[i].textContent = text })
   slots.forEach(({ state, height }, i) => {
