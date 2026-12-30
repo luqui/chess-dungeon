@@ -21,7 +21,6 @@ export class Explorer {
   ends(color) { return this.trees[color].ends }
   levels(color) { return (this.trees[color].levels ??= {}) }
   count(color, key, uci) { return this.edges(color)[key]?.[uci] ?? 0 }
-  wins(color) { return Object.values(this.ends(color)).filter(r => r === 'won').length }
 
   // Every position from which recorded moves lead to a loss, that loss included.
   towardLosses(color) {

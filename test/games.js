@@ -9,16 +9,15 @@ import { spawnEngine } from '../build/engine.mjs'
 import { Dungeon } from '../dungeon.js'
 import { Expedition } from '../expedition.js'
 import { ADVANTAGE } from '../judgement.js'
-import { humanStyle, opponent, pickWeighted } from '../opponent.js'
+import { opponent, pickWeighted } from '../opponent.js'
 import { Quest } from '../quest.js'
 import { maia, memoryStorage, seeded } from './fixture.js'
 import { book } from './walker.js'
 
 const engine = parentPort && spawnEngine(process.execPath, [fileURLToPath(new URL('../vendor/stockfish/stockfish-19-lite-single.js', import.meta.url))])
-const human = opponent(humanStyle(book, moves => maia(1500, moves)))
 
-// Trainees err: the chance of a move falls with the score it gives up, slowly for most of them.
-const weightOf = (loss, isCareful) => (1 + loss / 8) ** (isCareful ? -12 : -2)
+// Trainees err: the chance of a move falls with the score it gives up, slowly for most of them, and more so in a battle.
+const weightOf = (loss, isCareful, isBattle) => (1 + loss / 8) ** (isCareful ? -12 : isBattle ? -1 : -2)
 
 // How likely a trainee is to turn back at each place, and how deep they go before they surely do.
 const TURNS = 0.06
@@ -31,7 +30,7 @@ async function play(seed) {
   const color = 'wb'[seed % 2]
   const dungeon = new Dungeon(new Quest(memoryStorage()), color, maia)
   let shown = null
-  const trip = new Expedition({ analyst, dungeon, opponent: human, color, advantage: ADVANTAGE, ahead: 200, forgiving: seed % 4 < 2, random, onMove: () => { shown = trip.key } })
+  const trip = new Expedition({ analyst, dungeon, opponent: opponent(dungeon.style), color, advantage: ADVANTAGE, ahead: 200, forgiving: seed % 4 < 2, random, onMove: () => { shown = trip.key } })
   let mistakeAt = null
   let isGoingHome = false
   const isCareful = seed % 3 === 0
@@ -59,7 +58,7 @@ async function play(seed) {
     } else if (trip.myTurn) {
       const lines = await analyst.lines(trip.key)
       const loss = m => winPercent(lines[0].cp) - winPercent(m.cp)
-      result = await trip.play(pickWeighted(lines, m => weightOf(loss(m), isCareful), random).uci)
+      result = await trip.play(pickWeighted(lines, m => weightOf(loss(m), isCareful, !!trip.recovery), random).uci)
     } else {
       result = await trip.reply()
     }

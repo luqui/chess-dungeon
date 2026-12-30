@@ -16,20 +16,19 @@ import { drawDuel } from './duelview.js'
 import { Engine } from './engine.js'
 import { Expedition } from './expedition.js'
 import { Explorer } from './explorer.js'
-import { Game } from './game.js'
 import { fitText } from './fit.js'
-import { FULL, Flame, OUT, glowAt } from './flame.js'
+import { Flame, OUT, glowAt } from './flame.js'
 import { HURT, Hints, encountersAfter, encountersIn } from './hints.js'
 import { HallsView, STEP_MS } from './hallsview.js'
 import { LanternView } from './lanternview.js'
-import { ADVANTAGE, givesAway, goodOptions } from './judgement.js'
-import { LEVELS, RATINGS, levelInfo } from './levels.js'
+import { ADVANTAGE, givesAway } from './judgement.js'
+import { LEVELS, levelInfo } from './levels.js'
 import { ascend, descend } from './longwalk.js'
 import { DIAMOND, loadArt, lootIcon } from './loot.js'
 import { loadMasonry } from './masonry.js'
 import { BRILLIANT } from './merit.js'
 import { mayUse } from './offers.js'
-import { humanStyle, opponent, perfectStyle } from './opponent.js'
+import { opponent } from './opponent.js'
 import { watchPointer } from './pointer.js'
 import { SETTINGS_KEY, mirrored, pack, replace, restore, unpack } from './progress.js'
 import { analysisUrl } from './record.js'
@@ -41,8 +40,7 @@ import { Speaker } from './speaker.js'
 import { spinTo } from './spin.js'
 import { StakeView } from './stakeview.js'
 import { drawGate, drawNews, drawQuest } from './townview.js'
-import { drawTree } from './treeview.js'
-import { captions, climb, ending, hints as hintTexts, news, noteOnMove, opening, pointing, remarks, standing } from './voice.js'
+import { climb, ending, hints as hintTexts, news, noteOnMove, opening, pointing, remarks, standing } from './voice.js'
 import { explored, gemsOf } from './warren.js'
 import { WarrenView } from './warrenview.js'
 import { evalFor, moveText } from './wording.js'
@@ -51,7 +49,6 @@ const REPLY_DELAY_MS = 250
 const REPLAY_DELAY_MS = 350
 // How likely each reply is to lead towards dropped loot, where one does.
 const GRAVE_PULL = 0.8
-const STOCKFISH = 'Stockfish'
 // Whose moves the map goes by outside the book: about those of the players in it.
 const MAP_RATING = 1500
 
@@ -66,19 +63,13 @@ function startEngine() {
 }
 
 const predict = remembered(connect(new Worker('maiaworker.js', { type: 'module' })))
-const styleNamed = name =>
-  name === STOCKFISH ? perfectStyle(book, analyst) : humanStyle(book, moves => predict(Number(name), moves))
-const levelNamed = name => (name === STOCKFISH ? RATINGS.length : RATINGS.indexOf(Number(name))) + 1
 
 if (backup) await restore(localStorage, backup)
 else navigator.storage?.persist?.()
 const storage = backup ? mirrored(localStorage, backup) : localStorage
 
 const settings = $('settings')
-settings.elements.opponent.append(...[...RATINGS, STOCKFISH].map(name => new Option(name)))
 const savedSettings = JSON.parse(storage.getItem(SETTINGS_KEY) ?? '{}')
-settings.elements.color.value = savedSettings.color ?? 'random'
-settings.elements.opponent.value = savedSettings.opponent ?? '1600'
 settings.elements.replay.value = savedSettings.replay ?? '0.25'
 settings.elements.ahead.value = savedSettings.ahead ?? '200'
 settings.elements.mistakes.value = savedSettings.mistakes ?? 'punishable'
@@ -114,17 +105,16 @@ const gates = [...document.querySelectorAll('.gate')].map(element => ({
   element, color: element.dataset.color, map: new WarrenView(element.querySelector('.view')),
 }))
 
-// A Game in practice, an Expedition into a dungeon, or null in town.
+// The Expedition that the trainee is on, or null in town.
 let game = null
 // Tells what there is to hear in the game since it was last asked.
 let hear = () => []
 // The moves up to what is on the board, or null before anything is.
 let placed = null
-// The dungeon of the expedition, by the gate it went in, if it is one.
+// The dungeon of the expedition, by the gate it went in, or null in town.
 let dungeon
 // The level that the halls take their colour from.
 let level
-let saved
 let busy = false
 // Whether the trainee has turned the board around.
 let isFlipped = false
@@ -133,8 +123,6 @@ let hasStumbled = false
 // The side at the bottom of the board, once it `hasTurned`.
 let facing = board.getOrientation()
 let hasTurned = Promise.resolve()
-
-const pick = list => list[Math.floor(Math.random() * list.length)]
 
 // Shows either the town or the board.
 function show(place) {
@@ -200,9 +188,11 @@ function setOut(color) {
   level = quest.level.number
   const steering = dungeon.graves.length ? [dungeon.waysToGraves, GRAVE_PULL] : [maybeTowardLosses(color)]
   start(new Expedition({
-    ...playersOf(color, opponent(dungeon.style, ...steering)), dungeon, ahead: aheadOfTrainee(),
+    analyst, dungeon, color, opponent: opponent(dungeon.style, ...steering), advantage: ADVANTAGE, ahead: Number(settings.elements.ahead.value),
+    forgiving: settings.elements.mistakes.value === 'punishable',
+    onMove: () => { if (game?.color === color) render() },
     onEnter: (history, start) => explorer.record(color, history, { start, level }),
-    onAppraise: () => { if (game?.color === color && dungeon) refreshTree() },
+    onAppraise: () => { if (game?.color === color && dungeon) refreshMap() },
   }))
   run(async () => {
     await game.arrive()
@@ -210,47 +200,18 @@ function setOut(color) {
   })
 }
 
-function practise() {
-  const { color, opponent: chosen } = settings.elements
-  const colors = color.value === 'random' ? ['w', 'b'] : [color.value]
-  dungeon = null
-  level = levelNamed(chosen.value)
-  saved = 0
-  const side = pick(colors)
-  start(new Game({
-    ...playersOf(side, opponent(styleNamed(chosen.value), maybeTowardLosses(side))),
-    helper: levelInfo(level).rating + aheadOfTrainee(),
-  }))
-  run(() => {})
-}
-
-const aheadOfTrainee = () => Number(settings.elements.ahead.value)
-
 const maybeTowardLosses = color =>
   Math.random() < Number(settings.elements.replay.value) ? explorer.towardLosses(color) : new Set()
 
-function playersOf(color, opponent) {
-  return {
-    analyst, color, advantage: ADVANTAGE, opponent,
-    forgiving: settings.elements.mistakes.value === 'punishable',
-    onMove: () => { if (game?.color === color) render() },
-  }
-}
-
-// Begins again under new settings. A trip goes on where it was.
+// Begins again under new settings, where the trip was.
 function restart() {
-  if (!game) return
-  if (dungeon) setOut(game.color)
-  else practise()
+  if (game) setOut(game.color)
 }
 
-// Records the result of a game.
-function conclude(current) {
-  const { soundHistory, outcome: { result, via } } = current
-  if (dungeon) {
-    const end = via === 'portal' ? 'won' : result === 'died' ? 'lost' : null
-    explorer.record(current.color, soundHistory, { start: soundHistory.length, result: end, level })
-  } else save(current, soundHistory, result)
+// Records the result of a trip.
+function conclude({ color, soundHistory, outcome: { result, via } }) {
+  const end = via === 'portal' ? 'won' : result === 'died' ? 'lost' : null
+  explorer.record(color, soundHistory, { start: soundHistory.length, result: end, level })
 }
 
 // Runs one trainee action, then the opponent's replies until it is the trainee's
@@ -265,7 +226,6 @@ async function run(action) {
       await wait(REPLY_DELAY_MS)
       if (!live()) return
       const result = await current.reply()
-      if (!dungeon && result === 'good' && !current.recovery) save(current, current.history)
       await follow(current, result)
     }
   } catch (error) {
@@ -275,7 +235,7 @@ async function run(action) {
   if (!live()) return
   setBusy(false)
   render()
-  giveHints(encountersIn(game, { isDungeon: !!dungeon, carried: quest.carried, multiplier: quest.multiplier, hasStumbled, marksLoot: !!dungeon && hallsView.marksLoot }))
+  giveHints(encountersIn(game, { carried: quest.carried, multiplier: quest.multiplier, hasStumbled, marksLoot: hallsView.marksLoot }))
 }
 
 function setBusy(value) {
@@ -291,8 +251,6 @@ async function attempt(uci, isWalking = false) {
   board.setPosition(key, true)
   place([...current.history, { uci, san }])
   const seen = explorer.count(current.color, from, uci)
-  const { review } = current
-  const reviewed = review && current.reviewed
   remark = {}
   const result = await (isWalking ? current.walk(uci) : current.play(uci))
   if (game !== current) return
@@ -300,14 +258,9 @@ async function attempt(uci, isWalking = false) {
   if (result === 'good') remark = current.recovery ? remarks.held(san) : {
     note: noteOnMove(current.color, { ...about, earned: current.earned }),
     isBrilliant: !!current.earned?.count && current.earned.merit === BRILLIANT,
-    seal: dungeon && sealFor(uci, { merits: dungeon.merits(from), isBest: dungeon.isBest(from, uci), earned: current.earned, isTheory: about.isTheory }),
+    seal: sealFor(uci, { merits: dungeon.merits(from), isBest: dungeon.isBest(from, uci), earned: current.earned, isTheory: about.isTheory }),
   }
   if (result === 'slip') remark = remarks.slip(san)
-  if (result === 'same') remark = remarks.same(san)
-  if (result === 'repaired') {
-    saved = Math.min(saved, reviewed.at)
-    remark = remarks.repaired(san, reviewed.san)
-  }
   await follow(current, result)
   return result
 }
@@ -322,10 +275,10 @@ function judged(from, uci, san, seen) {
 
 async function follow(current, result) {
   if (game !== current) return
-  if (['mistake', 'slide', 'refuted', 'sunk', 'back'].includes(result)) remark = {}
-  if (result === 'mistake' && dungeon) remark = remarks.hurt(current.hasDropped ? quest.multiplier : null)
-  if (result === 'sunk' && dungeon) remark = remarks.hurt(null)
-  if (result === 'mistake' && dungeon) {
+  if (['mistake', 'refuted', 'sunk', 'back'].includes(result)) remark = {}
+  if (result === 'sunk') remark = remarks.hurt(null)
+  if (result === 'mistake') {
+    remark = remarks.hurt(current.hasDropped ? quest.multiplier : null)
     hasStumbled ||= current.hasDropped
     await giveHints(HURT)
   }
@@ -344,7 +297,7 @@ async function follow(current, result) {
   if (game !== current) return
   render()
   if (result === 'mistake') await showAgain(current.history.at(-1))
-  if (dungeon) lookAhead(current)
+  lookAhead(current)
 }
 
 // A failure shows once the trainee climbs.
@@ -362,12 +315,6 @@ function climbToTown() {
   $('moves').replaceChildren()
   showHalls([])
   return hallsView.ascend()
-}
-
-function save(current, line, result) {
-  if (game !== current) return
-  explorer.record(current.color, line, { start: saved, result, level })
-  saved = line.length
 }
 
 // What there is to add to where the game stands, until the next move.
@@ -430,26 +377,21 @@ function announce() {
 function render() {
   if (!game || game.outcome?.result === 'home') return
   announce()
-  const { history, key, outcome, recovery, review, lesson } = game
+  const { history, key, outcome, recovery, lesson } = game
   const wasPreviewed = !!previewed
   previewed = null
   pointer.forget()
-  say(outcome ? ending(outcome, game) : { ...standing(game, !!dungeon) ?? { tone: '' }, ...remark })
+  say(outcome ? ending(outcome) : { ...standing(game) ?? { tone: '' }, ...remark })
   document.body.classList.remove('preview')
-  document.body.classList.toggle('red', !!(recovery || review) && !game.paused && !outcome)
+  document.body.classList.toggle('red', !!recovery && !game.paused && !outcome)
   document.body.classList.remove('town')
-  document.body.classList.toggle('dungeon', !!dungeon)
+  document.body.classList.add('dungeon')
   document.body.classList.toggle('died', outcome?.result === 'died')
   document.body.classList.toggle('over', !!outcome)
-  document.body.classList.toggle('danger', !!game.isInDanger)
-  burn(outcome ? OUT : dungeon ? glowAt(game.stands) : FULL)
-  $('dungeon').hidden = !dungeon
-  if (dungeon) {
-    drawDungeon($('dungeon'), {
-      level: quest.level, progress: quest.progress, hearts: game.hearts,
-    })
-    document.body.style.setProperty('--hue', levelInfo(levelReached(history)).hue)
-  }
+  document.body.classList.toggle('danger', game.isInDanger)
+  burn(outcome ? OUT : glowAt(game.stands))
+  drawDungeon($('dungeon'), { level: quest.level, progress: quest.progress, hearts: game.hearts })
+  document.body.style.setProperty('--hue', levelInfo(levelReached(history)).hue)
   face(sideAtBottom())
   board.setPosition(key, !wasPreviewed)
   place(history)
@@ -458,7 +400,6 @@ function render() {
   const last = history.at(-1)
   if (last) markMove(last.uci, MARKER_TYPE.square)
   board.removeMarkers(MARKER_TYPE.framePrimary)
-  if (review && !outcome) markMove(game.reviewed.uci, MARKER_TYPE.framePrimary)
   if (game.refuted) markMove(game.refuted.uci, MARKER_TYPE.framePrimary)
   board.removeArrows()
   if (lesson) {
@@ -478,7 +419,7 @@ function render() {
   drawWays()
   $('result').hidden = !outcome
   if (outcome) renderOutcome()
-  renderTree()
+  renderMap()
 }
 
 // Sets how bright the lantern burns.
@@ -490,7 +431,7 @@ function burn(glow) {
 // Whoever is on a long walk can only stop.
 function drawWays() {
   const isOnWay = isOnLongWalk()
-  const isFree = !!dungeon && game.free && !isOnWay
+  const isFree = game.free && !isOnWay
   $('back').hidden = !isFree
   $('back').textContent = climb
   $('yield').hidden = isOnWay || !mayYield()
@@ -507,7 +448,7 @@ function levelReached(history) {
 }
 
 // Whether the opponent waits for the trainee, who walks.
-const mayYield = () => !!dungeon && game.theirTurn && game.isWalking
+const mayYield = () => game.theirTurn && game.isWalking
 
 // The likely moves from places outside the book, by the lines there. They are null until they are known.
 const likely = new Map()
@@ -519,7 +460,7 @@ function guessFrom(line) {
     likely.set(id, null)
     predict(MAP_RATING, line).then(moves => {
       likely.set(id, Object.keys(moves).filter(uci => moves[uci] >= LIKELY))
-      if (dungeon && game.history.map(h => h.uci).join(' ') === id) refreshTree()
+      if (dungeon && game.history.map(h => h.uci).join(' ') === id) refreshMap()
     }).catch(() => likely.delete(id))
   }
   return likely.get(id) ?? []
@@ -542,7 +483,7 @@ const drawArrow = (type, { uci }) => board.addArrow(type, uci.slice(0, 2), uci.s
 const markMove = (uci, type) => [uci.slice(0, 2), uci.slice(2, 4)].forEach(square => board.addMarker(type, square))
 
 // Whether the trainee may look back at the moves that they tried, to replace one.
-const isStepping = () => !game.outcome && !!(game.recovery || game.review)
+const isStepping = () => !game.outcome && !!game.recovery
 
 function step(direction) {
   if (busy || !game.mayStep(direction)) return
@@ -561,44 +502,26 @@ function sourceOfElos() {
 }
 
 // Shows what became known of the place. While the game is busy that waits, as all is drawn afterwards.
-const refreshTree = () => { if (!busy) renderTree() }
+const refreshMap = () => { if (!busy) renderMap() }
 
-function renderTree() {
-  const { color, recovery, review, outcome } = game
-  const line = recovery ? game.history.slice(0, recovery.at) : game.history
-  const path = [START, ...line.map(h => h.key)]
-  const here = path.at(-1)
-  const choosing = !outcome && turnOf(here) === color && book.has(here)
-  const options = choosing ? goodOptions(book, here, game.advantage) : []
-  const found = options.filter(m => explorer.count(color, here, m.uci)).length
+function renderMap() {
+  const { recovery, outcome } = game
   const isRefuting = !!recovery && !outcome
   document.body.classList.toggle('duel', isRefuting)
-  $('caption').textContent = review && !outcome ? captions.reviewed(game.reviewed) : isRefuting || dungeon || !options.length ? '' : captions.found(found, options.length)
   $('stake').hidden = !!outcome
-  $('combo').hidden = !dungeon || !!outcome
-  if (dungeon) drawCombo($('combo'), quest)
-  if (dungeon) stake.show(quest.purse, sourceOfElos())
-  else $('stake').textContent = captions.won(explorer.wins(color), color)
-  $('map').hidden = !dungeon
-  $('clearing').hidden = !dungeon || isRefuting
-  $('pad').hidden = !isStepping() && (!dungeon || isRefuting || !!outcome)
-  document.body.classList.toggle('stepping', isStepping())
-  if (isStepping()) drawPad()
+  $('combo').hidden = !!outcome
+  drawCombo($('combo'), quest)
+  stake.show(quest.purse, sourceOfElos())
+  $('clearing').hidden = isRefuting
+  $('pad').hidden = !!outcome
+  document.body.classList.toggle('stepping', isRefuting)
   $('duel').hidden = !isRefuting
   document.body.classList.toggle('sunk', isRefuting && !!recovery.isSunk)
-  $('tree').toggleAttribute('hidden', !!dungeon || isRefuting)
   if (isRefuting) {
     const { best, evals, hold, held, done, isSunk } = recovery
-    return drawDuel($('duel'), { side: game.side, before: -best, evals, hold, held, done, isSunk, moves: RECOVERY_MOVES })
-  }
-  if (dungeon) {
-    showHalls(line)
-    return drawPad()
-  }
-  drawTree($('tree'), {
-    edges: explorer.edges(color), ends: explorer.ends(color), path, unfound: options.length - found,
-    levels: explorer.levels(color),
-  })
+    drawDuel($('duel'), { side: game.side, before: -best, evals, hold, held, done, isSunk, moves: RECOVERY_MOVES })
+  } else showHalls(recovery ? game.history.slice(0, recovery.at) : game.history)
+  drawPad()
 }
 
 const analysisOf = ({ record, color, history }) => analysisUrl(record.toPgn(), color, history.length)
@@ -606,7 +529,6 @@ const analysisOf = ({ record, color, history }) => analysisUrl(record.toPgn(), c
 function renderOutcome() {
   const { lesson, side } = game
   $('result').querySelector('.analysis').href = analysisOf(game)
-  $('again').textContent = dungeon ? 'Return to town' : 'Play again'
   $('lesson').hidden = !lesson
   for (const name of ['played', 'better']) {
     const [move, value] = $('lesson').querySelectorAll(`.${name} td`)
@@ -617,7 +539,7 @@ function renderOutcome() {
 
 // The step that the trainee is pointing at on the map.
 let previewed = null
-const mayTravel = () => !!game && !!dungeon && !busy && !game.outcome && !game.recovery && (game.myTurn || game.free)
+const mayTravel = () => !!game && !busy && !game.outcome && !game.recovery && (game.myTurn || game.free)
 
 function preview(step) {
   if (!mayTravel()) return
@@ -763,9 +685,8 @@ function flip() {
 }
 $('flip').addEventListener('click', flip)
 $('portal').addEventListener('click', takePortal)
-const goOn = () => (dungeon ? enterTown(game) : practise())
+const goOn = () => enterTown(game)
 $('again').addEventListener('click', goOn)
-$('practise').addEventListener('click', practise)
 for (const { element, color } of gates) element.addEventListener('click', () => setOut(color))
 
 const linkTo = (href, text) => Object.assign(document.createElement('a'), { href, textContent: text, target: '_blank', rel: 'noopener' })
@@ -877,7 +798,6 @@ for (const button of document.querySelectorAll('.menu')) {
       const { number, name, rating } = levelInfo(i + 1)
       return new Option(`${number} \u00b7 ${name} (${rating})`, number, false, number === current)
     }))
-    $('to-town').textContent = dungeon ? 'Pause this run' : 'Leave practice'
     $('menu').showModal()
   })
 }
@@ -895,7 +815,7 @@ for (const dialog of document.querySelectorAll('dialog')) {
 window.addEventListener('resize', () => {
   if (!game) return drawTown()
   fitText($('opening'))
-  renderTree()
+  renderMap()
 })
 settings.addEventListener('change', ({ target }) => {
   if (target.id === 'copy') return

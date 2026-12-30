@@ -40,26 +40,24 @@ const standings = {
   'Lantern low': as('w', { footing: calm, stands: -350, free: true }),
   'Lantern out': as('w', { footing: calm, stands: -700, free: true }),
   Portal: as('b', { footing: { stable: true, portal: true, cp: 250 }, free: true }),
-  Slide: as('w', { review: { moves: [1, 2], highCp: 100, cp: -120 } }),
 }
 
 test('the title names where the trainee stands', () => {
-  for (const [title, game] of Object.entries(standings)) assert.equal(textOf(standing(game, true).title), title)
-  assert.equal(standing(as('w', { footing: null }), true), null)
-  assert.equal(standing({ ...standings['White to move'], history: [] }, true).title, 'White to move', 'in the first hall too')
-  assert.equal(standing(as('w', { history: [] }), false).title, 'Practice')
+  for (const [title, game] of Object.entries(standings)) assert.equal(textOf(standing(game).title), title)
+  assert.equal(standing(as('w', { footing: null })), null)
+  assert.equal(standing({ ...standings['White to move'], history: [] }).title, 'White to move', 'in the first hall too')
 })
 
 test('evals in what is said are for the right side', () => {
-  assert.match(textOf(standing(standings.Portal, true).detail), /−2\.5/)
-  assert.match(textOf(standing(refuting(), true).detail), /\+0\.2 to −3\.6\. Play Black and stay below −1\.5/)
-  assert.match(textOf(standing(standings.Refuted, true).detail), /−3\.3/)
+  assert.match(textOf(standing(standings.Portal).detail), /−2\.5/)
+  assert.match(textOf(standing(refuting()).detail), /\+0\.2 to −3\.6\. Play Black and stay below −1\.5/)
+  assert.match(textOf(standing(standings.Refuted).detail), /−3\.3/)
   assert.match(textOf(news({ result: 'home', via: 'portal', cp: 250, banked: 1 }, { color: 'b', level }).detail), /−2\.5/)
 })
 
 test('a refutation tells of the arrow only when there is one', () => {
-  assert.match(textOf(standing(refuting({ hint: 'd7d5' }), true).detail), /Play Black.* arrow/)
-  assert.doesNotMatch(textOf(standing(refuting(), true).detail), /arrow/)
+  assert.match(textOf(standing(refuting({ hint: 'd7d5' })).detail), /Play Black.* arrow/)
+  assert.doesNotMatch(textOf(standing(refuting()).detail), /arrow/)
 })
 
 test('a good move is praised by its merit, and a book move goes by its seal', () => {
@@ -71,7 +69,7 @@ test('a good move is praised by its merit, and a book move goes by its seal', ()
 })
 
 test('where the picture shows how the trainee stands, nothing is written, and elsewhere no more than a title', () => {
-  const written = title => ['title', 'detail'].filter(part => { const text = standing(standings[title], true)[part]; return text && !isPictured(text) })
+  const written = title => ['title', 'detail'].filter(part => { const text = standing(standings[title])[part]; return text && !isPictured(text) })
   for (const title of ['Safe', 'Cleared', 'At the gate', 'Lantern low', 'Lantern out']) assert.deepEqual(written(title), [], title)
   for (const title of ['Danger', 'Portal', 'White to move', 'Try again', 'Refute Nxe5', 'Refuted', 'Advantage lost']) assert.deepEqual(written(title), ['title'], title)
 })
@@ -81,19 +79,19 @@ test('a trainee who dies is told where the elos lie, or that they are gone', () 
   assert.match(news({ result: 'died', lost: 3 }, { place: { ...place, name: null } }).detail, /^After 3\. Bc4, off-book\.$/)
   assert.deepEqual([opening(null, false), opening(null, true), opening('Italian Game', true)], ['Starting position', 'Off-book', 'Italian Game'])
   assert.match(news({ result: 'died', lost: 3, isGone: true }, { place }).detail, /gone for good/)
-  assert.match(ending({ result: 'died', lost: 3, isGone: true }, { side: 'w', key: at('e2e4') }).detail, /lose 3 elos for good/)
+  assert.match(ending({ lost: 3, isGone: true }).detail, /lose 3 elos for good/)
   assert.match(gate.graves(8, [place]), /8 elos .* after 3\. Bc4$/)
   assert.match(gate.graves(8, [place, place]), /8 elos .* in 2 places$/)
 })
 
 test('all that is said is short, plain and in one style', () => {
   const said = [
-    ...Object.values(standings).map(game => standing(game, true)),
-    ...[0, 1].map(held => standing(refuting({ held, hint: 'd7d5' }), true)),
-    ...Object.values(standings).map(game => standing({ ...game, side: 'w', color: 'w' }, true)),
-    remarks.ambush({ color: 'b', san: 'c5' }), remarks.reclaimed, remarks.repaired('Nf3', 'h3'), remarks.same('h3'), remarks.held('Nxe5'), remarks.hurt(null), remarks.hurt(3), remarks.slip('Nxe5'),
+    ...Object.values(standings).map(game => standing(game)),
+    ...[0, 1].map(held => standing(refuting({ held, hint: 'd7d5' }))),
+    ...Object.values(standings).map(game => standing({ ...game, side: 'w', color: 'w' })),
+    remarks.ambush({ color: 'b', san: 'c5' }), remarks.reclaimed, remarks.held('Nxe5'), remarks.hurt(null), remarks.hurt(3), remarks.slip('Nxe5'),
     climb, pointing.home, pointing.portal, pointing.back, pointing.fog(true), pointing.fog(false), pointing.reply('Nf3', true), pointing.reply('Nf3', false), pointing.stuck, pointing.move('Nf3', true), pointing.move('Nf3', false), pointing.refuted('Nf3'), pointing.loot(1), pointing.loot(4),
-    ...['died', 'won', 'drawn', 'lost'].map(result => ending({ result, cp: 200, lost: 12 }, { side: 'w', key: at('e2e4') })),
+    ending({ lost: 0 }), ending({ lost: 12 }), ending({ lost: 1, isGone: true }),
     ...[{ seen: 0, isTheory: true }, { seen: 3, isTheory: true }, { isTheory: false }, { isTheory: true, cost: [20, -130] },
       ...[1, 2, 3].flatMap(merit => [{ isTheory: true, earned: { merit, count: 1 } }, { isTheory: false, earned: { merit, count: merit } }, { isTheory: false, earned: { merit, times: 3, count: 3 * merit } }])]
       .map(about => ({ note: noteOnMove('w', { san: 'Nf3', ...about }) })),
@@ -103,7 +101,7 @@ test('all that is said is short, plain and in one style', () => {
     ...Object.values(hints).map(detail => ({ detail })),
   ]
   const labels = [
-    captions.found(1, 8), captions.duel('+0.2', '−3.6', 1, 6), captions.hearts(1, 5), captions.stake(1), captions.multiplier(3), captions.combo(3, 1, 4), captions.stake(6), captions.won(2, 'w'), gate.name('w'),
+    captions.duel('+0.2', '−3.6', 1, 6), captions.hearts(1, 5), captions.stake(1), captions.multiplier(3), captions.combo(3, 1, 4), captions.stake(6), gate.name('w'),
     achieved.level(level), achieved.rating(1137, 0), achieved.rating(1137, 40), gate.closed('b'), achieved.haul({ best: 6, carried: 0 }), achieved.haul({ best: 6, carried: 2 }), achieved.haul({ best: 0, carried: 0 }), captions.progress({ home: 123, goal: 500 }), gate.graves(2, [place]), gate.graves(12, [place, place]), gate.action(true),
   ]
   for (const text of [...said.flatMap(words => Object.values(words).flat().map(textOf)), ...labels]) {

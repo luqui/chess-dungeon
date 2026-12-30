@@ -4,20 +4,19 @@ export const KEY = 'openings-hints'
 // What a trainee may come upon that takes a word the first time.
 export const HINTS = ['elos', 'threat', 'heart', 'battle', 'multiplier', 'stumble', 'portal', 'lantern', 'death', 'grave']
 
-// What the trainee comes upon where a game waits for them, the most urgent first. In a dungeon, `carried` is how many elos they have
+// What the trainee comes upon where a game waits for them, the most urgent first. `carried` is how many elos they have
 // with them, `hasStumbled` whether a mistake lowered their multiplier, and `marksLoot` tells whether they see a way to those that they dropped.
-export function encountersIn(game, { isDungeon, carried = 0, multiplier = 1, hasStumbled = false, marksLoot = false }) {
+export function encountersIn(game, { carried = 0, multiplier = 1, hasStumbled = false, marksLoot = false }) {
   const { recovery, footing, free, stands, outcome } = game
   const those = matters => Object.keys(matters).filter(id => matters[id])
   if (outcome) return []
   if (recovery) return those({ battle: !recovery.done && !recovery.isSunk })
-  if (!isDungeon) return []
   if (game.isInDanger) return those({ threat: footing, stumble: hasStumbled })
   if (!free) return those({ stumble: hasStumbled, grave: marksLoot })
   return those({ portal: footing?.portal, lantern: isLow(stands) && !footing?.portal, elos: carried, multiplier: multiplier > 1, stumble: hasStumbled, grave: marksLoot })
 }
 
-// What the trainee comes upon by a mistake in a dungeon, before they are to refute it.
+// What the trainee comes upon by a mistake, before they are to refute it.
 export const HURT = ['heart']
 
 // What the trainee came upon by a trip that ended.

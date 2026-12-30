@@ -30,7 +30,7 @@ button, select { font: inherit; }
 button { cursor: pointer; }
 :focus, h2:focus-visible { outline: none; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#talk button, #result button, #practise, dialog button {
+#talk button, #result button, dialog button {
   min-height: 2.6rem; padding: 0 1rem; border-radius: 0.6rem; white-space: nowrap;
   border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); background: none; color: var(--accent);
   transition: background 0.15s;
@@ -46,7 +46,7 @@ button { cursor: pointer; }
 .icon svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .analysis { color: var(--accent); font-size: 0.9rem; text-underline-offset: 0.2em; }
 @media (hover: hover) {
-  #talk button:not(.primary):hover, #practise:hover, dialog button:not(.primary):hover {
+  #talk button:not(.primary):hover, dialog button:not(.primary):hover {
     background: color-mix(in srgb, var(--accent) 14%, transparent);
   }
   button.primary:hover { filter: brightness(1.08); }
@@ -133,7 +133,6 @@ figcaption { display: flex; justify-content: space-between; gap: 1rem; padding: 
 #combo.up { animation: gain 1.2s ease-out; }
 #combo.down { animation: drop 0.9s ease-out; }
 @keyframes drop { 0% { transform: translateY(-0.3rem); } 25% { transform: translateY(0.3rem); filter: brightness(0.6) sepia(1) hue-rotate(-40deg) saturate(5); } }
-#caption:empty { display: none; }
 body.dungeon figcaption { gap: 0.6rem; }
 #stake { min-width: 0; color: var(--text); display: flex; align-items: flex-end; white-space: nowrap; }
 .pile { min-width: 0; max-width: 100%; height: auto; object-fit: contain; object-position: bottom; filter: drop-shadow(0 1px 1px #000); }
@@ -180,7 +179,6 @@ body.dungeon figcaption { gap: 0.6rem; }
 /* The map, and what takes its place */
 #explored { container-type: size; flex: 1; min-height: 3.5rem; display: flex; flex-direction: column; margin-top: 0.4rem; }
 #clearing { flex: 1; }
-#tree { display: block; width: 100%; flex: 1; min-height: 0; }
 #map { position: absolute; inset: 0; overflow: hidden; }
 body.duel #map { opacity: 0; }
 #map { transition: opacity 0.4s; }
@@ -205,7 +203,7 @@ body.stepping #explored { display: grid; grid-template: auto minmax(0, 1fr) auto
 body.stepping #explored > * { grid-column: 1 / 3; }
 body.stepping #explored #pad { grid-area: 3 / 2; grid-template: 'left . right' var(--lamp) / var(--key) var(--lamp) var(--key); }
 body.stepping #explored figcaption { grid-area: 3 / 1; align-items: end; }
-body.stepping #tree, body.stepping #duel { grid-row: 2; height: 100%; }
+body.stepping #duel { grid-row: 2; height: 100%; }
 .sunk #pad [data-key='ArrowLeft'] { border-color: var(--accent); color: var(--accent); animation: beckon 0.9s ease-in-out infinite alternate; }
 .stepping #lamp, .stepping #pad [data-key='ArrowUp'], .stepping #pad [data-key='ArrowDown'] { display: none; }
 
@@ -248,17 +246,6 @@ body.stepping #tree, body.stepping #duel { grid-row: 2; height: 100%; }
 @keyframes await { to { background-color: color-mix(in srgb, var(--accent) 30%, transparent); } }
 @keyframes beckon { to { box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 70%, transparent); } }
 
-#tree path { fill: none; stroke: hsl(var(--hue, 34) 68% 62%); stroke-linecap: round; }
-#tree .n1 { opacity: 0.4; }
-#tree .n2 { stroke-width: 1.6; opacity: 0.5; }
-#tree .n3 { stroke-width: 2.6; opacity: 0.65; }
-#tree .current { stroke: var(--text); stroke-width: 2; }
-#tree .unfound { stroke: var(--dim); stroke-width: 1; stroke-dasharray: 2 3; }
-#tree circle { fill: var(--text); }
-#tree .won { fill: var(--good); }
-#tree .lost { fill: var(--bad); }
-#tree .hollow { fill: var(--bg); stroke: var(--dim); }
-
 /* Town */
 #town {
   min-height: 100dvh; max-width: 66rem; margin: 0 auto; display: flex; flex-direction: column; gap: 0.8rem;
@@ -266,8 +253,6 @@ body.stepping #tree, body.stepping #duel { grid-row: 2; height: 100%; }
 }
 #town > header { display: flex; justify-content: space-between; align-items: center; }
 #town h1 { font-size: 1.7rem; }
-#town footer { display: flex; gap: 0.6rem; }
-#practise { flex: 1; }
 #news {
   display: grid; grid-template-columns: 1fr auto; gap: 0.1rem 1rem; align-items: center;
   padding: 0.7rem 0.9rem; border-radius: 0.8rem; background: var(--card); border-left: 3px solid var(--dim); animation: arrive 0.5s ease-out;
@@ -321,8 +306,6 @@ body.stepping #tree, body.stepping #duel { grid-row: 2; height: 100%; }
   .haul .pile, .hoard .pile { font-size: 1.8rem; }
   #quest { font-size: 0.95rem; }
   .gate .name, #quest .rating { font-size: 1.7rem; }
-  #town footer { justify-content: center; }
-  #practise { flex: none; min-width: 9rem; }
 }
 
 /* Dialogs */

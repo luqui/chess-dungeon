@@ -53,9 +53,6 @@
       <span class="action"></span>
     </button>
   </div>
-  <footer>
-    <button id="practise">Practice</button>
-  </footer>
 </main>
 <main id="play">
   <div id="board"></div>
@@ -73,7 +70,7 @@
     <button class="icon menu" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   </header>
   <section id="panel">
-    <div id="map" hidden><canvas></canvas></div>
+    <div id="map"><canvas></canvas></div>
     <div id="talk">
       <div id="words" role="status">
         <h2 id="state">Loading</h2>
@@ -93,13 +90,12 @@
         <tr class="played"><th>Played</th><td></td><td></td></tr>
         <tr class="better"><th>Better</th><td></td><td></td></tr>
       </table>
-      <button id="again" class="primary"></button>
+      <button id="again" class="primary">Return to town</button>
       <a class="analysis" target="_blank" rel="noopener">Analyse</a>
     </section>
     <figure id="explored">
       <div id="clearing"></div>
       <div id="duel" role="img" hidden><div class="gift"><span></span><span></span></div><div class="slots"></div></div>
-      <svg id="tree" role="img" aria-label="Tree of the lines you have explored"></svg>
       <div id="pad" role="group" aria-label="Arrows" title="Or use the arrow keys" hidden>
         <button data-key="ArrowUp" data-walk="Climb" aria-keyshortcuts="ArrowUp">&uarr;</button>
         <button data-key="ArrowLeft" data-walk="Left" data-step="Earlier move" aria-keyshortcuts="ArrowLeft">&larr;</button>
@@ -108,7 +104,7 @@
         <button data-key="ArrowDown" data-walk="Go in" aria-keyshortcuts="ArrowDown">&darr;</button>
       </div>
       <figcaption>
-        <span id="caption"></span><span id="combo" role="img" hidden></span><span id="stake"></span>
+        <span id="combo" role="img" hidden></span><span id="stake"></span>
       </figcaption>
     </figure>
   </section>
@@ -174,19 +170,6 @@
       </select>
     </label>
     <fieldset>
-      <legend>Practice</legend>
-      <label>Play as
-        <select name="color">
-          <option value="random">Either side</option>
-          <option value="w">White</option>
-          <option value="b">Black</option>
-        </select>
-      </label>
-      <label>Opponent
-        <select name="opponent"></select>
-      </label>
-    </fieldset>
-    <fieldset>
       <legend>Your progress</legend>
       <button id="save-copy" type="button">Save a copy</button>
       <button id="load-copy" type="button">Load a copy</button>
@@ -199,7 +182,7 @@
       </label>
     </fieldset>
     <button class="primary">Done</button>
-    <button id="to-town" type="button"></button>
+    <button id="to-town" type="button">Pause this run</button>
     <button id="reset-hints" type="button">Reset all hints</button>
     <button id="start-fresh" type="button">Erase all progress&hellip;</button>
     <button id="show-credits" type="button">Credits and source code</button>
