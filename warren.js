@@ -11,6 +11,8 @@ const BOTTOM = 14
 const HALL = { wall: 50, foot: 66, pitch: 80, dip: 16, least: 44, margin: 60, perDoor: 34 }
 const ROOM = { wall: 19, pitch: 48, wave: 9, dip: 2, least: 8 }
 export const SIGN = { height: 11, size: 11, hall: 15, pad: 7, pitch: 18 }
+// The widest that a flight of stairs is.
+export const STAIR = 16
 // The smallest that signs may be, next to their full size.
 const LEGIBLE = 0.75
 const DOOR = { widest: 24, room: 6, shut: 10, alone: 27, share: 0.34 }
@@ -112,7 +114,7 @@ function ratioFor(count, most) {
 //   the halls that are one as `members`. Small rooms next to each other
 //   are one room where there is not enough space.
 // - Its `doors` are { x, width, nodes, isOnWay }, and `isRefuted` in halls. A shut one has no `nodes`. In small rooms several halls may share a door.
-// - Its `stairs` come down from { x, y, width }.
+// - Its `stairs` come down from { x, y }, and are `width` wide all the way.
 // - `placeOf(key)` is the room that a hall is part of.
 export function layoutWarren(nodes, { width, tallest = TALLEST, way = null, nameOf, widthOf }) {
   const onWay = new Set()
@@ -124,7 +126,7 @@ export function layoutWarren(nodes, { width, tallest = TALLEST, way = null, name
   const space = tallest - BOTTOM - HALL.foot - 2 * HALL.pitch - ROOM.wave - ROOM.dip
   const ratio = ratioFor(rowsOf(root) - 3, space / (ROOM.pitch + SIGN.pitch))
   const scaleAt = row => ratio ** Math.max(0, row - 2)
-  const rooms = [hallOf(root, { x: width / 2, y: 0, width: 34 }, width / 2, width - 2 * MARGIN, HALL.foot)]
+  const rooms = [hallOf(root, { x: width / 2, y: 0, width: STAIR }, width / 2, width - 2 * MARGIN, HALL.foot)]
   let [row, base] = [rooms, HALL.foot]
   for (let index = 1; ; index++) {
     const scale = scaleAt(index)
@@ -134,7 +136,7 @@ export function layoutWarren(nodes, { width, tallest = TALLEST, way = null, name
     base += index <= 2 ? HALL.pitch : scale * (ROOM.pitch + (next.some(room => room.sign) ? SIGN.pitch : 0))
     row = next.map(room => room.isHall ? hallOf(room.nodes[0], room.stairs[0], room.x, room.width, base + HALL.dip * chanceOf(`dip ${room.nodes[0].key}`))
       : furnish(room, base + scale * (ROOM.wave * Math.sin(room.x / 46 + index * 1.7) + 2 * ROOM.dip * (chanceOf(`dip ${room.nodes[0].key}`) - 0.5))))
-      .map(room => ({ ...room, row: index }))
+      .map(room => ({ ...room, row: index, stairs: room.stairs.map(stair => ({ ...stair, width: Math.min(STAIR, stair.width, room.width) })) }))
     rooms.push(...row)
   }
   const places = new Map(rooms.flatMap(room => room.nodes.flatMap(({ members }) => members.map(({ key }) => [key, room]))))

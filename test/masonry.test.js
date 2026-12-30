@@ -42,7 +42,7 @@ test('what is drawn in each frame leaves the slow work to a first time, and to w
       const style = styleAt(depth)
       arch(page.getContext(), 0, 0, 26, 42, 3, depth)
       shutDoor(page.getContext(), style.door, 0, 0, 26, 42)
-      steps(page.getContext(), { x: 0, y: 0, width: 18 }, { x: 0, y: 30, width: 18 }, style)
+      steps(page.getContext(), { x: 0, y: 0 }, { x: 0, y: 30 }, 18, style)
     }
     const onPage = calls.filter(({ canvas }) => canvas === page)
     assert.ok(onPage.some(({ call }) => call === 'drawImage'))

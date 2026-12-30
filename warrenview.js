@@ -81,11 +81,10 @@ export class WarrenView {
     if (places.trainee) pawn(context, places.trainee.x, places.trainee.foot + 2, 0.85, color)
   }
 
-  #drawStairs({ stairs, x, width, top, depth, isOnWay, isHall }) {
+  #drawStairs({ stairs, x, top, depth, isOnWay }) {
     const { context } = this
     for (const from of stairs) {
-      const wide = depth ? (isHall ? width : Math.min(width, 16)) : 60
-      steps(context, { ...from, width: Math.min(from.width, wide, isHall ? Infinity : 16) }, { x, y: top, width: wide }, {
+      steps(context, from, { x, y: top }, from.width, {
         ...styleAt(depth), tile: styleAt(depth).tile * 0.7, tread: 2.6, bend: ease, dark: isOnWay ? 0.08 : Math.min(0.5, 0.3 + depth * 0.03),
         edge: isOnWay ? '#a8763a' : '#0a080b',
       })

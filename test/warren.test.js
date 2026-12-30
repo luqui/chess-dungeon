@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { TALLEST, arrange, explored, fitWarren, layoutWarren } from '../warren.js'
+import { STAIR, TALLEST, arrange, explored, fitWarren, layoutWarren } from '../warren.js'
 import { boardAt, turnOf } from '../book.js'
 import { at, seeded } from './fixture.js'
 import { book, walker } from './walker.js'
@@ -56,6 +56,13 @@ test('rooms do not overlap, and stairs do not cross', () => {
         assert.ok(room.stairs[0].x >= last.stairs.at(-1).x, name)
       })
     }
+  }
+})
+
+test('a flight of stairs is as narrow as the door that it leaves and the room that it leads to, however wide that is', () => {
+  for (const { name, rooms } of warrens) for (const { stairs, row, width } of rooms) for (const stair of stairs) {
+    const doors = rooms.filter(room => room.row === row - 1).flatMap(room => room.doors.filter(({ x }) => x === stair.x))
+    assert.ok(stair.width > 0 && stair.width <= Math.min(STAIR, width, ...doors.map(door => door.width)), `${name}, row ${row}: ${stair.width} wide`)
   }
 })
 

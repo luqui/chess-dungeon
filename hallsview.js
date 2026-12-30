@@ -34,6 +34,8 @@ const LARGEST = 1.6
 const BELOW = { least: FLOOR + 6, most: 76 }
 const SHARPEST = 2
 const DUSK = [69, 70, 94]
+// How wide a flight of stairs is.
+const FLIGHT = 18
 // How wide the tiles of the earth around the halls are.
 const EARTH = 120
 const COLORS = { here: '#f3dcae', past: '#b09a74', way: '#ffe7b4', refuted: '#ff9d86', refutedPast: '#a5685c', shut: '#a9a2b8', shutPast: '#6f6a7e' }
@@ -371,9 +373,9 @@ export class HallsView {
 
   #drawSteps(from, to, style) {
     const [left, right] = [Math.min(from.x, to.x), Math.max(from.x, to.x)]
-    const half = Math.max(from.width, to.width) / 2 + 2
+    const half = FLIGHT / 2 + 2
     this.#drawStill(['steps', from, to, style], { x: left - half, y: from.y, width: right - left + 2 * half, height: to.y - from.y + 1 },
-      still => steps(still, from, to, style))
+      still => steps(still, from, to, FLIGHT, style))
   }
 
   // The stairs that leave a hall. One that leads to no hall in view fades into the dark.
@@ -382,12 +384,12 @@ export class HallsView {
     for (const { uci, x, foot, isOpen } of hall.doors) {
       if (!isOpen) continue
       const next = shown.find(({ hall: { line } }) => line.length === hall.line.length + 1 && line.at(-1) === uci)
-      const top = { x, y: foot + FLOOR, width: 18 }
+      const top = { x, y: foot + FLOOR }
       const seen = next?.strength ?? 0
       context.globalAlpha = Math.min(1, strength * 1.6) * (1 - seen)
-      if (seen < 1) this.#drawSteps(top, { x, y: top.y + STAIR / 2, width: 18 }, { ...style, fade: 1 })
+      if (seen < 1) this.#drawSteps(top, { x, y: top.y + STAIR / 2 }, { ...style, fade: 1 })
       context.globalAlpha = Math.min(1, strength * 1.6) * seen
-      if (seen) this.#drawSteps(top, { x: next.hall.bay.x, y: next.hall.y - WALL, width: 18 }, style)
+      if (seen) this.#drawSteps(top, { x: next.hall.bay.x, y: next.hall.y - WALL }, style)
     }
     context.globalAlpha = 1
   }
@@ -395,7 +397,7 @@ export class HallsView {
   // The stair from town ends in the first hall.
   #drawWayToTown({ hall: { bay, y }, style }) {
     const top = y - WALL - Math.max(STAIR, 1.5 * this.view.panel.height)
-    this.#drawSteps({ x: bay.x, y: top, width: 18 }, { x: bay.x, y: y - WALL, width: 18 }, style)
+    this.#drawSteps({ x: bay.x, y: top }, { x: bay.x, y: y - WALL }, style)
   }
 
   // The chamber of a portal comes out of the end of the hall while that opens. It is only there while the trainee is.
@@ -479,7 +481,7 @@ export class HallsView {
       box(context, ...pier, 'rgba(20,14,14,.45)')
     })
     box(context, bay.x - 11, bay.foot - WALL, 22, WALL, '#050306')
-    steps(context, { x: bay.x, y: bay.foot - WALL, width: 18 }, { x: bay.x, y: bay.foot + 6, width: 18 }, style)
+    steps(context, { x: bay.x, y: bay.foot - WALL }, { x: bay.x, y: bay.foot + 6 }, FLIGHT, style)
     shade(context, bay.x - 11, bay.foot - WALL, 22, WALL, [[0, 'rgba(0,0,0,.75)'], [1, 'rgba(0,0,0,.1)']])
     for (const { uci, x, foot, width, isOpen, isRefuted } of doors) {
       arch(context, x, foot, width, DOOR.height, 3, line.length)

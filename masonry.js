@@ -157,15 +157,14 @@ export function boards(context, x, foot, width, height, count = 3) {
   }
 }
 
-// Steps from one place down to another, which are { x, y, width }. They wind if `bend` maps parts of the way so.
+// Steps from one place down to another, which are { x, y }, as wide all the way. They wind if `bend` maps parts of the way so.
 // - `fade` tells how much of them vanishes on the way, and `dark` how dark they are.
-export function steps(context, from, to, { floor, tile, tread = 3.6, bend = t => t, fade = 0, dark = 0, edge = '#0a080b' }) {
+export function steps(context, from, to, width, { floor, tile, tread = 3.6, bend = t => t, fade = 0, dark = 0, edge = '#0a080b' }) {
   const count = Math.max(2, Math.round((to.y - from.y) / tread))
   const height = (to.y - from.y) / count
   const { globalAlpha } = context
   for (let i = 0; i < count; i++) {
     const t = bend((i + 0.5) / count)
-    const width = from.width + (to.width - from.width) * t
     const [x, y] = [from.x + (to.x - from.x) * t - width / 2, from.y + i * height]
     context.globalAlpha = globalAlpha * (1 - fade * i / count)
     box(context, x - 2, y, width + 4, height + 0.4, edge)
