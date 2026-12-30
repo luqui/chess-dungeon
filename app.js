@@ -17,6 +17,7 @@ import { Engine } from './engine.js'
 import { Expedition } from './expedition.js'
 import { Explorer } from './explorer.js'
 import { Game } from './game.js'
+import { fitText } from './fit.js'
 import { FULL, Flame, OUT, glowAt } from './flame.js'
 import { HURT, Hints, encountersAfter, encountersIn } from './hints.js'
 import { HallsView, STEP_MS } from './hallsview.js'
@@ -357,7 +358,7 @@ function climbToTown() {
   board.setPosition(START, true)
   place([])
   board.removeMarkers(MARKER_TYPE.square)
-  $('opening').textContent = nameOf([])
+  fitText($('opening'), nameOf([]))
   $('moves').replaceChildren()
   showHalls([])
   return hallsView.ascend()
@@ -468,7 +469,7 @@ function render() {
   if (recovery?.hint && !outcome) drawArrow(ARROW_TYPE.success, { uci: recovery.hint })
   $('go-back').hidden = !game.paused
 
-  $('opening').textContent = nameOf(history.map(h => h.key))
+  fitText($('opening'), nameOf(history.map(h => h.key)))
   const line = document.createElement('span')
   line.textContent = lineText(history)
   $('moves').replaceChildren(line)
@@ -635,7 +636,7 @@ function preview(step) {
   board.removeMarkers(MARKER_TYPE.square)
   if (step.uci) markMove(step.uci, MARKER_TYPE.square)
   board.setPosition(keys.at(-1) ?? START)
-  $('opening').textContent = step.back && game.hallsToTown === 1 ? 'Town gate' : nameOf(keys)
+  fitText($('opening'), step.back && game.hallsToTown === 1 ? 'Town gate' : nameOf(keys))
   if (step.back) return say(game.hallsToTown === 1 ? pointing.home : pointing.back)
   const { san } = applyUci(key, step.uci)
   if (dungeon.refuted(key).includes(step.uci)) return say(pointing.refuted(san))
@@ -891,7 +892,11 @@ $('to-town').addEventListener('click', () => {
 for (const dialog of document.querySelectorAll('dialog')) {
   dialog.addEventListener('click', event => { if (event.target === dialog && dialog !== $('hint')) dialog.close() })
 }
-window.addEventListener('resize', () => (game ? renderTree() : drawTown()))
+window.addEventListener('resize', () => {
+  if (!game) return drawTown()
+  fitText($('opening'))
+  renderTree()
+})
 settings.addEventListener('change', ({ target }) => {
   if (target.id === 'copy') return
   if (target.id === 'put-on-level') {
