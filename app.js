@@ -12,7 +12,7 @@ import { backup, handOver } from './device.js'
 import { Dungeon } from './dungeon.js'
 import { drawCombo, drawDungeon, write } from './dungeonview.js'
 import { GOAL, Quest } from './quest.js'
-import { drawDuel, drawHeld } from './duelview.js'
+import { drawDuel } from './duelview.js'
 import { Engine } from './engine.js'
 import { Expedition } from './expedition.js'
 import { Explorer } from './explorer.js'
@@ -464,8 +464,6 @@ function render() {
   $('moves').replaceChildren(line)
   $('moves').classList.toggle('long', line.offsetWidth > $('moves').clientWidth)
 
-  $('standing').hidden = !recovery || !!outcome
-  $('standing').textContent = recovery ? evalFor(game.side, recovery.evals.at(-1)) : ''
   drawWays()
   $('result').hidden = !outcome
   if (outcome) renderOutcome()
@@ -533,7 +531,7 @@ const drawArrow = (type, { uci }) => board.addArrow(type, uci.slice(0, 2), uci.s
 const markMove = (uci, type) => [uci.slice(0, 2), uci.slice(2, 4)].forEach(square => board.addMarker(type, square))
 
 // Whether the trainee may look back at the moves that they tried, to replace one.
-const isStepping = () => !game.outcome && !game.paused && !!(game.recovery || game.review)
+const isStepping = () => !game.outcome && !!(game.recovery || game.review)
 
 function step(direction) {
   if (busy || !game.mayStep(direction)) return
@@ -572,10 +570,13 @@ function renderTree() {
   $('pad').hidden = !isStepping() && (!dungeon || isRefuting || !!outcome)
   document.body.classList.toggle('stepping', isStepping())
   if (isStepping()) drawPad()
-  $('held').hidden = !isRefuting
-  $('duel').toggleAttribute('hidden', !isRefuting)
+  $('duel').hidden = !isRefuting
+  document.body.classList.toggle('sunk', isRefuting && !!recovery.isSunk)
   $('tree').toggleAttribute('hidden', !!dungeon || isRefuting)
-  if (isRefuting) return renderDuel(game)
+  if (isRefuting) {
+    const { best, evals, hold, held, done, isSunk } = recovery
+    return drawDuel($('duel'), { side: game.side, before: -best, evals, hold, held, done, isSunk, moves: RECOVERY_MOVES })
+  }
   if (dungeon) {
     showHalls(line)
     return drawPad()
@@ -584,11 +585,6 @@ function renderTree() {
     edges: explorer.edges(color), ends: explorer.ends(color), path, unfound: options.length - found,
     levels: explorer.levels(color),
   })
-}
-
-function renderDuel({ side, recovery: { best, held, evals, hold } }) {
-  drawHeld($('held'), { held, moves: RECOVERY_MOVES })
-  drawDuel($('duel'), { side, before: -best, evals, hold, moves: RECOVERY_MOVES })
 }
 
 const analysisOf = ({ record, color, history }) => analysisUrl(record.toPgn(), color, history.length)
@@ -889,7 +885,6 @@ $('to-town').addEventListener('click', () => {
 for (const dialog of document.querySelectorAll('dialog')) {
   dialog.addEventListener('click', event => { if (event.target === dialog && dialog !== $('hint')) dialog.close() })
 }
-new ResizeObserver(() => { if (game?.recovery && !game.outcome) renderDuel(game) }).observe($('duel'))
 window.addEventListener('resize', () => (game ? renderTree() : drawTown()))
 settings.addEventListener('change', ({ target }) => {
   if (target.id === 'copy') return

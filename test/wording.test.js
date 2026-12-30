@@ -73,7 +73,7 @@ test('a good move is praised by its merit, and a book move goes by its seal', ()
 test('where the picture shows how the trainee stands, nothing is written, and elsewhere no more than a title', () => {
   const written = title => ['title', 'detail'].filter(part => { const text = standing(standings[title], true)[part]; return text && !isPictured(text) })
   for (const title of ['Safe', 'Cleared', 'At the gate', 'Lantern low', 'Lantern out']) assert.deepEqual(written(title), [], title)
-  for (const title of ['Danger', 'Portal', 'White to move', 'Try again', 'Refute Nxe5', 'Refuted']) assert.deepEqual(written(title), ['title'], title)
+  for (const title of ['Danger', 'Portal', 'White to move', 'Try again', 'Refute Nxe5', 'Refuted', 'Advantage lost']) assert.deepEqual(written(title), ['title'], title)
 })
 
 test('a trainee who dies is told where the elos lie, or that they are gone', () => {
@@ -101,7 +101,7 @@ test('all that is said is short, plain and in one style', () => {
     ...Object.values(hints).map(detail => ({ detail })),
   ]
   const labels = [
-    captions.found(1, 8), captions.held(1, 6), captions.hearts(1, 5), captions.stake(1), captions.multiplier(3), captions.combo(3, 1, 4), captions.stake(6), captions.won(2, 'w'), gate.name('w'),
+    captions.found(1, 8), captions.duel('+0.2', '−3.6', 1, 6), captions.hearts(1, 5), captions.stake(1), captions.multiplier(3), captions.combo(3, 1, 4), captions.stake(6), captions.won(2, 'w'), gate.name('w'),
     achieved.level(level), achieved.rating(1137, 0), achieved.rating(1137, 40), gate.closed('b'), achieved.haul({ best: 6, carried: 0 }), achieved.haul({ best: 6, carried: 2 }), achieved.haul({ best: 0, carried: 0 }), captions.progress({ home: 123, goal: 500 }), gate.graves(2, [place]), gate.graves(12, [place, place]), gate.action(true),
   ]
   for (const text of [...said.flatMap(words => Object.values(words).flat().map(textOf)), ...labels]) {

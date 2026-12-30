@@ -22,7 +22,7 @@ export function standing(game, isDungeon) {
     return { title: 'Refuted', tone: 'good', detail: pictured(`${san} was a mistake. After ${plural(held, 'move')} it is still ${evalFor(side, evals.at(-1))}.`) }
   }
   if (recovery?.isSunk) {
-    return { title: 'Advantage lost', tone: 'bad', detail: 'Your moves gave too much away. Go back and find a better one.' }
+    return { title: 'Advantage lost', tone: 'bad', detail: pictured('Your moves gave too much away. Go back and find a better one.') }
   }
   if (recovery) {
     const { san, best, cp, hold, held, hint } = recovery
@@ -87,7 +87,7 @@ export const pointing = {
 export const captions = {
   found: (found, all) => `Good moves found here: ${found} of ${all}`,
   reviewed: ({ at, san }) => `You played ${numbered(at, san)}`,
-  held: (held, all) => `Moves held: ${held} of ${all}`,
+  duel: (from, to, held, all) => `The mistake went from ${from} to ${to}, moves held: ${held} of ${all}`,
   progress: ({ home, goal }) => `${home} of ${goal} elos`,
   hearts: (left, all) => `Hearts: ${left} of ${all}`,
   multiplier: times,

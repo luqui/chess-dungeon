@@ -2,47 +2,37 @@ import { winPercent } from './book.js'
 import { captions } from './voice.js'
 import { evalFor } from './wording.js'
 
-const MARGIN = { top: 16, bottom: 8, side: 16 }
-// The least range of expected score (percent) that is shown.
-const RANGE = 24
+const heightOf = cp => winPercent(cp) / 100
 
-// Draws how many of the `moves` that prove a refutation have been held.
-export function drawHeld(element, { held, moves }) {
-  const text = captions.held(held, moves)
-  const [label, count] = text.split(': ')
-  element.setAttribute('aria-label', text)
-  element.innerHTML = [
-    `<span>${label}</span><b>${count}</b>`,
-    ...Array.from({ length: moves }, (_, i) => `<i${i < held ? ' class="held"' : ''}></i>`),
-  ].join('')
+// How a refutation goes, as { gift, line, slots }: what the mistake gave to the refuting side, as the heights { from, to }, the height of
+// what they must keep, and a slot for each of the `moves` that prove it. Heights are expected scores of that side, so that 0.5 is even.
+// The evals are for that side too: `before` the mistake, and `evals` after it and after every move since.
+//
+// A slot is { state, height }. The `state` is
+// - 'held' for a move that was made, or 'lost' if the edge `isSunk` by it
+// - 'next' for the one to be made, and 'open' for those after it
+// - 'spared' for one that is not needed, as the refutation is `done`
+export function duelOf({ before, evals, hold, held, moves, done = false, isSunk = false }) {
+  const slots = Array.from({ length: moves }, (_, i) => {
+    if (i < held) return { state: isSunk && i === held - 1 ? 'lost' : 'held', height: heightOf(evals[2 * i + 2] ?? evals[2 * i + 1]) }
+    return { state: done ? 'spared' : i === held && !isSunk ? 'next' : 'open', height: 0 }
+  })
+  return { gift: { from: heightOf(before), to: heightOf(evals[0]) }, line: heightOf(hold), slots }
 }
 
-// Draws how a refutation goes: the eval `before` the mistake, after it, and after every move
-// since, with White's side up, and the limit that the refuting `side` must hold for `moves` moves.
-export function drawDuel(svg, { side, before, evals, hold, moves }) {
-  const { width, height } = svg.getBoundingClientRect()
-  const up = side === 'w'
-  const score = cp => winPercent(up ? cp : -cp)
-  const shown = [before, ...evals]
-  const scores = shown.map(score)
-  const limit = score(hold)
-  const [low, high] = [Math.min(...scores, limit), Math.max(...scores, limit)]
-  const spare = Math.max(4, (RANGE - (high - low)) / 2)
-  const y = s => MARGIN.top + (height - MARGIN.top - MARGIN.bottom) * (high + spare - s) / (high - low + 2 * spare)
-  const x = i => MARGIN.side + (width - 2 * MARGIN.side) * i / (2 * moves + 1)
-  const points = scores.map((s, i) => [x(i).toFixed(1), y(s).toFixed(1)])
-  const floor = y(limit)
-  const steps = Array.from({ length: moves }, (_, i) => x(2 * i + 2))
-  const pathOf = points => `M${points.map(p => p.join(' ')).join('L')}`
-  svg.setAttribute('viewBox', `0 0 ${width} ${height}`)
-  svg.innerHTML = [
-    `<rect class="lost" x="0" y="${up ? floor : 0}" width="${width}" height="${up ? height - floor : floor}"/>`,
-    ...steps.map((at, i) => `<path class="step${2 * i + 1 < evals.length ? ' held' : ''}" d="M${at} ${floor - 4}V${floor + 4}"/>`),
-    `<path class="limit" d="M0 ${floor}H${width}"/>`,
-    `<text class="limit" x="${width - 4}" y="${floor + (up ? 13 : -5)}" text-anchor="end">limit ${evalFor(side, hold)}</text>`,
-    `<path class="loss" d="${pathOf(points.slice(0, 2))}"/>`,
-    `<path class="evals" d="${pathOf(points.slice(1))}"/>`,
-    ...points.map(([px, py], i) => `<circle class="${i && i % 2 === 0 ? 'mine' : 'theirs'}" cx="${px}" cy="${py}" r="${i === points.length - 1 ? 4.5 : 2.5}"/>`),
-    ...points.map(([px, py], i) => `<text x="${px}" y="${up === i > 0 ? py - 8 : Number(py) + 16}" text-anchor="middle">${evalFor(side, shown[i])}</text>`),
-  ].join('')
+// Shows how a refutation by a `side` goes on an element that has a `.gift` and `.slots`. The slots stay the same elements, so that their
+// columns grow and shrink.
+export function drawDuel(element, { side, ...duel }) {
+  const { gift, line, slots } = duelOf(duel)
+  const [given, row] = ['.gift', '.slots'].map(part => element.querySelector(part))
+  while (row.children.length < slots.length) row.append(document.createElement('i'))
+  const [from, to] = [duel.before, duel.evals[0]].map(cp => evalFor(side, cp))
+  element.setAttribute('aria-label', captions.duel(from, to, duel.held, duel.moves))
+  element.classList.toggle('done', !!duel.done)
+  for (const [name, value] of Object.entries({ from: gift.from, to: gift.to, line })) element.style.setProperty(`--${name}`, value)
+  ;[from, to].forEach((text, i) => { given.children[i].textContent = text })
+  slots.forEach(({ state, height }, i) => {
+    row.children[i].className = state
+    row.children[i].style.setProperty('--height', height)
+  })
 }
