@@ -471,7 +471,7 @@ function showHalls(history) {
   hallsView.show({
     line, castle: dungeon, focus: $('clearing'), isDanger: game.isInDanger, isBarred: game.isInDanger && !!game.footing,
     hasPortal: game.footing ? game.free && game.footing.portal : null,
-    doorsOf: (moves, taken) => castle.doors(moves, taken),
+    doorsOf: (moves, taken) => castle.furnish(moves, taken),
   })
 }
 

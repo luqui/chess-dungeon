@@ -14,7 +14,7 @@ export const HEARTS = 5
 
 // What is only known by one number of the rules.
 const ungraded = () => ({ replies: {}, repliesFor: null, merits: {}, best: {}, gradedFor: {} })
-const untouched = () => ({ rooms: {}, refuted: {}, ...ungraded() })
+const untouched = () => ({ rooms: {}, refuted: {}, doors: {}, ...ungraded() })
 
 // What the trainee has achieved in the dungeon, by whichever gate they went in. There is
 // one of them, so they are on one trip at a time, and have one level.
@@ -34,7 +34,8 @@ export class Quest {
     //   { color, line, rooms, elos }. The `rooms` are those that were cleared on the trip.
     // - `sides` has what the trainee knows as each colour: `rooms` maps positions to
     //   { cleared, portal }, where `portal` tells whether one opened there, and `refuted` maps them to
-    //   the moves that were refuted there. By the `rules` with that number, `replies` caches predictions
+    //   the moves that were refuted there. `doors` maps them to the moves that the hall there had doors for when
+    //   it was `first` seen, and to those `added` since, in turn. By the `rules` with that number, `replies` caches predictions
     //   for the strength `repliesFor`. `merits` maps positions to what the moves there deserve, as
     //   { uci: merit }, `best` to those tied for best, and `gradedFor` to the strength that this holds for.
     this.state = {

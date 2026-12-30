@@ -79,6 +79,45 @@ test('doors keep their order whatever the trainee learns, and it does not tell w
   assert.ok(Math.abs(first / halls.length - 0.5) < 0.04, `the best move is at ${first / halls.length}`)
 })
 
+test('a door that a hall gets later comes after all that it had, whatever the reason, and those keep their order', () => {
+  const none = makeBook({})
+  const legal = boardAt(START).moves({ verbose: true }).map(m => m.lan)
+  let added = 0
+  for (let seed = 1; seed <= 60; seed++) {
+    const random = seeded(seed * 7919)
+    const pick = () => legal[Math.floor(random() * legal.length)]
+    const some = () => Array.from({ length: 1 + Math.floor(random() * 6) }, pick)
+    const storage = memoryStorage()
+    const color = 'wb'[seed % 2]
+    let guessed = []
+    const events = {
+      play: ({ explorer }) => explorer.record(color, historyOf([pick()])),
+      refute: ({ dungeon }) => dungeon.refute(START, pick()),
+      grade: ({ dungeon }) => dungeon.appraise(START, { merits: Object.fromEntries(some().map(uci => [uci, GOOD])) }, random()),
+      guess: () => { guessed = some() },
+    }
+    const seen = []
+    for (let i = 0; i < 25; i++) {
+      // It is all saved.
+      const [dungeon, explorer] = [new Dungeon(new Quest(storage), color, async () => ({})), new Explorer(storage, none)]
+      const names = Object.keys(events)
+      const name = names[Math.floor(random() * names.length)]
+      events[name]({ dungeon, explorer })
+      const castle = new Castle({ book: none, dungeon, explorer, advantage: 150, guess: () => guessed })
+      const doors = castle.furnish([], random() < 0.3 ? [pick()] : [])
+      const ucis = doors.map(uciOf)
+      const context = `seed ${seed}, ${name} ${i}`
+      assert.deepEqual(ucis.filter(uci => seen.includes(uci)), seen.filter(uci => ucis.includes(uci)), context)
+      const fresh = ucis.filter(uci => !seen.includes(uci))
+      assert.deepEqual(ucis.slice(ucis.length - fresh.length), fresh, context)
+      if (seen.length) for (const door of doors) if (fresh.includes(door.uci)) assert.equal(door.isAddition, true, context)
+      if (seen.length) added += fresh.length
+      seen.push(...fresh)
+    }
+  }
+  assert.ok(added > 200)
+})
+
 test('a door tells what its move would be paid for, and that of a reply has no loot, whatever is in the room behind it', () => {
   const { castle, dungeon, explorer } = walker(1, 0)
   const line = ['e2e4', 'e7e5', 'g1f3', 'b8c6']

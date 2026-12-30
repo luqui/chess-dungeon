@@ -21,12 +21,17 @@ const RISE = 4
 const REACH = 6
 const EDGE = 18
 
+// From left to right, in a hall that reaches to one `side` of its stair.
+const arranged = (doors, side) => (side > 0 ? doors
+  : [...doors.filter(({ isAddition }) => isAddition).reverse(), ...doors.filter(({ isAddition }) => !isAddition)])
+
 const chance = (name, line) => chanceOf(`${name} ${line.join(' ')}`)
 
 // Where the halls along lines of moves are. A line stands for the hall that it leads to. Each hall is one level below
 // the one before, and is dug from its stair back under that one. Halls were built on in sections of a few doors.
 //
-// `doorsOf(line, taken)` gives the doors of a hall, which have a `uci` each, from left to right. The `taken` moves from
+// `doorsOf(line, taken)` gives the doors of a hall, which have a `uci` each, from left to right, but for each that `isAddition`. Those come last, and
+// are at the end away from the stair, so that no other door moves. The `taken` moves from
 // there are those of the `ways`, which are lines, and must be among them. Only halls on these ways exist. The origin is the middle of
 // the first hall, at the foot of its wall, and `y` grows downwards.
 //
@@ -66,7 +71,7 @@ export class Halls {
     const bay = x - side * (half - BAY / 2)
     return {
       line, x, y, half, side, sections, stair, bay: { x: bay, foot: footAt(bay) },
-      doors: doors.map((door, i) => {
+      doors: arranged(doors, side).map((door, i) => {
         const x = first + (i + 0.5) * step
         return { ...door, x, foot: footAt(x), width: Math.min(DOOR.width, step - GAP) }
       }),

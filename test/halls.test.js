@@ -45,6 +45,24 @@ test('the doors of a hall are apart from each other and from the stair, which is
   })
 })
 
+test('additions go at the end away from the stair, one after the other, and all else stays where it was', () => {
+  let count = 0
+  everyHall((halls, line) => {
+    const door = uci => ({ uci, isAddition: true })
+    const additions = ['one', 'two'].map(door)
+    const before = halls.at(line)
+    if (before.doors.length > 7) return
+    const isHere = other => other.join() === line.join()
+    const after = new Halls((other, taken) => [...halls.doorsOf(other, taken), ...(isHere(other) ? additions : [])], halls.ways).at(line)
+    const fromStair = ({ doors, bay }) => new Map(doors.map(({ uci, x }) => [uci, Math.abs(x - bay.x)]).sort((a, b) => a[1] - b[1]))
+    const [old, now] = [before, after].map(fromStair)
+    for (const [uci, distance] of old) assert.ok(Math.abs(now.get(uci) - distance) < 1e-6, line.join(' '))
+    assert.deepEqual([...now.keys()].slice(-2), ['one', 'two'])
+    count++
+  })
+  assert.ok(count > 100)
+})
+
 test('pointing at a door means that door, and pointing anywhere above means one step back', () => {
   const random = seeded(77)
   everyHall((halls, line) => {

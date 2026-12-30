@@ -98,6 +98,18 @@ export class Dungeon {
 
   absolve(key, uci) { if (this.refuted(key).includes(uci)) this.#setRefuted(key, this.refuted(key).filter(move => move !== uci)) }
 
+  // The doors that the hall at a place was seen with, as { first, added }.
+  doorsSeen(key) { return this.side.doors[key] ?? { first: [], added: [] } }
+
+  // Remembers the doors of a hall, from left to right. What was not there before is an addition.
+  seeDoors(key, ucis) {
+    const { first, added } = this.doorsSeen(key)
+    const fresh = ucis.filter(uci => !first.includes(uci) && !added.includes(uci))
+    if (!fresh.length) return
+    this.side.doors[key] = first.length ? { first, added: [...added, ...fresh] } : { first: fresh, added }
+    this.quest.save()
+  }
+
   #setRefuted(key, moves) {
     this.side.refuted[key] = moves
     this.quest.save()
