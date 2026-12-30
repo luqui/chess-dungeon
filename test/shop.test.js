@@ -3,9 +3,9 @@ import test, { after, before, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { chromium } from '../apps/node_modules/playwright/index.mjs'
-import { FREE_POSITIONS } from '../offers.js'
 import { play } from '../server/play.mjs'
 import { Quest } from '../quest.js'
+import { FREE_POSITIONS } from '../shop.js'
 import { memoryStorage } from './fixture.js'
 
 const { PICTURES } = process.env
@@ -113,7 +113,8 @@ describe('the shop', () => {
     await page.reload()
     await gate.click()
     await shop.locator('.choices button').waitFor()
-    assert.doesNotMatch(await shop.textContent(), /\$|pay|buy/i)
+    assert.match(await shop.textContent(), /invitation covers the price.*pay nothing/i)
+    assert.doesNotMatch(await shop.textContent(), /\$|buy/i)
     await picture('invited')
     await shop.getByRole('button', { name: 'Continue with Google' }).click()
     await gate.locator('.action').getByText('Set out').waitFor()

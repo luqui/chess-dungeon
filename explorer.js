@@ -1,6 +1,6 @@
 import { START, applyUci, turnOf } from './book.js'
 
-const STORAGE_KEY = 'openings-tree'
+export const STORAGE_KEY = 'openings-tree'
 const LEGACY_KEY = 'openings-progress'
 export const KEYS = [STORAGE_KEY, LEGACY_KEY]
 

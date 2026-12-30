@@ -125,8 +125,33 @@ test('what is explored without an account comes along, also next to what the acc
   const room = two.explore()
   await two.signIn('ann')
   await two.cloud.sync()
-  assert.deepEqual(two.rooms(), [room])
-  assert.deepEqual(two.cloud.dungeon.name, 'Dungeon 2')
+  assert.deepEqual(two.rooms(), [...one.rooms(), room].sort())
+  await one.cloud.sync()
+  assert.deepEqual([one.rooms(), one.cloud.dungeons.length], [two.rooms(), 1])
+  await one.cloud.create('Sicilian')
+  await one.cloud.sync()
+  const three = device()
+  const own = three.explore()
+  await three.signIn('ann')
+  await three.cloud.sync()
+  assert.deepEqual([three.rooms(), three.cloud.dungeon.name], [[own], 'Dungeon 2'], 'with several, it stays one of its own')
+})
+
+test('what is erased or loaded on one device does not mix with what the server has', async () => {
+  const { paid } = world()
+  const [one, two] = [await paid('ann'), await paid('ann')]
+  one.explore()
+  await one.cloud.sync()
+  two.cloud.startAnew(() => replaceDungeon(two.cloud.storage, {}))
+  const room = two.explore()
+  await two.cloud.sync()
+  await one.cloud.sync()
+  assert.deepEqual([one.rooms(), one.cloud.dungeons.length], [[room], 1])
+  one.explore()
+  two.explore()
+  await one.cloud.sync()
+  await two.cloud.sync()
+  assert.equal(two.rooms().length, 3, 'but later changes do')
 })
 
 test('dungeons can be made, opened, renamed and deleted', async () => {
@@ -179,6 +204,18 @@ test('whoever signs out keeps the dungeon, and finds it again as the same one, b
   assert.equal(ann.rooms().length, 2)
 })
 
+test('whoever has a dungeon of their own gets that one on the device of another, and leaves theirs alone', async () => {
+  const { paid } = world()
+  const [ann, ben] = [await paid('ann'), await paid('ben')]
+  ann.explore()
+  const room = ben.explore()
+  await ben.cloud.sync()
+  await ann.cloud.signOut()
+  await ann.signIn('ben')
+  await ann.cloud.sync()
+  assert.deepEqual([ann.rooms(), ann.cloud.dungeons.length], [[room], 1])
+})
+
 test('a game that is about to start anew stores nothing more', async () => {
   const { paid } = world()
   const it = await paid('ann')
@@ -197,6 +234,7 @@ test('the plan never drops what only the device has', () => {
     const told = JSON.stringify({ dungeon, remote, isDirty, isEmpty, act })
     const isOnServer = dungeon?.base && !isDirty
     if (act === 'open') assert.ok(isOnServer || (isEmpty && !dungeon) || (dungeon?.base === null && !isDirty), told)
+    if (act === 'merge') assert.ok(!dungeon || isDirty, told)
     if (act === 'rest') assert.ok(remote.some(({ id, revision }) => id === dungeon.id && revision === dungeon.base) && !isDirty, told)
     if (act === 'push') assert.ok(!remote.some(({ id, revision }) => id === dungeon.id && revision !== dungeon.base), told)
   }
@@ -209,6 +247,7 @@ test('whatever becomes of the connection, no room is lost, and all devices agree
     const devices = [await paid('ann'), await paid('ann'), await paid('ann')]
     const explored = new Set()
     const log = []
+    let made = 1
     const attempt = async (it, act) => { try { await act() } catch (error) { if (it.link === 'ok') throw new Error(`seed ${seed}: ${log.join(', ')}`, { cause: error }) } }
     for (let step = 0; step < 40; step++) {
       const which = Math.floor(random() * devices.length)
@@ -219,7 +258,7 @@ test('whatever becomes of the connection, no room is lost, and all devices agree
       // The player may go on whenever the server answers.
       it.onAnswer = () => { if (random() < 0.3) explored.add(it.explore()) }
       if (turn < 0.3) explored.add(it.explore())
-      else if (turn < 0.4) await attempt(it, () => it.cloud.create('New').catch(error => { if (!/not saved/.test(error.message)) throw error }))
+      else if (turn < 0.4) await attempt(it, () => it.cloud.create('New').then(() => { made++ }).catch(error => { if (!/not saved/.test(error.message)) throw error }))
       else if (turn < 0.55 && it.cloud.dungeons.length) await attempt(it, () => it.cloud.open(it.cloud.dungeons.at(-1).id).catch(error => { if (!/no such|meanwhile|not saved/.test(error.message)) throw error }))
       else if (turn < 0.7) await Promise.all(devices.map(other => attempt(other, () => other.cloud.sync())))
       else await attempt(it, () => it.cloud.sync())
@@ -228,6 +267,7 @@ test('whatever becomes of the connection, no room is lost, and all devices agree
     for (const it of devices) it.link = 'ok'
     for (let round = 0; round < 2; round++) for (const { cloud } of devices) await cloud.sync()
     const reader = devices[0]
+    assert.ok(reader.cloud.dungeons.length <= made, `seed ${seed}: only the player makes another dungeon`)
     const found = new Set()
     const holds = new Map()
     for (const { id } of [...reader.cloud.dungeons]) {

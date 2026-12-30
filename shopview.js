@@ -1,4 +1,4 @@
-import { FREE_POSITIONS } from './offers.js'
+import { FREE_POSITIONS } from './shop.js'
 import { shop as words } from './voice.js'
 
 const button = (text, act, isPrimary = false) => {
@@ -70,11 +70,11 @@ export class ShopView {
   async offer() {
     const { cloud } = this
     const { hasInvite } = cloud
-    const isAtLimit = this.positions() >= FREE_POSITIONS
+    const limit = this.positions() >= FREE_POSITIONS ? FREE_POSITIONS : null
     try {
       const { price, providers } = await cloud.offer()
       const wantsToBuy = !hasInvite
-      this.#show(words.offer({ hasInvite, isAtLimit, price: priceText(price) }), ...(cloud.isSignedIn && wantsToBuy
+      this.#show(words.offer({ hasInvite, limit, price: priceText(price) }), ...(cloud.isSignedIn && wantsToBuy
         ? [button(words.buy, () => this.buy(), true)]
         : providers.map(name => button(words.continueWith(name), () => this.go(cloud.signInAt(name, { wantsToBuy })), true))))
     } catch (error) {

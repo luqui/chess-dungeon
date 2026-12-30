@@ -1,3 +1,5 @@
+import { FREE_POSITIONS } from './shop.js'
+
 const [FREE, PAID] = ['free', 'paid']
 
 // What each feature that could be sold takes. All that is not listed is free.
@@ -8,6 +10,5 @@ export function mayUse(feature, { hasPaid = false, offers = OFFERS } = {}) {
   return hasPaid || offers[feature] === FREE
 }
 
-// How many positions can be explored for free.
-export const FREE_POSITIONS = 1000
+// Whether another trip may begin, after so many positions were explored.
 export const maySetOut = ({ positions, hasPaid }) => hasPaid || positions < FREE_POSITIONS

@@ -2,3 +2,6 @@
 const SERVERS = {}
 
 export const serverFor = origin => SERVERS[origin] ?? null
+
+// How many positions can be explored for free.
+export const FREE_POSITIONS = 1000
