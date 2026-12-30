@@ -4,12 +4,15 @@ export const MATE_CP = 10000
 // it to a process or worker: `send` takes commands, and output goes to `receive`.
 export class Engine {
   #jobs = []
+  #running = null
+  #isStopping = false
   #failure = null
 
   constructor(send) { this.send = send }
 
   // { uci: cp } for the best `lines` moves (among `only`, if given), for the side to move.
-  grade(key, { lines, nodes, only = [] }) {
+  // Searches that are `isIdle` only run while there are no others, and start over if one comes.
+  grade(key, { lines, nodes, only = [], isIdle = false }) {
     return new Promise((resolve, reject) => {
       if (this.#failure) return reject(this.#failure)
       const commands = [
@@ -18,18 +21,24 @@ export class Engine {
         `position fen ${key} 0 1`,
         `go nodes ${nodes}` + (only.length ? ` searchmoves ${only.join(' ')}` : ''),
       ]
-      this.#jobs.push({ commands, resolve, reject, ranking: new Ranking() })
-      if (this.#jobs.length === 1) this.#start()
+      this.#jobs.push({ commands, resolve, reject, isIdle })
+      if (!this.#running) this.#start()
+      else if (this.#running.isIdle && !isIdle && !this.#isStopping) {
+        this.#isStopping = true
+        this.send('stop')
+      }
     })
   }
 
   receive(line) {
-    const job = this.#jobs[0]
+    const job = this.#running
     if (!job) return
     if (!line.startsWith('bestmove')) return job.ranking.read(line)
-    this.#jobs.shift()
-    job.resolve(job.ranking.latest)
-    if (this.#jobs.length) this.#start()
+    if (!this.#isStopping) {
+      this.#jobs.splice(this.#jobs.indexOf(job), 1)
+      job.resolve(job.ranking.latest)
+    }
+    this.#start()
   }
 
   fail(error) {
@@ -37,7 +46,13 @@ export class Engine {
     this.#jobs.splice(0).forEach(job => job.reject(error))
   }
 
-  #start() { this.#jobs[0].commands.forEach(c => this.send(c)) }
+  #start() {
+    this.#isStopping = false
+    this.#running = this.#jobs.find(job => !job.isIdle) ?? this.#jobs[0] ?? null
+    if (!this.#running) return
+    this.#running.ranking = new Ranking()
+    this.#running.commands.forEach(c => this.send(c))
+  }
 }
 
 // The latest ranking the engine reported in full with exact scores. Moves change
