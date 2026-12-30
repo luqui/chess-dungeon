@@ -40,6 +40,7 @@ test('what the trainee comes upon is what stands in their way, and else all that
   assert.deepEqual(met({ free: false, isInDanger: true, footing: null }), [], 'nobody knows yet')
   assert.deepEqual(met({ free: false, footing: null }, rich), ['grave'], 'at the gate')
   assert.deepEqual(met({ free: false, recovery: {} }, rich), ['heart', 'mistake'])
+  assert.deepEqual(met({ free: false, recovery: {}, hasDropped: true }, rich), ['heart', 'stumble', 'mistake'])
   assert.deepEqual(met({ free: false, recovery: {} }, { isDungeon: false }), ['mistake'], 'there are no hearts in practice')
   for (const over of [{ done: true }, { isSunk: true }]) assert.deepEqual(met({ free: false, recovery: over }), ['heart'])
   assert.deepEqual(met({ free: false, outcome: {}, recovery: {} }, rich), [])
