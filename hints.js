@@ -9,11 +9,12 @@ export const HINTS = ['elos', 'ambush', 'threat', 'heart', 'battle', 'multiplier
 export function encountersIn(game, { carried = 0, multiplier = 1, hasStumbled = false, isAmbushed = false, marksLoot = false }) {
   const { recovery, footing, free, stands, outcome } = game
   const those = matters => Object.keys(matters).filter(id => matters[id])
+  const lantern = isLow(stands) && !footing?.portal
   if (outcome) return []
   if (recovery) return those({ battle: !recovery.done && !recovery.isSunk })
-  if (game.isInDanger) return those({ ambush: isAmbushed, threat: footing, stumble: hasStumbled })
+  if (game.isInDanger) return those({ ambush: isAmbushed, threat: footing, lantern: footing && lantern, stumble: hasStumbled })
   if (!free) return those({ stumble: hasStumbled, grave: marksLoot })
-  return those({ portal: footing?.portal, lantern: isLow(stands) && !footing?.portal, elos: carried, multiplier: multiplier > 1, stumble: hasStumbled, grave: marksLoot })
+  return those({ portal: footing?.portal, lantern, elos: carried, multiplier: multiplier > 1, stumble: hasStumbled, grave: marksLoot })
 }
 
 // What the trainee comes upon by a mistake, before they are to refute it.
