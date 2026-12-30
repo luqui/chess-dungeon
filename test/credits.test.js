@@ -12,7 +12,7 @@ const covers = path => file => (path.endsWith('/') ? file.startsWith(path) : fil
 
 // Those that allow a game under AGPL-3.0 to be sold, and its source to be published. All but the first ask for their text to go along.
 const FREE = ['CC0-1.0', 'MIT', 'BSD-2-Clause', 'OFL-1.1', 'GPL-2.0-or-later', 'GPL-3.0-only', 'AGPL-3.0-only']
-const isWrittenHere = file => !/^(vendor|fonts|build\/eco)\/|^book\.json$/.test(file) && /\.(js|mjs|json|webmanifest|css|html|py|rs|toml|lock|sh)$|(^|\/)(Makefile|LICENSE\.txt|privacy\.txt|\.gitignore|pre-commit)$/.test(file)
+const isWrittenHere = file => !/^(vendor|fonts|build\/eco)\/|^book\.json$/.test(file) && /\.(js|mjs|json|webmanifest|css|html|py|rs|toml|lock|sh|sql)$|(^|\/)(Makefile|LICENSE\.txt|privacy\.txt|\.gitignore|pre-commit)$/.test(file)
 
 test('all that was not written here is credited, under a licence that lets the game be sold and published', () => {
   const credited = CREDITS.flatMap(({ files }) => files)

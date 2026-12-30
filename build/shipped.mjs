@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 
 const root = new URL('../', import.meta.url)
-const FOR_DEVELOPERS = /^(apps|build|store|test)\/|^\.|^(Makefile|package\.json|soundboard\.(html|js))$/
+const FOR_DEVELOPERS = /^(apps|build|server|store|test)\/|^\.|^(Makefile|package\.json|soundboard\.(html|js))$/
 
 // The files of the game that a player gets.
 export const shipped = () =>
