@@ -328,6 +328,8 @@ body.stepping #stake { grid-column: 3; justify-self: end; max-width: 100%; }
 @media (min-width: 560px) and (max-height: 520px) {
   #town { display: grid; grid-template: auto auto 1fr / 15rem minmax(0, 1fr); gap: 0.4rem 0.9rem; padding-block: 0.6rem; }
   #town > * { grid-column: 1; }
+  #town h1 { font-size: 1.5rem; }
+  #trial { padding-right: 0; font-size: 0.75rem; }
   #quest { align-self: start; }
   .haul { display: none; }
   .gate .name { font-size: 1.15rem; }

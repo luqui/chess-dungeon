@@ -151,7 +151,7 @@ describe('the shop', () => {
         return [scrollWidth - clientWidth, scrollHeight - clientHeight]
       }, part)
       const places = await page.evaluate(() => [...document.querySelectorAll('#town > header > *')].map(e => { const { left, right } = e.getBoundingClientRect(); return [left, right] }))
-      places.slice(1).forEach(([left], i) => assert.ok(left >= places[i][1], `${at}: the header overlaps: ${places}`))
+      places.slice(1).forEach(([left], i) => assert.ok(left >= places[i][1] + (i ? 0 : 8), `${at}: the header is too full: ${places}`))
       assert.deepEqual([await excess('html'), await excess('#town')], [[0, 0], [0, 0]], at)
       await picture(`town-${at}`)
       await page.locator('#trial button').click()
