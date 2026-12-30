@@ -106,11 +106,16 @@ test('wherever loot lies, they come to it or to the first hall with two ways', a
 })
 
 test('who climbs passes every hall on the way to town', async () => {
-  const { trip, go, climb, visited } = await seeker([LINE])
-  await go(LINE[0])
-  await climb()
-  assert.deepEqual(visited, [5, 4, 3, 2, 1].map(ply => LINE.slice(0, ply)))
-  assert.deepEqual([trip.outcome.result, trip.outcome.via], ['home', 'walk'])
+  for (const [color, plies] of [['w', [5, 4, 3, 2, 1]], ['b', [4, 3, 2, 1, 0]]]) {
+    const line = LINE.slice(0, plies[0] + 1)
+    const { trip, go, climb, visited } = await seeker([line], { color })
+    await go(line[0])
+    const { hallsToTown } = trip
+    await climb()
+    assert.deepEqual(visited, plies.map(ply => line.slice(0, ply)))
+    assert.equal(hallsToTown, visited.length + 1)
+    assert.deepEqual([trip.outcome.result, trip.outcome.via], ['home', 'walk'])
+  }
 })
 
 test('an ambush stops who climbs where it leads', async () => {

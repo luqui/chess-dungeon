@@ -257,7 +257,7 @@ test('on every screen each door is in the clear and does what its sign says, and
         assert.deepEqual(view.stepAt(left, top), view.halls.stepBy(doors[i]), context)
       })
       const highest = Math.min(...signs.map(s => s.y))
-      const back = line.length ? { back: true } : null
+      const back = { back: true }
       for (let x = 5; x < panel.width && signs.length; x += 40) {
         for (let y = 0; y < highest - 60; y += 30) assert.deepEqual(view.stepAt(panel.left + x, panel.top + y), back, context)
       }

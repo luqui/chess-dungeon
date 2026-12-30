@@ -1,4 +1,4 @@
-import { applyUci, boardAt, other, turnOf, winPercent } from './book.js'
+import { START, applyUci, boardAt, other, turnOf, winPercent } from './book.js'
 import { MATE_CP } from './engine.js'
 import { endangers, givesAway } from './judgement.js'
 import { Line } from './line.js'
@@ -44,10 +44,11 @@ export class Expedition {
     analyst, dungeon, opponent, color, advantage, ahead = 0, forgiving = false, random = Math.random, onMove = () => {}, onEnter = () => {}, onAppraise = () => {},
   }) {
     Object.assign(this, { analyst, dungeon, opponent, color, advantage, ahead, forgiving, random, onEnter, onAppraise })
-    const { line, mistake } = dungeon.journey ?? { line: [] }
+    const { journey } = dungeon
+    const { line, mistake } = journey ?? { line: [] }
     this.line = new Line({ moves: line })
     Object.assign(this, { footing: null, recovery: null, refuted: null, lesson: null, outcome: null, earned: null, hasDropped: false, reclaimed: 0, ambushes: 0 })
-    this.isWalking = !!line.length && !mistake
+    this.isWalking = !!journey && !mistake
     if (mistake) this.#err(mistake)
     this.line.onMove = onMove
   }
@@ -62,9 +63,12 @@ export class Expedition {
   get myTurn() { return this.#isTurnOf(this.side) }
   get theirTurn() { return this.#isTurnOf(other(this.side)) }
   get free() {
-    return !this.outcome && !this.recovery && this.line.length > 0 &&
+    return !this.outcome && !this.recovery && (this.line.length > 0 || (this.theirTurn && this.isWalking)) &&
       (this.theirTurn || (!!this.footing && (this.footing.stable || this.dungeon.isCleared(this.key))))
   }
+
+  // How many times they have to climb to get to town. A first hall of the opponent is one to stop in.
+  get hallsToTown() { return this.line.length + (turnOf(START) === this.color ? 0 : 1) }
 
   get isInDanger() { return this.#wasInDanger && !this.outcome && !this.recovery }
 
@@ -126,10 +130,11 @@ export class Expedition {
     Object.assign(this, { refuted: null, isWalking: true })
     const ambush = await this.#leaveHall()
     if (ambush) return ambush
+    const isLast = this.hallsToTown === 1
     if (turnOf(this.key) !== this.color) dungeon.clear(this.history.slice(0, -1))
-    line.rewind(line.length - 1)
+    line.rewind(Math.max(0, line.length - 1))
     this.footing = null
-    if (!line.length) return await this.#leaveHall() ?? this.#goHome('walk')
+    if (isLast) return this.#goHome('walk')
     this.#save()
     await this.arrive()
     return 'back'
@@ -153,7 +158,7 @@ export class Expedition {
   }
 
   async takePortal() {
-    if (!this.free || !this.footing.portal) throw new Error('there is no portal here')
+    if (!this.free || !this.footing?.portal) throw new Error('there is no portal here')
     return this.#goHome('portal')
   }
 

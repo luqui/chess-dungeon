@@ -418,7 +418,7 @@ function drawWays() {
   const isOnWay = isOnLongWalk()
   const isFree = !!dungeon && game.free && !isOnWay
   $('back').hidden = !isFree
-  $('back').textContent = climb(game.history.length)
+  $('back').textContent = climb(game.hallsToTown)
   $('yield').hidden = isOnWay || !mayYield()
   $('portal').hidden = !isFree || !game.footing?.portal
   $('halt').hidden = !isOnWay || !!game.outcome
@@ -552,8 +552,8 @@ function preview(step) {
   board.removeMarkers(MARKER_TYPE.square)
   if (step.uci) markMove(step.uci, MARKER_TYPE.square)
   board.setPosition(keys.at(-1) ?? START)
-  $('opening').textContent = keys.length ? nameOf(keys) : 'Town gate'
-  if (step.back) return say(pointing.back)
+  $('opening').textContent = step.back && game.hallsToTown === 1 ? 'Town gate' : nameOf(keys)
+  if (step.back) return say(game.hallsToTown === 1 ? pointing.home : pointing.back)
   const { san } = applyUci(key, step.uci)
   if (dungeon.refuted(key).includes(step.uci)) return say(pointing.refuted(san))
   if (step.depthOfGrave) return say(pointing.loot(step.depthOfGrave))
@@ -615,8 +615,16 @@ function travel(step) {
   else if (game.free) goBack()
 }
 
+// Whether there is nothing to climb out of, as the trip has not begun.
+const isAtGate = () => !game.history.length && !game.free
+
+function pointedAt(x, y) {
+  const step = mayTravel() ? hallsView.stepAt(x, y) : null
+  return step?.back && isAtGate() ? null : step
+}
+
 const pointer = watchPointer($('explored'), {
-  targetAt: (x, y) => (mayTravel() ? hallsView.stepAt(x, y) : null),
+  targetAt: pointedAt,
   same: (a, b) => a?.uci === b?.uci && a?.back === b?.back && a?.portal === b?.portal && a?.fog === b?.fog && a?.depthOfGrave === b?.depthOfGrave,
   preview, act: travel,
 })
@@ -719,7 +727,7 @@ const strides = {
   },
 }
 const leadsNowhere = {
-  ArrowUp: () => !game.history.length,
+  ArrowUp: isAtGate,
   ArrowDown: () => !hallsView.facing && !mayYield(),
 }
 

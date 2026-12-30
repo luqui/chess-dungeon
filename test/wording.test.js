@@ -44,6 +44,7 @@ const standings = {
 test('the title names where the trainee stands', () => {
   for (const [title, game] of Object.entries(standings)) assert.equal(standing(game, true).title, title)
   assert.equal(standing(as('w', { footing: null }), true), null)
+  assert.equal(standing({ ...standings['White to move'], history: [] }, true).title, 'White to move', 'in the first hall too')
   assert.equal(standing(as('w', { history: [] }), false).title, 'Practice')
 })
 

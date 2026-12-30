@@ -120,7 +120,7 @@ export class Halls {
   // the portal, as { portal: true }, or the way back, as { back: true }. The heap over a door that is not hidden is { uci, depthOfGrave }, which leads all the way down to the loot. Everything else above the hall is the way back, and so is its stair.
   stepAt(line, { x, y }) {
     const { half, doors, bay, ...hall } = this.at(line)
-    const back = line.length ? { back: true } : null
+    const back = { back: true }
     const marked = doors.find(door => door.depthOfGrave && Math.abs(door.x - x) <= Math.min(HEAP.reach, door.width / 2 + GAP / 2) &&
       Math.abs(door.foot - DOOR.height - HEAP.above - y) <= HEAP.reach)
     if (marked) return this.stepToLoot(marked)

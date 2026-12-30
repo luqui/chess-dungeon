@@ -221,7 +221,30 @@ test('whoever leaves a hall of the opponent may be ambushed, whichever way they 
 
   const black = start({ color: 'b', replies: ['e2e4', 'd2d4'], sharp: [at('d2d4')] }).trip
   await black.reply()
-  assert.equal(await black.back(), 'ambush', 'the first hall is passed on the way to town')
+  await black.back()
+  assert.equal(await black.back(), 'ambush', 'also out of the first hall')
+})
+
+test('who plays Black stops in the first hall, to try other first moves or to go on to town', async () => {
+  const inFirstHall = async () => {
+    const it = start({ color: 'b', replies: ['e2e4', 'd2d4', 'd2d4'] })
+    assert.deepEqual([it.trip.free, it.trip.hallsToTown], [false, 1], 'nobody leaves before the first move')
+    await it.trip.reply()
+    assert.equal(it.trip.hallsToTown, 2)
+    assert.equal(await it.trip.back(), 'back')
+    return it
+  }
+  const isWaiting = trip => assert.deepEqual([trip.key, trip.outcome, trip.free, trip.isWalking, trip.theirTurn, trip.hallsToTown], [START, null, true, true, true, 1])
+  for (const [leave, key] of [[trip => trip.walk('c2c4'), at('c2c4')], [trip => trip.reply(), at('d2d4')]]) {
+    const { trip } = await inFirstHall()
+    isWaiting(trip)
+    assert.equal(await leave(trip), 'good')
+    assert.deepEqual([trip.key, trip.myTurn], [key, true])
+  }
+  const { trip, storage } = await inFirstHall()
+  isWaiting(start({ storage, color: 'b' }).trip)
+  assert.equal(await trip.back(), 'over')
+  assert.deepEqual([trip.outcome.result, trip.outcome.via], ['home', 'walk'])
 })
 
 test('who climbs is only stopped if the one reply that the opponent picks is a threat, however many there could be', async () => {

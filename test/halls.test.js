@@ -54,7 +54,7 @@ test('pointing at a door means that door, and pointing anywhere above means one 
         assert.deepEqual(halls.stepAt(line, { x: door.x, y: y + height }), door.isHidden ? { fog: true } : { uci: door.uci })
       }
     }
-    const back = line.length ? { back: true } : null
+    const back = { back: true }
     assert.deepEqual(halls.stepAt(line, { x: bay.x, y: y - 10 }), back)
     for (let i = 0; i < 5; i++) assert.deepEqual(halls.stepAt(line, { x: x + 400 * (random() - 0.5), y: y - WALL - 5 - 200 * random() }), back)
     if (line.length) assert.deepEqual(halls.stepAt(line, { x: halls.at(line.slice(0, -1)).doors[0].x, y: y - PITCH - 5 }), back, 'whichever door is there')
