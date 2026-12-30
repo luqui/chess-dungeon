@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { serve } from '../build/serve.mjs'
 import { chromium } from '../apps/node_modules/playwright/index.mjs'
 import { memoryStorage } from './fixture.js'
+import { winPercent } from '../book.js'
 import { HINTS } from '../hints.js'
 import { GOAL, Quest } from '../quest.js'
 import { hints } from '../voice.js'
@@ -19,6 +20,7 @@ const NEWS = {
 }
 const DUELS = {
   opening: { side: 'b', before: -20, evals: [620], hold: 150, held: 0 },
+  slight: { side: 'w', before: -20, evals: [160], hold: 70, held: 0 },
   sunk: { side: 'w', before: -30, evals: [300, 280, 290, 60, 40], hold: 150, held: 2, isSunk: true },
   behind: { side: 'b', before: -500, evals: [-150, -140, -390], hold: -260, held: 1, isSunk: true },
   mate: { side: 'w', before: 0, evals: [400, 100000], hold: 150, held: 1, done: true },
@@ -178,6 +180,11 @@ describe('the page', { concurrency: true }, () => {
       const at = `${name}, ${width}x${height}`
       if (PICTURES) await page.screenshot({ path: `${PICTURES}/duel-${name}-${width}x${height}.png` })
       const { panel, duel: whole, ...parts } = Object.fromEntries(places.map((place, i) => [['panel', 'duel', 'held', 'eval', 'bar', 'even', 'mark', 'left', 'right', 'combo', 'stake'][i], place]))
+      const middle = ({ left, right }) => (left + right) / 2
+      const markAt = parts.bar.left + (parts.bar.right - parts.bar.left) * winPercent(duel.hold) / 100
+      assert.ok(Math.abs(middle(parts.mark) - markAt) < 3, `${at}: the label is right below its mark`)
+      // The eval takes the place of the zero that it is near to.
+      if (Math.abs(winPercent(duel.evals.at(-1)) - 50) < 10) delete parts.even
       const list = Object.entries(parts)
       for (const [part, { left, top, right, bottom }] of list) assert.ok(right > left && left >= panel.left && right <= panel.right && top >= panel.top && bottom <= panel.bottom + 0.5, `${at}: ${part} is in the panel`)
       list.forEach(([a, one], i) => list.slice(i + 1).forEach(([b, other]) => {

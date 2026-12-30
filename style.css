@@ -209,7 +209,7 @@ body.stepping #stake { grid-column: 3; justify-self: end; max-width: 100%; }
 .sunk #pad [data-key='ArrowLeft'] { border-color: var(--accent); color: var(--accent); animation: beckon 0.9s ease-in-out infinite alternate; }
 .stepping #lamp, .stepping #pad [data-key='ArrowUp'], .stepping #pad [data-key='ArrowDown'] { display: none; }
 
-/* A bar that is filled from the left by the side that refutes. Below it are where the sides are even, and the mark that it must stay past. */
+/* A bar that is filled from the left by the side that refutes. Above it is where the sides are even, and below it the mark that it must stay past. */
 #duel {
   --mine: #17130f; --theirs: #efe9dc;
   position: relative; display: grid; grid-template: 1.5rem 2rem 1.3rem / 1fr; align-items: end; padding: 0.2rem 0; color: var(--dim); font-size: 0.85rem; line-height: 1.2;
@@ -235,10 +235,10 @@ body.stepping #stake { grid-column: 3; justify-self: end; max-width: 100%; }
   clip-path: polygon(0 34%, calc(100% - 1rem) 34%, calc(100% - 1rem) 0, 100% 50%, calc(100% - 1rem) 100%, calc(100% - 1rem) 66%, 0 66%); animation: reveal 0.7s 1.2s ease-in-out backwards;
 }
 #duel.opening .arrow { opacity: 0.85; }
-#duel :is(.even, .mark) { grid-row: 3; justify-self: start; white-space: nowrap; }
-#duel .even { margin-left: 50%; transform: translateX(-50%); }
-#duel .mark { margin-left: calc(var(--mark) + 0.5rem); color: #e8962e; }
-#duel.behind .mark { margin: 0 calc(100% - var(--mark) + 0.5rem) 0 0; justify-self: end; }
+#duel :is(.even, .mark) { justify-self: start; white-space: nowrap; transform: translateX(-50%); }
+#duel .even { margin-left: 50%; }
+#duel.level .even { display: none; }
+#duel .mark { grid-row: 3; margin-left: var(--mark); color: #e8962e; }
 #duel.lost .eval { color: #ff7a66; }
 #duel.lost .balance::after { box-shadow: inset 0 0 0 3px #e0402f; }
 @container (max-height: 9rem) {

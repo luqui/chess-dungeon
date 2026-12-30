@@ -31,7 +31,7 @@ export function drawDuel(element, { side, ...duel }) {
   const find = part => element.querySelector(part)
   const [here, limit] = [duel.evals.at(-1), duel.hold].map(ownEval)
   element.setAttribute('aria-label', captions.duel(here, limit, duel.held, duel.moves))
-  for (const [name, is] of Object.entries({ white: side === 'w', opening: isOpening, done: !!duel.done, lost: !!duel.isSunk, behind: mark < 0.5 })) element.classList.toggle(name, is)
+  for (const [name, is] of Object.entries({ white: side === 'w', opening: isOpening, done: !!duel.done, lost: !!duel.isSunk, level: Math.abs(now - 0.5) < 0.1 })) element.classList.toggle(name, is)
   for (const [name, share] of Object.entries({ from, now, mark })) element.style.setProperty(`--${name}`, `${100 * share}%`)
   find('.eval').textContent = here
   find('.all').textContent = duel.moves
