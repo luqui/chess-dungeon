@@ -1,4 +1,5 @@
-import { packDungeon, positionsIn, replaceDungeon, unpackDungeon, DUNGEON_KEYS } from './progress.js'
+import { merged } from './merge.js'
+import { DUNGEON_KEYS, packDungeon, positionsIn, replaceDungeon, savedIn, unpackDungeon } from './progress.js'
 
 export const ACCOUNT_KEY = 'openings-account'
 const TRIES = 4
@@ -11,16 +12,22 @@ const TRIES = 4
 // - { act: 'push' }, to save the dungeon under its own name
 // - { act: 'fork' }, to save it as another dungeon
 // - { act: 'open', id }, to replace it by one from the server
+// - { act: 'merge', id }, to add one from the server to it
 export function plan({ dungeon, isDirty, isEmpty }, remote) {
   const open = ({ id }) => ({ act: 'open', id })
-  if (!dungeon) return isEmpty && remote.length ? open(remote[0]) : { act: 'fork' }
+  const merge = ({ id }) => ({ act: 'merge', id })
+  if (!dungeon) {
+    if (isEmpty && remote.length) return open(remote[0])
+    // With several, nobody knows which one it should go to.
+    return remote.length === 1 ? merge(remote[0]) : { act: 'fork' }
+  }
   const theirs = remote.find(({ id }) => id === dungeon.id)
   if (!theirs) return dungeon.base === null ? { act: 'push' } : isDirty || !remote.length ? { act: 'fork' } : open(remote[0])
   if (theirs.revision === dungeon.base) return { act: isDirty ? 'push' : 'rest' }
-  return isDirty ? { act: 'fork' } : open(theirs)
+  return isDirty ? merge(theirs) : open(theirs)
 }
 
-const blank = { session: null, account: null, dungeon: null, pending: null, edits: 0, saved: 0, invite: null, nonce: null }
+const blank = { session: null, account: null, dungeon: null, pending: null, edits: 0, saved: 0, isAnew: false, invite: null, nonce: null }
 
 class Failure extends Error {
   constructor(status, message) { super(message); this.status = status }
@@ -56,6 +63,12 @@ export class Cloud {
   get hasInvite() { return !!this.#state.invite }
   get dungeon() { return this.#state.dungeon }
   get isDirty() { const { edits, saved, pending } = this.#state; return edits !== saved || !!pending }
+
+  // Changes the dungeon into something else by `act`, which what the server has is not to be added to.
+  startAnew(act) {
+    act()
+    this.#update({ isAnew: true })
+  }
 
   // Takes in what the address of the page brings: an invitation, or a session after signing in.
   // Returns { address, wantsToBuy, hasPaid }, with the `address` that is left without them.
@@ -106,6 +119,7 @@ export class Cloud {
       const step = plan({ dungeon, isDirty: this.isDirty, isEmpty: !positionsIn(this.#base) }, this.dungeons)
       if (step.act === 'rest') return
       if (step.act === 'open' && await this.#open(step.id)) return
+      if (step.act === 'merge') await this.#merge(step.id)
       if (step.act === 'fork') this.#update({ dungeon: { id: crypto.randomUUID(), name: this.#nameFor(dungeon), base: null }, pending: null })
       if (['push', 'fork'].includes(step.act) && await this.#push()) return
     }
@@ -114,32 +128,30 @@ export class Cloud {
   // Learns of the account and its dungeons.
   async #look() {
     const { account, dungeons } = await (await this.#ask('GET', '/account')).json()
-    const before = this.#state
-    const isSame = !before.dungeon || before.dungeon.account === undefined || before.dungeon.account === account.id
     this.dungeons = dungeons
-    this.#update({ account, invite: null, ...(!isSame && { dungeon: null, pending: null }) })
-    const { dungeon, pending } = this.#state
+    this.#update({ account, invite: null })
+    const { dungeon, pending, isAnew } = this.#state
     const theirs = dungeon && dungeons.find(({ id }) => id === dungeon.id)
     if (theirs) {
       // An answer that was lost on its way.
       const isPending = pending && theirs.revision === pending.revision
-      this.#update({ dungeon: { ...dungeon, name: theirs.name, ...(isPending && { base: pending.revision }) }, ...(isPending && { saved: pending.edits, pending: null }) })
+      this.#update({ dungeon: { ...dungeon, name: theirs.name, ...(isPending && { base: pending.revision }), ...(isAnew && { base: theirs.revision }) }, ...(isPending && { saved: pending.edits, pending: null }) })
     }
   }
 
   #nameFor(dungeon) {
     const taken = this.dungeons.map(({ name }) => name)
     const free = make => { for (let n = 1; ; n++) if (!taken.includes(make(n))) return make(n) }
-    return dungeon ? free(n => `${dungeon.name.replace(/ \(copy( \d+)?\)$/, '').slice(0, 28)} (copy${n > 1 ? ` ${n}` : ''})`) : free(n => `Dungeon ${n}`)
+    return dungeon ? free(n => (n === 1 ? dungeon.name : `${dungeon.name.slice(0, 36)} ${n}`)) : free(n => `Dungeon ${n}`)
   }
 
   // Tells whether the server took the dungeon.
   async #push() {
-    const { dungeon: { id, name, base }, edits, account } = this.#state
+    const { dungeon: { id, name, base }, edits } = this.#state
     const revision = crypto.randomUUID()
     const body = await packDungeon(this.#base)
     if (this.#state.edits !== edits) return false
-    this.#update({ dungeon: { ...this.dungeon, account: account.id }, pending: { revision, edits } })
+    this.#update({ pending: { revision, edits } })
     try {
       await this.#ask('PUT', `/dungeons/${id}?${new URLSearchParams({ revision, name, ...(base && { base }) })}`, { body })
     } catch (error) {
@@ -149,24 +161,36 @@ export class Cloud {
       if (base === null) throw new Error('there is no space for another dungeon', { cause: error })
       return false
     }
-    this.#update({ dungeon: { ...this.dungeon, base: revision }, pending: null, saved: edits })
+    this.#update({ dungeon: { ...this.dungeon, base: revision }, pending: null, saved: edits, isAnew: false })
     return this.#state.edits === edits
+  }
+
+  // A dungeon on the server, as { saved, dungeon }.
+  async #fetch(id) {
+    const response = await this.#ask('GET', `/dungeons/${id}`)
+    const { name } = this.dungeons.find(dungeon => dungeon.id === id)
+    return { saved: await unpackDungeon(await response.arrayBuffer()), dungeon: { id, name, base: response.headers.get('x-revision') } }
   }
 
   // Brings a dungeon from the server, unless this device changes its own meanwhile. Tells whether it did.
   async #open(id) {
     const { edits } = this.#state
-    const response = await this.#ask('GET', `/dungeons/${id}`)
-    const saved = await unpackDungeon(await response.arrayBuffer())
+    const { saved, dungeon } = await this.#fetch(id)
     if (this.#state.edits !== edits) return false
-    const { name } = this.dungeons.find(dungeon => dungeon.id === id)
-    this.#replace(saved, { id, name, base: response.headers.get('x-revision'), account: this.account.id })
+    this.#replace(saved, dungeon)
     return true
   }
 
-  #replace(saved, dungeon) {
+  // Adds a dungeon from the server to the one here. The server has yet to learn of the outcome.
+  async #merge(id) {
+    const { saved, dungeon } = await this.#fetch(id)
+    this.#replace(merged(savedIn(this.#base, DUNGEON_KEYS), saved), dungeon, { isDirty: true })
+  }
+
+  #replace(saved, dungeon, { isDirty = false } = {}) {
     replaceDungeon(this.#base, saved)
-    this.#update({ dungeon, pending: null, saved: this.#state.edits })
+    const edits = this.#state.edits + 1
+    this.#update({ dungeon, pending: null, edits, saved: isDirty ? edits - 1 : edits, isAnew: false })
     this.onReplace()
   }
 
@@ -186,7 +210,7 @@ export class Cloud {
 
   async create(name) {
     await this.#leave()
-    this.#replace({}, { id: crypto.randomUUID(), name, base: null, account: this.account.id })
+    this.#replace({}, { id: crypto.randomUUID(), name, base: null })
   }
 
   async rename(name) {

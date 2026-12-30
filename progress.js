@@ -11,7 +11,7 @@ export const PROGRESS_KEYS = [...DUNGEON_KEYS, HINTS_KEY, SETTINGS_KEY]
 const GAME = 'chess-dungeon'
 const VERSION = 1
 
-const savedIn = (storage, keys = PROGRESS_KEYS) => Object.fromEntries(keys.map(key => [key, storage.getItem(key)]).filter(([, value]) => value !== null))
+export const savedIn = (storage, keys = PROGRESS_KEYS) => Object.fromEntries(keys.map(key => [key, storage.getItem(key)]).filter(([, value]) => value !== null))
 
 // The progress in a storage, as the text of a file.
 export const pack = storage => JSON.stringify({ game: GAME, version: VERSION, saved: savedIn(storage) })

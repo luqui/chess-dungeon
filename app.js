@@ -816,7 +816,7 @@ document.addEventListener('keydown', event => {
 
 $('start-fresh').addEventListener('click', () => {
   if (!confirm('Erase your map, level and elos? This cannot be undone.')) return
-  for (const progress of [explorer, quest, hints]) progress.forget()
+  cloud.startAnew(() => { for (const progress of [explorer, quest, hints]) progress.forget() })
   location.reload()
 })
 $('save-copy').addEventListener('click', () => {
@@ -829,7 +829,7 @@ $('copy').addEventListener('change', async ({ target }) => {
   try {
     const saved = unpack(await file.text())
     if (!confirm('Replace your map, level and elos by those in the copy? This cannot be undone.')) return
-    replace(storage, saved)
+    cloud.startAnew(() => replace(storage, saved))
     location.reload()
   } catch (error) {
     alert(error.message)
