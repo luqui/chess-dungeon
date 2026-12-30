@@ -659,3 +659,28 @@ test('whatever happens on random trips, the rules hold', async () => {
     }
   }
 })
+
+test('the trainee is known to stand as they last did where it was safe, also after a pause', async () => {
+  const line = ['e2e4', 'e7e5', 'g1f3', 'b8c6']
+  const [won, risky] = [at(...line.slice(0, 2)), at(...line)]
+  const options = { winning: [won], sharp: [risky], storage: memoryStorage() }
+  const { trip } = start({ ...options, replies: [line[1], line[3]] })
+  assert.equal(trip.stands, 0)
+  await turn(trip, line[0])
+  assert.deepEqual([trip.free, trip.stands], [true, 300])
+  await turn(trip, line[2])
+  assert.deepEqual([trip.isInDanger, trip.footing.cp, trip.stands], [true, 0, 300])
+  const { trip: later } = start(options)
+  await later.arrive()
+  assert.deepEqual([later.isInDanger, later.stands], [true, 300])
+})
+
+test('whoever climbs back stands as they did there', async () => {
+  const line = ['e2e4', 'e7e5', 'g1f3', 'b8c6']
+  const { trip } = start({ winning: [at(...line)], replies: [line[1], line[3], line[3], line[1]] })
+  await turn(trip, line[0])
+  await turn(trip, line[2])
+  assert.equal(trip.stands, 300)
+  await climb(trip)
+  assert.deepEqual([trip.key, trip.stands], [at(...line.slice(0, 2)), 0])
+})
