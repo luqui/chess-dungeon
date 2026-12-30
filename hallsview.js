@@ -1,5 +1,6 @@
 import { clamp, ease, mix } from './blend.js'
 import { randomFrom } from './chance.js'
+import { Flame, lightOf } from './flame.js'
 import { BAY, DOOR, FLOOR, HEAP, Halls, PITCH, PORTAL, STAIR, WALL } from './halls.js'
 import { DIAMOND, drawHeap, drawLoot } from './loot.js'
 import {
@@ -27,7 +28,7 @@ const LARGEST = 1.6
 // How far the foot of the wall of the present hall is from the lower edge of the view.
 const BELOW = { least: FLOOR + 6, most: 76 }
 const SHARPEST = 2
-const DUSK = '#45465e'
+const DUSK = [69, 70, 94]
 const COLORS = { here: '#f3dcae', past: '#b09a74', way: '#ffe7b4', refuted: '#ff9d86', refutedPast: '#a5685c', shut: '#a9a2b8', shutPast: '#6f6a7e' }
 
 const idOf = line => line.join(' ')
@@ -64,8 +65,9 @@ export class HallsView {
   // Where the feet of the trainee are on the panel, at the scale of the view.
   trainee = null
 
-  constructor(element) {
-    this.element = element
+  // The `flame` is that of the trainee's lantern. `onDraw` hears of each frame, by its time in milliseconds.
+  constructor(element, { flame = new Flame(), onDraw = () => {} } = {}) {
+    Object.assign(this, { element, flame, onDraw })
     this.context = element.querySelector('canvas').getContext('2d')
     new ResizeObserver(() => this.#shown && this.show(this.#shown)).observe(element)
   }
@@ -222,7 +224,8 @@ export class HallsView {
       this.#climb(passed)
       this.#clock = now / 1000
       this.#draw()
-      if (!this.#walk.isDone || this.#away || this.#ascent || isTurning) return this.#stir()
+      this.onDraw(now)
+      if (!this.#walk.isDone || this.#away || this.#ascent || isTurning || !this.flame.isSettled(now)) return this.#stir()
       this.#lastFrame = null
       this.#stillAt ??= now + BURN_MS
       if (now < this.#stillAt && !prefersStill()) this.#timer = setTimeout(() => this.#request(), REST_MS)
@@ -264,7 +267,8 @@ export class HallsView {
     for (const item of shown) this.#drawChamber(item)
     for (const item of shown) this.#drawHall(item)
     context.restore()
-    this.#light.cast(context, { ...panel, scale: scale * density }, DUSK, layer => {
+    const dusk = `rgb(${DUSK.map(part => Math.round(part * lightOf(this.#glow).dusk)).join(',')})`
+    this.#light.cast(context, { ...panel, scale: scale * density }, dusk, layer => {
       layer.translate(origin.x, origin.y)
       this.#shine(layer, scene)
     })
@@ -397,10 +401,13 @@ export class HallsView {
   // How danger throbs.
   get #pulse() { return 0.88 + 0.12 * Math.sin(this.#clock * 3) }
 
+  get #glow() { return this.flame.at(this.#clock * 1000).glow }
+
   #shine(layer, { shown, trainee }) {
     const { isDanger } = this.#shown
     const pulse = this.#pulse
-    lanternlight(layer, trainee.x, trainee.y - 14, 130, 0.95 * flicker(this.#clock, 0), 0.75)
+    const { reach, rgb } = lightOf(this.#glow)
+    glow(layer, trainee.x, trainee.y - 14, 130 * reach, rgb, 0.95 * flicker(this.#clock, 0), 0.75)
     for (const { hall, strength, presence, isHere, isWay } of shown) {
       const portal = this.halls.portalOf(hall.line)
       if (portal && presence) glow(layer, portal.x, portal.foot - 14, 85, MAGIC, this.halls.portalAt(hall.line) * presence * flicker(this.#clock, 3))
@@ -408,7 +415,7 @@ export class HallsView {
       if (isHere && isDanger) {
         dangerlight(layer, hall.x, hall.y - 12, 250, 0.8 * strength * pulse, 0.45)
         dangerlight(layer, hall.bay.x, hall.y - 20, 90, 0.9 * strength * pulse)
-      } else if (isHere) glow(layer, hall.x, hall.y - 12, 250, '214,164,124', 0.62 * strength, 0.4)
+      } else if (isHere) glow(layer, hall.x, hall.y - 12, 250, rgb, 0.62 * strength * reach, 0.4)
       if (isShutOff) continue
       if (!hall.line.length) for (let y = hall.y - WALL; y > hall.y - 260; y -= 40) lanternlight(layer, hall.bay.x, y, 46, 0.4)
       for (const door of hall.doors) {

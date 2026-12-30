@@ -1,4 +1,6 @@
 @font-face { font-family: 'Grenze Gotisch'; font-weight: 600; src: url(fonts/grenze-gotisch.ttf); }
+@property --gloom { syntax: '<number>'; inherits: true; initial-value: 0.25; }
+@property --magic { syntax: '<number>'; inherits: true; initial-value: 0; }
 :root {
   --hue: 50;
   --bg: #16130f; --card: #1f1b15; --border: #353026;
@@ -135,24 +137,27 @@ body.dungeon figcaption { gap: 0.6rem; }
 #stake .pile { font-size: 1.3rem; margin: -20rem 0.4rem 0 0; }
 #stake.more { animation: gain 1.2s ease-out; }
 
-/* The pad looks like the arrow keys where there is space below the hall, and else is a row. It does not make room for itself either. */
-#pad { flex: none; align-self: flex-end; display: grid; grid-auto-flow: column; gap: 0.2rem; margin: -20rem 0 -0.3rem; pointer-events: none; }
+/* The pad has the arrows on every side of the lantern. It stands beside the hall, or below it where there is space. */
+#pad {
+  --key: 2.8rem; --lamp: 4rem;
+  display: grid; grid-template: '. up .' var(--key) 'left lamp right' var(--lamp) '. down .' var(--key) / var(--key) var(--lamp) var(--key);
+  align-self: end; justify-self: center; margin-bottom: 0.5rem;
+}
 #pad button {
-  pointer-events: auto; width: 2.3rem; height: 1.7rem; padding: 0; border: 1px solid var(--border); border-bottom-width: 3px; border-radius: 0.35rem;
-  background: rgb(31 27 21 / 0.85); color: var(--text); font-size: 1rem; line-height: 1; touch-action: manipulation;
+  z-index: 1; margin: 0.1rem; padding: 0; border: 1px solid var(--border); border-bottom-width: 3px; border-radius: 0.6rem;
+  background: rgb(31 27 21 / 0.85); color: var(--text); font-size: 1.2rem; line-height: 1; touch-action: manipulation;
 }
 #pad button:active { border-bottom-width: 1px; }
 #pad [aria-disabled='true'] { color: color-mix(in srgb, var(--dim) 45%, transparent); cursor: default; }
 @media (hover: hover) { #pad button:not([aria-disabled='true']):hover { color: var(--accent); border-color: var(--accent); } }
-@container (max-width: 20rem) { #pad { display: none; } }
-@container (min-height: 14.5rem) {
-  #pad { grid-template: '. up .' 'left down right'; }
-  #pad button { height: 2rem; }
-  #pad [data-key='ArrowUp'] { grid-area: up; }
-  #pad [data-key='ArrowDown'] { grid-area: down; }
-  #pad [data-key='ArrowLeft'] { grid-area: left; }
-  #pad [data-key='ArrowRight'] { grid-area: right; }
-}
+#pad [data-key='ArrowUp'] { grid-area: up; }
+#pad [data-key='ArrowDown'] { grid-area: down; }
+#pad [data-key='ArrowLeft'] { grid-area: left; }
+#pad [data-key='ArrowRight'] { grid-area: right; }
+/* The light of the lantern falls on the keys around it. */
+#lamp { grid-area: lamp; position: relative; pointer-events: none; }
+#lantern { position: absolute; left: 50%; top: 50%; width: 250%; height: 250%; transform: translate(-50%, -50%); }
+@container (max-height: 10rem) { #pad { --key: 2.2rem; --lamp: 2.7rem; margin-bottom: 0.1rem; } }
 
 #stepper { display: flex; align-items: center; justify-content: space-between; margin-top: 0.3rem; }
 #stepper button { width: 3.5rem; padding: 0; }
@@ -187,6 +192,13 @@ body.duel #map { opacity: 0; }
   background: linear-gradient(var(--bg) 2.6rem, transparent 7rem, transparent calc(100% - 3rem), var(--bg) calc(100% - 0.8rem));
 }
 body.dungeon #explored { cursor: pointer; }
+body.dungeon:not(.duel, .over) #explored { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto; column-gap: 0.5rem; }
+body.dungeon:not(.duel, .over) #pad { grid-area: 1 / 2 / 3 / 3; }
+body.dungeon:not(.duel, .over) #explored figcaption { grid-area: 2 / 1; align-items: end; }
+@container (min-height: 15rem) {
+  body.dungeon:not(.duel, .over) #clearing { grid-area: 1 / 1 / 2 / 3; }
+  body.dungeon:not(.duel, .over) #pad { grid-area: 2 / 2; }
+}
 /* What is said never moves the map, or it would slip away from the pointer. */
 body.dungeon:not(.duel, .over) #words { height: 4.6rem; }
 body.dungeon figcaption { min-height: 1.9rem; }
@@ -308,8 +320,8 @@ body.dungeon {
   --card: hsl(var(--hue) 15% 13%); --border: hsl(var(--hue) 14% 24%); --dim: hsl(var(--hue) 10% 64%);
 }
 .cm-chessboard .square { transition: fill 0.8s; }
-body.dungeon .cm-chessboard.default .board .square.white { fill: hsl(var(--hue) 14% 70%); }
-body.dungeon .cm-chessboard.default .board .square.black { fill: hsl(var(--hue) 13% 46%); }
+body.dungeon .cm-chessboard.default .board .square.white { fill: hsl(var(--hue) calc(3% + 11% * min(var(--glow, 1), 1)) 70%); }
+body.dungeon .cm-chessboard.default .board .square.black { fill: hsl(var(--hue) calc(3% + 10% * min(var(--glow, 1), 1)) 46%); }
 #board .marker.marker-square { fill: var(--accent); opacity: 0.6; }
 body.preview #board .pieces { opacity: 0.6; }
 #seal { position: absolute; inset: 0; pointer-events: none; }
@@ -327,8 +339,10 @@ body.preview #board .pieces { opacity: 0.6; }
 body.preview #seal { display: none; }
 @keyframes stamp { from { opacity: 0; transform: scale(2.6); } }
 body.dungeon #board::after {
-  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0.25; transition: opacity 1s;
-  background: radial-gradient(circle, transparent 45%, #000 110%);
+  content: ''; position: absolute; inset: 0; pointer-events: none; transition: --gloom 1.6s, --magic 1.6s;
+  --gloom: calc(0.25 + 0.6 * (1 - min(var(--glow, 1), 1))); --magic: max(0, var(--glow, 1) - 1);
+  background: radial-gradient(circle, transparent 45%, rgb(0 0 0 / var(--gloom)) 110%);
+  box-shadow: inset 0 0 40px 4px rgb(150 196 255 / calc(0.7 * var(--magic)));
 }
 #board::before {
   content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 0.8s;
@@ -343,7 +357,7 @@ body.red #board { animation: shake 0.45s ease-out; }
 body.died {
   --bg: #100b0b; --card: #1c1414; --border: #3b2725; --dim: #a8928e;
 }
-body.dungeon.died #board::after { opacity: 1; }
+body.dungeon.died #board::after { --gloom: 1; }
 
 @keyframes glow { to { box-shadow: 0 0 18px var(--portal); } }
 @keyframes gain { 20% { color: var(--good); text-shadow: 0 0 10px var(--good); } }
