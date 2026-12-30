@@ -346,11 +346,10 @@ body.preview #board .pieces { opacity: 0.6; }
 #seal .brilliant { --seal: #1673c9; --sign: #e4f8ff; }
 #seal .dull { filter: grayscale(0.75) brightness(0.75); }
 body.preview #seal, .spinning #seal { display: none; }
-/* The board is as big as fits in its place at any angle. The pieces turn against it, each around the middle of its square. */
-.spinning .cm-chessboard {
-  rotate: var(--spin);
-  scale: calc(1 / (max(cos(var(--spin)), -1 * cos(var(--spin))) + max(sin(var(--spin)), -1 * sin(var(--spin)))));
-}
+/* The board turns over all that is around it, and off the edge of the screen. The pieces turn against it, each around the middle of its square. */
+body:has(.spinning) { overflow: hidden; }
+#board.spinning { z-index: 3; overflow: visible; }
+.spinning .cm-chessboard, #board.spinning::before, #board.spinning::after { rotate: var(--spin); border-radius: inherit; }
 .spinning .cm-chessboard .piece {
   transform: translate(var(--half), var(--half)) rotate(calc(-1 * var(--spin))) translate(calc(var(--shift) - var(--half)), calc(-1 * var(--half))) scale(var(--size));
 }
