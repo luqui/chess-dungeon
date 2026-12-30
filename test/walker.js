@@ -9,9 +9,8 @@ import { memoryStorage, seeded } from './fixture.js'
 export const book = new Book(JSON.parse(readFileSync(new URL('../book.json', import.meta.url))))
 
 // Someone who has played games from the book at random, and `beyond` it if they are longer, as { castle, line, lines }. `line` is the last game.
-export function walker(seed, games, { color = 'w', longest = 12, wander = 0, beyond = false } = {}) {
+export function walker(seed, games, { color = 'w', longest = 12, wander = 0, beyond = false, storage = memoryStorage() } = {}) {
   const random = seeded(seed * 7919)
-  const storage = memoryStorage()
   const [explorer, dungeon] = [new Explorer(storage, book), new Dungeon(new Quest(storage), color, async () => ({}))]
   const lines = Array.from({ length: games }, () => {
     const history = []

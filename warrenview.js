@@ -2,9 +2,9 @@ import { ease } from './blend.js'
 import { randomFrom } from './chance.js'
 import { DIAMOND, drawHeap, drawLoot } from './loot.js'
 import {
-  COLD, GOLD, Light, arch, boards, box, candle, candlelight, glow, lanternlight, lettering, openDoor, pawn, shade, shutDoor, steps, styleAt, textured, write,
+  COLD, GOLD, Light, arch, boards, box, brickOf, candle, candlelight, glow, lanternlight, lettering, openDoor, pawn, shade, shutDoor, steps, styleAt, textured, write,
 } from './masonry.js'
-import { SIGN, layoutWarren } from './warren.js'
+import { SIGN, fitWarren, layoutWarren } from './warren.js'
 
 const SHARPEST = 2
 const DOOR = { hall: 27.5, room: 11, shut: 22 }
@@ -12,15 +12,16 @@ const DOOR = { hall: 27.5, room: 11, shut: 22 }
 const NAMED = 13
 const SMALLEST = 8
 
-// Shows the whole of a castle that was explored, from afar. Its element becomes as high as that is deep.
+// Shows the whole of a castle that was explored, from afar. Its element is as high as that is deep, or less if the page gives it less.
 export class WarrenView {
   #light = new Light()
   #shown = null
+  #size = ''
 
   constructor(element) {
     this.element = element
     this.context = element.querySelector('canvas').getContext('2d')
-    new ResizeObserver(() => { if (this.element.clientWidth !== this.layout?.width) this.#draw() }).observe(element)
+    new ResizeObserver(() => { if (this.#sizeNow() !== this.#size) this.#draw() }).observe(element)
   }
 
   // - `nodes` are the halls, as from explored() in warren.js, and `nameOf(key)` names openings.
@@ -31,26 +32,33 @@ export class WarrenView {
     this.#draw()
   }
 
+  #sizeNow() { return `${this.element.clientWidth} ${this.element.clientHeight}` }
+
   #widthOf(text, size) {
     this.context.font = lettering(size)
     return this.context.measureText(text).width
   }
 
   #draw() {
-    const width = this.element.clientWidth
-    if (!this.#shown || !width) return
+    const { clientWidth } = this.element
+    if (!this.#shown || !clientWidth) return
     const { nodes, nameOf, way, graves, gems, color } = this.#shown
     const { context } = this
-    this.layout = layoutWarren(nodes, { width, way, nameOf, widthOf: (text, size) => this.#widthOf(text, size) })
-    const { height, rooms, placeOf } = this.layout
-    const scale = Math.min(SHARPEST, window.devicePixelRatio || 1)
-    this.element.style.height = `${height}px`
-    Object.assign(context.canvas, { width: Math.round(width * scale), height: Math.round(height * scale) })
+    const options = { width: clientWidth, way, nameOf, widthOf: (text, size) => this.#widthOf(text, size) }
+    this.element.style.height = `${layoutWarren(nodes, options).height}px`
+    const { clientHeight } = this.element
+    this.#size = this.#sizeNow()
+    if (!clientHeight) return
+    const { zoom, width, rooms, placeOf } = fitWarren(nodes, { ...options, height: clientHeight })
+    const height = clientHeight / zoom
+    const sharpness = Math.min(SHARPEST, window.devicePixelRatio || 1)
+    const scale = sharpness * zoom
+    Object.assign(context.canvas, { width: Math.round(clientWidth * sharpness), height: Math.round(clientHeight * sharpness) })
     context.setTransform(scale, 0, 0, scale, 0, 0)
     box(context, 0, 0, width, height, textured(context, 'mud', 130))
     shade(context, 0, 0, width, height, [[0, 'rgba(14,12,18,.6)'], [1, 'rgba(8,7,12,.72)']])
     for (const room of rooms) this.#drawStairs(room)
-    for (const room of rooms) this.#drawRoom(room)
+    for (const room of rooms) this.#drawRoom(room, color)
 
     const placesOf = keys => [...new Set([...keys].map(placeOf).filter(Boolean))]
     const places = { gems: placesOf(gems), graves: placesOf(graves), trainee: way && placeOf(way) }
@@ -58,7 +66,7 @@ export class WarrenView {
       const dusk = layer.createLinearGradient(0, 0, 0, height)
       for (const [at, color] of [[0, '#6a6680'], [0.45, '#56546e'], [1, '#3a3a50']]) dusk.addColorStop(at, color)
       return dusk
-    }, layer => this.#shine(layer, rooms, places))
+    }, layer => this.#shine(layer, rooms, places, color))
     this.#drawMist(width, height)
     for (const room of rooms) this.#drawLights(room)
     for (const room of rooms) this.#drawSign(room)
@@ -84,13 +92,13 @@ export class WarrenView {
     }
   }
 
-  #drawRoom({ x, width, top, foot, depth, scale, isOnWay, isHall, doors }) {
+  #drawRoom({ x, width, top, foot, depth, scale, isOnWay, isHall, doors }, color) {
     const { context } = this
     const { stones, size, door: leaf } = styleAt(depth)
     const [left, high] = [x - width / 2, foot - top]
     box(context, left - 1.6, top - (isHall ? 4 : 1.8), width + 3.2, high + (isHall ? 5 : 3.4), textured(context, 'brick', 38, left, foot))
     box(context, left - 1.6, top - (isHall ? 4 : 1.8), width + 3.2, high + (isHall ? 5 : 3.4), isOnWay ? 'rgba(190,120,50,.4)' : 'rgba(8,6,10,.35)')
-    box(context, left, top, width, high, textured(context, stones[0], size * 0.75, left, foot))
+    box(context, left, top, width, high, depth ? textured(context, stones[0], size * 0.75, left, foot) : textured(context, brickOf(color), 38, left, foot))
     box(context, left, top, width, high, isOnWay ? 'rgba(40,20,5,.12)' : `rgba(10,7,16,${Math.min(0.55, 0.25 + depth * 0.04)})`)
     if (isHall) shade(context, left, top, width, high, [[0, 'rgba(4,3,8,.65)'], [0.4, 'rgba(4,3,8,.12)'], [1, 'rgba(4,3,8,.5)']])
     for (const door of doors) {
@@ -107,9 +115,10 @@ export class WarrenView {
 
   #isLit = door => door.nodes.some(node => node.isCleared)
 
-  #shine(layer, rooms, { gems, graves, trainee }) {
-    const [{ x, foot, width }] = rooms
+  #shine(layer, rooms, { gems, graves, trainee }, color) {
+    const [{ x, top, foot, width }] = rooms
     lanternlight(layer, x, foot - 14, width / 2, 0.45, 0.35)
+    if (color === 'w') box(layer, x - width / 2, top, width, foot - top, 'rgba(255,226,180,.4)')
     for (const { foot, scale, isHall, doors, isOnWay, stairs, x, top } of rooms) {
       for (const door of doors) {
         if (door.isOnWay) candlelight(layer, door.x, foot - 5 * scale, isHall ? 46 : 24 * scale, 0.95)
