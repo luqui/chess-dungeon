@@ -25,10 +25,10 @@ test('the bar is past the mark exactly if the edge is held, further the better i
   }
 })
 
-test('the arrow of the mistake is there until the first move, and the count is full once it is refuted', () => {
+test('the arrow of the mistake is there until the first move, and once it is refuted only the moves that it took are counted', () => {
   const duel = more => duelOf({ before: 0, evals: [300, 280, 290, 270, 260], hold: 150, held: 2, moves: MOVES, ...more })
   assert.deepEqual([duel({ held: 0, evals: [300] }).isOpening, duel().isOpening], [true, false])
-  assert.deepEqual([duel().count, duel({ isSunk: true }).count, duel({ done: true }).count], [2, 2, MOVES])
+  assert.deepEqual([{}, { isSunk: true }, { done: true }, { done: true, held: 1 }].map(more => duel(more).count), [['2/6', ' moves'], ['2/6', ' moves'], ['2', ' moves'], ['1', ' move']])
 })
 
 test('a move shows at once, before it is answered', () => {
