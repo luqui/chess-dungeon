@@ -15,7 +15,7 @@ const lineOf = trip => trip.history.map(h => h.uci)
 // Someone in the first hall, with loot dropped at the ends of some lines. The opponent would answer by `replies`, by
 // the lines before them, and else by whatever they are asked to. `sharp` are the lines to danger.
 async function seeker(drops, { color = 'w', replies = {}, sharp = [], bad = [] } = {}) {
-  const [dungeon, explorer] = [new Dungeon(new Quest(memoryStorage()), color, async (rating, line) => { const reply = replies[line.join(' ')]; return reply ? { [reply]: 1 } : {} }), new Explorer(memoryStorage(), none)]
+  const [dungeon, explorer] = [new Dungeon(new Quest(memoryStorage()), color, async () => ({})), new Explorer(memoryStorage(), none)]
   for (const line of drops) {
     const history = historyOf(line)
     explorer.record(color, history)

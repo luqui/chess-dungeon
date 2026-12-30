@@ -27,9 +27,8 @@ function scripted({ moves = {}, merits = {}, theory = [], sharp = [], winning = 
     grades: async line => ({ merits: Object.fromEntries(boardAt(at(...line)).moves({ verbose: true }).map(({ lan }) => [lan, merits[lan] ?? (moves[lan] < 0 ? 0 : 1)])), best: [better] }),
   }
 }
-// `options` are the likely replies after some lines, all as likely.
-function start({ replies = [], options = {}, color = 'w', storage = memoryStorage(), hearts, random, onMove, ahead, forgiving, ...script } = {}) {
-  const dungeon = new Dungeon(new Quest(storage), color, async (rating, line) => Object.fromEntries((options[line.join(' ')] ?? []).map(uci => [uci, 0.2])))
+function start({ replies = [], color = 'w', storage = memoryStorage(), hearts, random, onMove, ahead, forgiving, ...script } = {}) {
+  const dungeon = new Dungeon(new Quest(storage), color, async () => ({}))
   if (hearts) dungeon.quest.state.hearts = hearts
   const opponent = Array.isArray(replies) ? async () => replies.shift() : replies
   const trip = new Expedition({ analyst: scripted(script), dungeon, opponent, color, advantage: 200, ahead, forgiving, random, onMove })
@@ -180,7 +179,7 @@ test('ground that is dangerous to weak players can be safe for strong ones', asy
 
 test('a reply that was answered on an earlier trip is no ambush', async () => {
   const ambush = at('e2e4', 'c7c5')
-  const { trip, dungeon } = start({ replies: ['d7d5'], options: { e2e4: ['c7c5'] }, sharp: [ambush] })
+  const { trip, dungeon } = start({ replies: ['d7d5', 'c7c5'], sharp: [ambush] })
   dungeon.clear([{ from: START, uci: 'e2e4', key: at('e2e4') }, { from: at('e2e4'), uci: 'c7c5', key: ambush }])
   await turn(trip, 'e2e4')
   assert.equal(await climb(trip), 'over')
@@ -208,7 +207,7 @@ test('whoever walks stops in every hall, and the opponent waits for them there',
 test('whoever leaves a hall of the opponent may be ambushed, whichever way they go', async () => {
   const ambush = at('e2e4', 'c7c5')
   for (const leave of [trip => trip.back(), trip => trip.walk('e7e5')]) {
-    const { trip } = start({ replies: ['e7e5', 'c7c5'], options: { e2e4: ['c7c5'] }, sharp: [ambush] })
+    const { trip } = start({ replies: ['e7e5', 'c7c5'], sharp: [ambush] })
     await turn(trip, 'e2e4')
     await trip.back()
     assert.equal(await leave(trip), 'ambush')
@@ -220,56 +219,35 @@ test('whoever leaves a hall of the opponent may be ambushed, whichever way they 
   assert.equal(await trip.walk('e7e5'), 'good', 'another reply is no ambush if it is safe')
   assert.equal(trip.key, at('e2e4', 'e7e5'))
 
-  const black = start({ color: 'b', replies: ['e2e4'], options: { '': ['d2d4'] }, sharp: [at('d2d4')] }).trip
+  const black = start({ color: 'b', replies: ['e2e4', 'd2d4'], sharp: [at('d2d4')] }).trip
   await black.reply()
   assert.equal(await black.back(), 'ambush', 'the first hall is passed on the way to town')
 })
 
-test('who climbs must have answered every good reply that is likely and dangerous, and meets none of them twice', async () => {
-  const options = { e2e4: ['e7e5', 'c7c5', 'd7d5', 'a7a6', 'g7g5'] }
-  const threats = ['e7e5', 'c7c5', 'd7d5']
-  const orders = new Set()
-  for (let seed = 1; seed <= 12; seed++) {
-    const sharp = [...threats, 'g7g5', 'h7h5'].map(uci => at('e2e4', uci))
-    const { trip, dungeon } = start({ options, sharp, moves: { g7g5: -250 }, random: seeded(seed * 7919), replies: ['e7e5', ...Array(3).fill('b8c6')] })
-    await turn(trip, 'e2e4')
-    const met = ['e7e5']
-    for (;;) {
-      assert.equal(trip.isInDanger, true)
-      await turn(trip, 'g1f3')
-      assert.equal(dungeon.isCleared(at('e2e4', met.at(-1))), false, 'to get out is not yet to have answered it')
-      assert.equal(await climb(trip), 'back')
-      assert.deepEqual([trip.free, dungeon.isCleared(trip.key), dungeon.isCleared(at('e2e4'))], [true, true, false])
-      const result = await climb(trip)
-      if (result === 'over') break
-      assert.equal(result, 'ambush')
-      met.push(trip.history.at(-1).uci)
+test('who climbs is only stopped if the one reply that the opponent picks is a threat, however many there could be', async () => {
+  const threats = ['c7c5', 'd7d5', 'g7g5']
+  for (const isCleared of [false, true]) {
+    for (const reply of ['e7e5', 'a7a6', ...threats]) {
+      const picked = []
+      const { trip, dungeon } = start({
+        sharp: threats.map(uci => at('e2e4', uci)),
+        replies: async history => { picked.push(history.length); return picked.length === 1 ? 'e7e5' : reply },
+      })
+      const hall = [{ from: START, uci: 'e2e4', key: at('e2e4') }]
+      if (isCleared) dungeon.clear(hall)
+      await turn(trip, 'e2e4')
+      const isThreat = threats.includes(reply)
+      assert.equal(await climb(trip), isThreat ? 'ambush' : 'over', reply)
+      assert.deepEqual(picked, [1, 1], 'they pick once')
+      assert.equal(dungeon.isCleared(at('e2e4')), isCleared || !isThreat, 'a hall is cleared by getting up out of it')
+      assert.equal(trip.isInDanger, isThreat)
     }
-    assert.deepEqual([...met].sort(), [...threats].sort(), 'neither calm, bad nor rare replies count')
-    assert.deepEqual([trip.outcome.result, dungeon.isCleared(at('e2e4'))], ['home', true])
-    orders.add(met.join())
   }
-  assert.ok(orders.size > 1, 'they come in any order')
-})
-
-test('an answer with threats of its own is none until they are answered too', async () => {
-  const deep = ['e2e4', 'e7e5', 'g1f3']
-  const { trip, dungeon } = start({ options: { [deep.join(' ')]: ['b8c6', 'd7d6'] }, sharp: [at('e2e4', 'e7e5'), at(...deep, 'd7d6')], replies: ['e7e5', 'b8c6', 'a7a6'] })
-  await turn(trip, 'e2e4')
-  await turn(trip, 'g1f3')
-  assert.equal(await climb(trip), 'ambush')
-  assert.deepEqual([trip.key, dungeon.isCleared(at('e2e4', 'e7e5'))], [at(...deep, 'd7d6'), false])
-  await turn(trip, 'b1c3')
-  for (const uci of ['d7d6', 'e7e5']) {
-    assert.equal(await climb(trip), 'back')
-    assert.deepEqual([trip.history.at(-1).uci, dungeon.isCleared(trip.key)], [uci, true])
-  }
-  assert.equal(await climb(trip), 'over')
 })
 
 test('checkmate answers the danger above it', async () => {
   const line = 'e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7'.split(' ')
-  const { trip } = start({ replies: line.filter((_, i) => i % 2), sharp: [2, 4, 6].map(ply => at(...line.slice(0, ply))) })
+  const { trip } = start({ replies: async history => line[history.length], sharp: [2, 4, 6].map(ply => at(...line.slice(0, ply))) })
   for (const uci of ['e2e4', 'd1h5', 'f1c4']) await turn(trip, uci)
   await trip.play('h5f7')
   while (!trip.outcome) assert.ok(trip.free && ['back', 'over'].includes(await trip.back()))
@@ -427,7 +405,7 @@ test('each mistake is heard once, however often the trip is looked at while it h
 test('an ambush is heard on every way into it, and no other reply is', async () => {
   const sharp = [at('e2e4', 'c7c5')]
   const heardOn = async (reply, leave) => {
-    const { trip } = start({ replies: ['e7e5', reply], options: { e2e4: [reply] }, sharp })
+    const { trip } = start({ replies: ['e7e5', reply], sharp })
     await turn(trip, 'e2e4')
     await trip.back()
     const hear = listenTo(trip)
@@ -610,7 +588,7 @@ test('whatever happens on random trips, the rules hold', async () => {
       grades: async line => ({ merits: Object.fromEntries(legal(at(...line)).map(uci => [uci, pick([0, 1, 2, 3])])) }),
     }
     analyst.judge = analyst.confirm = async key => ({ best: 0, cp: pick([0, 0, 0, -60, -100, -250]), bestUci: legal(key)[0] })
-    const dungeon = new Dungeon(new Quest(storage), color, async (rating, line) => Object.fromEntries(legal(at(...line)).slice(0, 4).map(uci => [uci, 0.25])))
+    const dungeon = new Dungeon(new Quest(storage), color, async () => ({}))
     const banked = new Set()
     for (let n = 0; n < 6; n++) {
       let wasInDanger = false

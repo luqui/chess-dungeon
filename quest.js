@@ -39,7 +39,7 @@ export class Quest {
     //   { uci: merit }, `best` to those tied for best, and `gradedFor` to the strength that this holds for.
     this.state = {
       level: 1, spent: 0, best: 0, away: null, trip: [], journey: null, hearts: HEARTS, points: 0,
-      hoard: [], purse: [], graves: [], areHallsAnswered: true, sides: { w: untouched(), b: untouched() }, ...readSaved(storage),
+      hoard: [], purse: [], graves: [], sides: { w: untouched(), b: untouched() }, ...readSaved(storage),
     }
     for (const [color, side] of Object.entries(this.state.sides)) this.state.sides[color] = { ...untouched(), ...side }
     if (this.state.rules !== RULES) for (const side of Object.values(this.state.sides)) Object.assign(side, ungraded())

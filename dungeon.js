@@ -153,12 +153,6 @@ export class Dungeon {
     return { lost, elos: purse }
   }
 
-  // What the opponent is likely to answer at a place, however rarely the game gets there, as [{ uci, weight }].
-  async likelyReplies(history) {
-    const replies = await this.#replies(history.map(h => h.uci), positionAfter(history))
-    return replies.map(([uci, weight]) => ({ uci, weight }))
-  }
-
   // The opponent, as a style.
   style = async history => {
     const line = history.map(h => h.uci)

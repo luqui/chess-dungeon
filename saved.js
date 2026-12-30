@@ -8,19 +8,6 @@ export const KEYS = [KEY, ...COLORS.map(formerKey)]
 
 // What a Quest saved, in the form that it has now, or null. Every older form becomes the next one.
 export function readSaved(storage) {
-  const state = readElos(storage)
-  return state && !state.areHallsAnswered ? unanswered(state) : state
-}
-
-// Halls of the opponent used to be cleared by passing through them, with no regard to other replies.
-function unanswered(state) {
-  for (const [color, { rooms }] of Object.entries(state.sides ?? {})) {
-    for (const [key, room] of Object.entries(rooms)) if (turnOf(key) !== color) room.cleared = false
-  }
-  return { ...state, areHallsAnswered: true }
-}
-
-function readElos(storage) {
   const saved = JSON.parse(storage.getItem(KEY) ?? 'null')
   if (saved?.hoard) return saved
   if (!saved && !COLORS.some(color => storage.getItem(formerKey(color)))) return null

@@ -226,16 +226,6 @@ test('progress from when rooms held loot keeps its level, its rating and its pil
   }
 })
 
-test('halls of the opponent that were cleared by passing through are not any more, but the rooms of the trainee stay', () => {
-  const line = ['e2e4', 'a7a6', 'd2d3']
-  const dungeon = dungeonOf()
-  clearWay(dungeon, historyOf(line))
-  dungeon.quest.goHome()
-  const { areHallsAnswered, ...older } = dungeon.quest.state
-  const cleared = state => { const it = dungeonOf(memoryStorage({ 'openings-dungeon': JSON.stringify(state) })); return line.map((_, i) => it.isCleared(after(line.slice(0, i + 1)))) }
-  assert.deepEqual([cleared(older), cleared(dungeon.quest.state)], [[false, true, false], [true, true, true]])
-})
-
 test('levels never run out', () => {
   const levels = [1, 5, 9, 10, 30].map(levelInfo)
   assert.ok(levels.every(l => l.name))

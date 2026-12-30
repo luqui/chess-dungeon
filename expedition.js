@@ -2,7 +2,6 @@ import { applyUci, boardAt, other, turnOf, winPercent } from './book.js'
 import { MATE_CP } from './engine.js'
 import { endangers, givesAway } from './judgement.js'
 import { Line } from './line.js'
-import { pickWeighted } from './opponent.js'
 import { Refutation, isPunishable } from './refutation.js'
 
 // The chance that players of the trainee's strength go wrong, from which ground is unstable.
@@ -16,12 +15,10 @@ const RISKY = 0.05
 //   The trainee is then `free` to go back. Elsewhere they must play on.
 // - Unstable ground that is not cleared is danger. The trainee `isInDanger` until they are known to stand elsewhere.
 // - A cleared room is safe from then on. Stable ground is cleared by reaching it. A hall where the opponent
-//   is to move is cleared once every threat there is answered: every good reply, likely for their
-//   level, that leads to unstable ground. Unstable ground is cleared once the trainee has a move there to a cleared hall.
+//   is to move is cleared by getting up out of it. Unstable ground is cleared once the trainee has a move there to a cleared hall.
 // - The trainee may also walk by one move at a time, up or down. While they are `isWalking`, the
-//   opponent waits. They only get up out of a hall of the opponent once it is cleared. Until then the opponent plays
-//   one of the threats that are left, which is an ambush. On the way down the opponent may choose another reply than
-//   the trainee walks by, and that is an ambush if it leads to unstable ground that is not cleared.
+//   opponent waits. Whenever they walk out of a hall of the opponent, even a cleared one, that one picks a reply.
+//   It is an ambush if it is not the one that the trainee walks by, and leads to unstable ground that is not cleared.
 // - A move that gives away `advantage` is a mistake, unless it is in the book or was graded as good. It
 //   costs a heart, and the trainee must refute it (`recovery`) to take it back. Each slip in
 //   the refutation costs another heart, and is taken back at once. So does losing the edge by weak moves, which the trainee takes back.
@@ -127,44 +124,32 @@ export class Expedition {
     if (!this.free) throw new Error('there is no way back from here')
     const { line, dungeon } = this
     Object.assign(this, { refuted: null, isWalking: true })
-    const ambush = await this.#clearHall()
+    const ambush = await this.#leaveHall()
     if (ambush) return ambush
     if (turnOf(this.key) !== this.color) dungeon.clear(this.history.slice(0, -1))
     line.rewind(line.length - 1)
     this.footing = null
-    if (!line.length) return await this.#clearHall() ?? this.#goHome('walk')
+    if (!line.length) return await this.#leaveHall() ?? this.#goHome('walk')
     this.#save()
     await this.arrive()
     return 'back'
   }
 
-  // Lets the opponent stop someone who leaves by the move `uci`. Resolves to 'ambush', 'over' or null.
-  async #ambush(uci) {
+  // Lets the opponent stop someone who leaves by the move `uci`, or upwards. Resolves to 'ambush', 'over' or null.
+  async #ambush(uci = null) {
     const reply = await this.opponent(this.history, this.random)
-    return reply === uci || !await this.#isDangerous(reply) ? null : this.#spring(reply)
-  }
-
-  // Clears a hall of the opponent, unless there is a threat left, which they play. Resolves as #ambush() does.
-  async #clearHall() {
-    if (!this.theirTurn || this.dungeon.isCleared(this.key)) return null
-    const left = await this.dungeon.likelyReplies(this.history)
-    while (left.length) {
-      const reply = pickWeighted(left, ({ weight }) => weight, this.random)
-      if (await this.#isThreat(reply.uci)) return this.#spring(reply.uci)
-      left.splice(left.indexOf(reply), 1)
-    }
-    this.dungeon.clear(this.history)
-    return null
-  }
-
-  async #isThreat(reply) {
-    return await this.#isDangerous(reply) && !this.#isMistake(await this.analyst.judge(this.key, reply))
-  }
-
-  async #spring(reply) {
+    if (reply === uci || !await this.#isDangerous(reply)) return null
     if (await this.#meet(reply) === 'over') return 'over'
     this.ambushes++
     return 'ambush'
+  }
+
+  // Clears a hall of the opponent by getting up out of it, unless they ambush the trainee. Resolves as #ambush() does.
+  async #leaveHall() {
+    if (!this.theirTurn) return null
+    const ambush = await this.#ambush()
+    if (!ambush) this.dungeon.clear(this.history)
+    return ambush
   }
 
   async takePortal() {
