@@ -160,7 +160,7 @@ export class HallsView {
   }
 
   // Whether a door of the hall where the trainee is leads to dropped loot.
-  get marksLoot() { return this.halls.at(this.#shown.line).doors.some(door => door.depthOfGrave) }
+  get marksLoot() { return this.halls.at(this.#shown.line).doors.some(door => door.dropped) }
 
   // Takes the trainee to the next door, to the right if `direction` is 1 or to the left if it is -1. Returns the step by it, as `facing`.
   sidle(direction) {
@@ -521,8 +521,8 @@ export class HallsView {
       else if (door.isOpen) write(context, door.san, door.x, y, { size: 18, room: door.width - 1, color: isWay(door.uci) ? COLORS.way : isHere ? COLORS.here : COLORS.past })
       else write(context, door.isHidden ? '?' : door.san, door.x, y, { size: door.isHidden ? 19 : 18, room: door.width - 1, color: isHere ? COLORS.shut : COLORS.shutPast })
       const isPointedAt = isPlace && this.#highlight?.uci === door.uci
-      const isToLoot = isPointedAt && !!this.#highlight.depthOfGrave
-      if (door.depthOfGrave && presence) this.#drawGrave(door.x, door.foot - DOOR.height, door.depthOfGrave, presence, isToLoot)
+      const isToLoot = isPointedAt && !!this.#highlight.dropped
+      if (door.dropped && presence) this.#drawGrave(door.x, door.foot - DOOR.height, door.dropped, presence, isToLoot)
       if (isPointedAt && !isToLoot) this.#outline(door.x, door.foot, door.width)
     }
     const portal = this.halls.portalOf(hall.line)
@@ -573,9 +573,9 @@ export class HallsView {
     drawLoot(context, DIAMOND, x, foot - 7, 13)
   }
 
-  // Marks the way down to loot that was dropped `depth` levels below, over a door whose top is at a place. It grows, and its arrow
+  // Marks the way down to `count` elos that were dropped below, over a door whose top is at a place. It grows, and its arrow
   // runs down through the door, while the trainee points at it.
-  #drawGrave(x, top, depth, alpha, isLit) {
+  #drawGrave(x, top, count, alpha, isLit) {
     const { context } = this
     const y = top - HEAP.above + 2.5 * Math.sin(this.#clock * 2.5)
     context.save()
@@ -586,7 +586,7 @@ export class HallsView {
     drawHeap(context, x, y - 3, isLit ? 27 : 19)
     const run = isLit ? (this.#clock * 14) % 11 : 0
     for (let i = 0; i < (isLit ? 5 : 1); i++) arrow(context, x, y + 12 + 11 * i + run, isLit ? 6 : 4.5)
-    write(context, String(depth), x, y - 5, { size: isLit ? 27 : 22, color: '#fff3d2', outline: 'rgba(12,6,2,.95)' })
+    write(context, String(count), x, y - 5, { size: isLit ? 27 : 22, color: '#fff3d2', outline: 'rgba(12,6,2,.95)' })
     context.restore()
   }
 

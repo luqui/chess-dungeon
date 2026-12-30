@@ -97,7 +97,7 @@ test('wherever loot lies, they come to it or to the first hall with two ways', a
     const { trip, castle, go, dungeon } = await seeker(drops, { color })
     const before = dungeon.graves.length
     await go(drops[0][0])
-    const marked = castle().doors(lineOf(trip)).filter(d => d.depthOfGrave)
+    const marked = castle().doors(lineOf(trip)).filter(d => d.dropped)
     if (trip.reclaimed) assert.ok(dungeon.graves.length < before)
     else assert.ok(marked.length > 1, `seed ${seed}: ${lineOf(trip)}`)
     seen[trip.reclaimed ? 'loot' : 'fork']++

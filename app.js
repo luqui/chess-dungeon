@@ -492,7 +492,7 @@ function drawWays() {
   const isOnWay = isOnLongWalk()
   const isFree = !!dungeon && game.free && !isOnWay
   $('back').hidden = !isFree
-  $('back').textContent = climb(game.hallsToTown)
+  $('back').textContent = climb
   $('yield').hidden = isOnWay || !mayYield()
   $('portal').hidden = !isFree || !game.footing?.portal
   $('halt').hidden = !isOnWay || !!game.outcome
@@ -640,7 +640,7 @@ function preview(step) {
   if (step.back) return say(game.hallsToTown === 1 ? pointing.home : pointing.back)
   const { san } = applyUci(key, step.uci)
   if (dungeon.refuted(key).includes(step.uci)) return say(pointing.refuted(san))
-  if (step.depthOfGrave) return say(pointing.loot(step.depthOfGrave))
+  if (step.dropped) return say(pointing.loot(step.dropped))
   const isCleared = dungeon.isCleared(keys.at(-1))
   say(game.myTurn ? pointing.move(san, isCleared) : pointing.reply(san, isCleared))
 }
@@ -694,7 +694,7 @@ function travel(step) {
   if (previewed) render()
   hallsView.highlight(null)
   if (step.portal) takePortal()
-  else if (step.depthOfGrave) goToLoot(step.uci)
+  else if (step.dropped) goToLoot(step.uci)
   else if (step.uci) run(() => walkThrough(step.uci))
   else if (game.free) goBack()
 }
@@ -703,7 +703,7 @@ const pointedAt = (x, y) => (mayTravel() ? hallsView.stepAt(x, y) : null)
 
 const pointer = watchPointer($('explored'), {
   targetAt: pointedAt,
-  same: (a, b) => a?.uci === b?.uci && a?.back === b?.back && a?.portal === b?.portal && a?.fog === b?.fog && a?.isBrilliant === b?.isBrilliant && a?.depthOfGrave === b?.depthOfGrave,
+  same: (a, b) => a?.uci === b?.uci && a?.back === b?.back && a?.portal === b?.portal && a?.fog === b?.fog && a?.isBrilliant === b?.isBrilliant && a?.dropped === b?.dropped,
   preview, act: travel,
 })
 

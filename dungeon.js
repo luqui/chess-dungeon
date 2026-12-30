@@ -31,11 +31,11 @@ export class Dungeon {
     return this.quest.state.graves.filter(({ color }) => color === this.color)
       .map(({ line, elos }) => ({ line, loot: elos, count: elos.length }))
   }
-  // The places on the way to graves, mapped to how many moves away the nearest is.
+  // The places on the way to graves, mapped to how many elos lie there or beyond.
   get waysToGraves() {
     const ways = new Map()
-    for (const { line } of this.graves) {
-      keysAlong(line).forEach((key, i) => ways.set(key, Math.min(ways.get(key) ?? Infinity, line.length - 1 - i)))
+    for (const { line, count } of this.graves) {
+      for (const key of new Set(keysAlong(line))) ways.set(key, (ways.get(key) ?? 0) + count)
     }
     return ways
   }

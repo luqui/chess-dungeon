@@ -123,11 +123,11 @@ export class Halls {
   }
 
   // What pointing at a place means to someone in a hall: a door, as { uci }, or as { fog: true, isBrilliant } if its move is hidden,
-  // the portal, as { portal: true }, or the way back, as { back: true }. The heap over a door that is not hidden is { uci, depthOfGrave }, which leads all the way down to the loot. Everything else above the hall is the way back, and so is its stair.
+  // the portal, as { portal: true }, or the way back, as { back: true }. The heap over a door that is not hidden is { uci, dropped }, which leads all the way down to the loot. Everything else above the hall is the way back, and so is its stair.
   stepAt(line, { x, y }) {
     const { half, doors, bay, ...hall } = this.at(line)
     const back = { back: true }
-    const marked = doors.find(door => door.depthOfGrave && Math.abs(door.x - x) <= Math.min(HEAP.reach, door.width / 2 + GAP / 2) &&
+    const marked = doors.find(door => door.dropped && Math.abs(door.x - x) <= Math.min(HEAP.reach, door.width / 2 + GAP / 2) &&
       Math.abs(door.foot - DOOR.height - HEAP.above - y) <= HEAP.reach)
     if (marked) return this.stepToLoot(marked)
     if (y < hall.y - WALL - RISE) return back
@@ -142,7 +142,7 @@ export class Halls {
 
   stepToLoot(door) {
     const step = this.stepBy(door)
-    return step.fog ? step : { ...step, depthOfGrave: door.depthOfGrave }
+    return step.fog ? step : { ...step, dropped: door.dropped }
   }
 
   // What it means to go through a door, or the portal.

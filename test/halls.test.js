@@ -89,12 +89,12 @@ test('every door can be entered, unless its move is still to be found', () => {
 })
 
 test('the heap over a door leads all the way down to the loot, unless the door is shut', () => {
-  const doorsOf = () => [{ uci: 'e2e4', isOpen: true, depthOfGrave: 5 }, { uci: 'd2d4', isHidden: true, depthOfGrave: 3 }, { uci: 'c2c4', isOpen: true, depthOfGrave: null }]
+  const doorsOf = () => [{ uci: 'e2e4', isOpen: true, dropped: 5 }, { uci: 'd2d4', isHidden: true, dropped: 3 }, { uci: 'c2c4', isOpen: true, dropped: null }]
   for (const line of [[], ['e2e4']]) {
     const halls = new Halls(doorsOf, [['e2e4']])
     const pointAt = height => halls.at(line).doors.map(({ x, foot }) => halls.stepAt(line, { x, y: foot + height }))
     const [open, shut, unmarked] = pointAt(-DOOR.height - HEAP.above)
-    assert.deepEqual([open, shut, unmarked?.depthOfGrave], [{ uci: 'e2e4', depthOfGrave: 5 }, { fog: true, isBrilliant: false }, undefined])
+    assert.deepEqual([open, shut, unmarked?.dropped], [{ uci: 'e2e4', dropped: 5 }, { fog: true, isBrilliant: false }, undefined])
     assert.deepEqual(pointAt(-10), [{ uci: 'e2e4' }, { fog: true, isBrilliant: false }, { uci: 'c2c4' }])
   }
 })

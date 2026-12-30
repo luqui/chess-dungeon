@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { MATE_CP } from '../engine.js'
 import { LEVELS, levelInfo } from '../levels.js'
-import { achieved, captions, ceremony, ending, gate, news, hints, noteOnMove, opening, pointing, remarks, standing } from '../voice.js'
+import { achieved, captions, ceremony, climb, ending, gate, news, hints, noteOnMove, opening, pointing, remarks, standing } from '../voice.js'
 import { evalFor, isPictured, limitFor, moveText, textOf } from '../wording.js'
 import { at } from './fixture.js'
 
@@ -92,7 +92,7 @@ test('all that is said is short, plain and in one style', () => {
     ...[0, 1].map(held => standing(refuting({ held, hint: 'd7d5' }), true)),
     ...Object.values(standings).map(game => standing({ ...game, side: 'w', color: 'w' }, true)),
     remarks.ambush({ color: 'b', san: 'c5' }), remarks.reclaimed, remarks.repaired('Nf3', 'h3'), remarks.same('h3'), remarks.held('Nxe5'), remarks.hurt(null), remarks.hurt(3), remarks.slip('Nxe5'),
-    pointing.home, pointing.portal, pointing.back, pointing.fog(true), pointing.fog(false), pointing.reply('Nf3', true), pointing.reply('Nf3', false), pointing.stuck, pointing.move('Nf3', true), pointing.move('Nf3', false), pointing.refuted('Nf3'), pointing.loot(1), pointing.loot(4),
+    climb, pointing.home, pointing.portal, pointing.back, pointing.fog(true), pointing.fog(false), pointing.reply('Nf3', true), pointing.reply('Nf3', false), pointing.stuck, pointing.move('Nf3', true), pointing.move('Nf3', false), pointing.refuted('Nf3'), pointing.loot(1), pointing.loot(4),
     ...['died', 'won', 'drawn', 'lost'].map(result => ending({ result, cp: 200, lost: 12 }, { side: 'w', key: at('e2e4') })),
     ...[{ seen: 0, isTheory: true }, { seen: 3, isTheory: true }, { isTheory: false }, { isTheory: true, cost: [20, -130] },
       ...[1, 2, 3].flatMap(merit => [{ isTheory: true, earned: { merit, count: 1 } }, { isTheory: false, earned: { merit, count: merit } }, { isTheory: false, earned: { merit, times: 3, count: 3 * merit } }])]

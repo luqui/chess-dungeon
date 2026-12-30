@@ -30,10 +30,10 @@ export class Castle {
 
   found(key) { return Object.keys(this.explorer.edges(this.color)[key] ?? {}) }
 
-  // The doors of the hall at the end of a line, from left to right, as { uci, san, key, isOpen, isRefuted, isHidden, isCleared, loot, depthOfGrave, isAddition }.
+  // The doors of the hall at the end of a line, from left to right, as { uci, san, key, isOpen, isRefuted, isHidden, isCleared, loot, dropped, isAddition }.
   // - `isHidden` marks a move that the trainee is to find.
   // - `loot` is the merit that the move would be paid for now, or 0. Replies are never paid for.
-  // - `depthOfGrave` tells how many levels below this hall the nearest dropped loot lies that way, or is null.
+  // - `dropped` tells how many elos were dropped that way in all.
   // - `isAddition` marks a door that the hall got after it was first seen. They come last, in turn.
   // The `taken` moves are open too, even if they were not recorded yet.
   doors(line, taken = []) {
@@ -50,7 +50,7 @@ export class Castle {
       const isOpen = found.includes(uci)
       const isRefuted = refuted.includes(uci)
       const order = orderOf(key, uci, seen)
-      return { uci, san, key: next, isOpen, isRefuted, isHidden: isMine && !isOpen && !isRefuted, isCleared: isOpen && this.dungeon.isCleared(next), loot: offers[uci] ?? 0, depthOfGrave: this.waysToGraves.has(next) ? this.waysToGraves.get(next) + 1 : null, isAddition: order >= 1, order }
+      return { uci, san, key: next, isOpen, isRefuted, isHidden: isMine && !isOpen && !isRefuted, isCleared: isOpen && this.dungeon.isCleared(next), loot: offers[uci] ?? 0, dropped: this.waysToGraves.get(next) ?? 0, isAddition: order >= 1, order }
     }).sort((a, b) => a.order - b.order)
   }
 
@@ -64,7 +64,7 @@ export class Castle {
   // The only move from the hall at the end of a line that leads to dropped loot, or null if there are none or several, or
   // if the trainee should not go there unasked.
   towardLoot(line) {
-    const [door, ...others] = this.doors(line).filter(d => d.depthOfGrave)
+    const [door, ...others] = this.doors(line).filter(d => d.dropped)
     if (!door || others.length || !door.isOpen || door.isRefuted) return null
     return door.uci
   }

@@ -71,7 +71,7 @@ export const remarks = {
   failure: message => ({ title: 'Error', tone: 'bad', detail: message }),
 }
 
-export const climb = halls => `Climb to town \u00b7 ${halls}`
+export const climb = 'Climb back to town'
 
 const beyond = isCleared => pictured(isCleared ? 'You have cleared this room.' : 'You have not cleared this room.')
 
@@ -82,7 +82,7 @@ export const pointing = {
   move: (san, isCleared) => ({ title: `Play ${san}`, detail: beyond(isCleared), tone: '' }),
   reply: (san, isCleared) => ({ title: `Follow ${san}`, detail: beyond(isCleared), tone: '' }),
   refuted: san => ({ title: `Play ${san}`, detail: 'You have refuted this move. It costs a heart again.', tone: 'bad' }),
-  loot: depth => ({ title: 'To your elos', detail: pictured(`Go down ${plural(depth, 'level')}. You stop where the way parts, or if you are caught.`), tone: '' }),
+  loot: count => ({ title: `To your ${elos(count)}`, detail: pictured('You stop where the way parts, or if you are caught.'), tone: '' }),
   fog: isBrilliant => ({ title: 'Shut door', detail: isBrilliant ? 'There is a brilliant move to find in this position.' : 'Find the move on the board.', tone: '' }),
   stuck: { title: 'Danger', detail: "You can't go up until you reach a safe position.", tone: 'bad' },
 }

@@ -207,7 +207,7 @@ test('each refuted move has a door that is marked, and refuting changes nothing 
   }
 })
 
-test('each door that leads to dropped loot tells how many levels down the nearest is, and no other does', async () => {
+test('each door that leads to dropped loot tells how many elos lie that way in all, and no other does', async () => {
   const { castle: before, dungeon, explorer } = walker(5, 10)
   const line = ['e2e4', 'c7c5', 'g1f3', 'd7d6']
   const history = historyOf(line)
@@ -217,14 +217,16 @@ test('each door that leads to dropped loot tells how many levels down the neares
   dungeon.reach(history)
   await dungeon.die(history)
   const castle = new before.constructor({ ...before, dungeon, explorer })
+  const [{ count }] = dungeon.graves
   for (let ply = 0; ply <= line.length; ply++) {
-    const expected = ply < line.length ? [[line[ply], line.length - ply]] : []
-    assert.deepEqual(castle.doors(line.slice(0, ply)).filter(d => d.depthOfGrave).map(d => [d.uci, d.depthOfGrave]), expected)
+    const expected = ply < line.length ? [[line[ply], count]] : []
+    assert.deepEqual(castle.doors(line.slice(0, ply)).filter(d => d.dropped).map(d => [d.uci, d.dropped]), expected)
   }
   dungeon.appraise(at('e2e4', 'c7c5'), { merits: { d2d4: GREAT } })
   dungeon.earn(history.slice(0, 2), 'd2d4')
   await dungeon.die(history.slice(0, 2))
+  const more = dungeon.graves[1].count
   const both = new before.constructor({ ...before, dungeon, explorer })
-  assert.deepEqual([0, 1, 2, 3].map(ply => both.doors(line.slice(0, ply)).find(d => d.uci === line[ply]).depthOfGrave), [2, 1, 2, 1])
+  assert.deepEqual([0, 1, 2, 3].map(ply => both.doors(line.slice(0, ply)).find(d => d.uci === line[ply]).dropped), [count + more, count + more, count, count])
   assert.ok(castle.doors([]).length > 1)
 })
