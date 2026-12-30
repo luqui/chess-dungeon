@@ -4,6 +4,8 @@ import { BRILLIANT } from './merit.js'
 
 // The most that a picture is high.
 export const TALLEST = 420
+// The least height that the rows of a deep castle fit in at full size.
+const LEAST = 330
 const MARGIN = 6
 const BOTTOM = 14
 const HALL = { wall: 50, foot: 66, pitch: 80, dip: 16, least: 44, margin: 60, perDoor: 34 }
@@ -104,7 +106,7 @@ function ratioFor(count, most) {
 // in the same order from left to right as their doors, so that no stairs cross. Where there was no choice, many halls
 // are one room. If it is still too deep for `TALLEST`, the lower rows get smaller and smaller.
 //
-// `nodes` are from explored(), `way` is the key of the hall to mark the way to, if any, `nameOf(key)` gives the name of
+// `tallest` is the most that this one is high. `nodes` are from explored(), `way` is the key of the hall to mark the way to, if any, `nameOf(key)` gives the name of
 // an opening, and `widthOf(text, size)` the width of its sign. Returns { width, height, rooms, placeOf }.
 // - A room is { nodes, row, depth, scale, x, width, top, foot, sign, isOnWay, isHall, doors, stairs }. Its `nodes` have
 //   the halls that are one as `members`. Small rooms next to each other
@@ -112,14 +114,14 @@ function ratioFor(count, most) {
 // - Its `doors` are { x, width, nodes, isOnWay }, and `isRefuted` in halls. A shut one has no `nodes`. In small rooms several halls may share a door.
 // - Its `stairs` come down from { x, y, width }.
 // - `placeOf(key)` is the room that a hall is part of.
-export function layoutWarren(nodes, { width, way = null, nameOf, widthOf }) {
+export function layoutWarren(nodes, { width, tallest = TALLEST, way = null, nameOf, widthOf }) {
   const onWay = new Set()
   for (let node = nodes.get(way); node; node = node.parent) onWay.add(node)
   const isOnWay = ({ members }) => members.some(node => onWay.has(node))
   const signs = signsOf(nodes, nameOf, node => onWay.has(node))
   const signOf = ({ members }) => signs.get(members.find(node => signs.has(node))) ?? null
   const root = joined(nodes.get(START))
-  const space = TALLEST - BOTTOM - HALL.foot - 2 * HALL.pitch - ROOM.wave - ROOM.dip
+  const space = tallest - BOTTOM - HALL.foot - 2 * HALL.pitch - ROOM.wave - ROOM.dip
   const ratio = ratioFor(rowsOf(root) - 3, space / (ROOM.pitch + SIGN.pitch))
   const scaleAt = row => ratio ** Math.max(0, row - 2)
   const rooms = [hallOf(root, { x: width / 2, y: 0, width: 34 }, width / 2, width - 2 * MARGIN, HALL.foot)]
@@ -226,5 +228,18 @@ export function layoutWarren(nodes, { width, way = null, nameOf, widthOf }) {
       x: room.x + (i - (count - 1) / 2) * DOOR.room, width: 4, nodes, isOnWay: nodes.some(isOnWay),
     }))
     return { ...room, foot, top: foot - room.scale * (ROOM.wall + (room.sign ? SIGN.height : 0)), doors }
+  }
+}
+
+// The layout of a castle in a picture of a given `height`, as { zoom, ...layout }. It is drawn `zoom` times as large as
+// it is laid out, which is less than 1 where the castle has no space at full size.
+export function fitWarren(nodes, { width, height, ...options }) {
+  const natural = layoutWarren(nodes, { ...options, width })
+  if (natural.height <= height) return { zoom: 1, ...natural }
+  for (let zoom = 1; ;) {
+    const tallest = Math.min(TALLEST, Math.max(LEAST, height / zoom))
+    const layout = layoutWarren(nodes, { ...options, width: width / zoom, tallest })
+    if (layout.height * zoom <= height + 1e-6) return { zoom, ...layout }
+    zoom = Math.min(zoom * 0.98, height / layout.height)
   }
 }

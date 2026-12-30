@@ -8,8 +8,13 @@ MIN_GAMES ?= 100
 NODES ?= 300000
 WORK ?= build/work
 
-test:
+test: test-game test-tree
+
+test-game: apps/node_modules
+	cd apps && npx playwright install chromium-headless-shell
 	npm test --silent
+
+test-tree:
 	cd build/tree && cargo test --release --quiet
 
 book: $(WORK)/evals.done
@@ -63,4 +68,4 @@ screenshots: web apps/node_modules
 icons:
 	uv run build/icons.py
 
-.PHONY: test book maia web apps android phone ios icons screenshots
+.PHONY: test test-game test-tree book maia web apps android phone ios icons screenshots

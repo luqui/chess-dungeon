@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { TALLEST, arrange, explored, layoutWarren } from '../warren.js'
+import { TALLEST, arrange, explored, fitWarren, layoutWarren } from '../warren.js'
 import { boardAt, turnOf } from '../book.js'
 import { at, seeded } from './fixture.js'
 import { book, walker } from './walker.js'
@@ -24,6 +24,16 @@ test('every hall that was found is in the picture once, and lower the deeper it 
       assert.ok(room.x - room.width / 2 >= 0 && room.x + room.width / 2 <= width + 1e-6 && room.foot < height, name)
       for (const door of room.doors) assert.ok(Math.abs(door.x - room.x) + door.width / 2 <= room.width / 2 + 1e-6, `${name}: doors are in the wall`)
     }
+  }
+})
+
+test('a castle fits in a picture of any height, and is as large as it can be there', () => {
+  for (const { name, nodes, way, width, height: natural } of warrens) for (const height of [40, 75, 130, 200, 290, 350, TALLEST]) {
+    const { zoom, rooms, ...layout } = fitWarren(nodes, { width, height, way, nameOf, widthOf })
+    assert.ok(layout.height * zoom <= height + 1e-6 && Math.abs(layout.width * zoom - width) < 1e-6, `${name}, ${height}`)
+    assert.equal(new Set(rooms.flatMap(room => room.nodes.flatMap(node => node.members))).size, nodes.size)
+    if (natural <= height) assert.deepEqual([zoom, layout.height], [1, natural])
+    else assert.ok(layout.height * zoom > height * 0.8, `${name}, ${height}: ${layout.height * zoom} is used`)
   }
 })
 

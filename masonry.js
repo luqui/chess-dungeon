@@ -33,6 +33,9 @@ export const loadMasonry = () => Promise.allSettled([
   }),
 ])
 
+// The brick of a colour.
+export const brickOf = color => ARCHES[color === 'w' ? 0 : 1].name
+
 export const lettering = size => `600 ${size}px ${FONT}`
 
 // The stone around the doors of a hall is pale where White is to move, and dark where Black is.
