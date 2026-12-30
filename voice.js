@@ -157,7 +157,7 @@ export const hints = {
   heart: 'You made a mistake and lost a heart. If you lose them all, you drop your elos and wake up in town.',
   battle: 'This is a battle \u2014 show how your opponent would punish your mistake to win the battle.',
   multiplier: 'Your multiplier went up, so good moves earn more elos. It resets when you go back to town.',
-  stumble: 'Your mistake lowered your multiplier. Good moves raise it again.',
+  stumble: 'Your mistake lowered your multiplier.',
   portal: 'You are winning. The portal takes you and your elos straight to town.',
   lantern: 'Your lantern burns low when you are losing. Climb to a better place to brighten it.',
   death: 'Your elos lie where you fell. Go back there to pick them up.',
