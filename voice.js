@@ -1,7 +1,7 @@
 import { boardAt, other } from './book.js'
 import { isLow, isOut } from './flame.js'
 import { BRILLIANT, GOOD, GREAT } from './merit.js'
-import { colorName, evalFor, limitFor, pictured, plural } from './wording.js'
+import { colorName, evalFor, ownEval, pictured, plural } from './wording.js'
 
 // Everything that the game says. A `title` names the state of play. A `detail` gives the
 // facts of it, or what to do. A `note` is about the last move. Evals are White's. What the picture shows is `pictured`.
@@ -22,7 +22,7 @@ export function standing(game) {
   const { color, side, recovery, refuted, footing, free, history, stands } = game
   if (recovery?.done) {
     const { san, held, evals } = recovery
-    return { title: 'Refuted', tone: 'good', detail: pictured(`${san} was a mistake. After ${plural(held, 'move')} it is still ${evalFor(side, evals.at(-1))}.`) }
+    return { title: 'Refuted', tone: 'good', detail: pictured(`${san} was a mistake. After ${plural(held, 'move')} ${colorName(side)} still has ${ownEval(evals.at(-1))}.`) }
   }
   if (recovery?.isSunk) {
     return { title: 'Advantage lost', tone: 'bad', detail: pictured('Your moves gave too much away. Go back and find a better one.') }
@@ -30,7 +30,7 @@ export function standing(game) {
   if (recovery) {
     const { san, best, cp, hold, held, hint } = recovery
     const cause = held ? '' : `It took you from ${drop(color, best, cp)}. `
-    return { title: `Refute ${san}`, tone: 'bad', detail: pictured(`${cause}Play ${colorName(side)} and ${hint ? 'follow the arrow. This move is hard to find' : `stay ${limitFor(side, hold)}`}.`) }
+    return { title: `Refute ${san}`, tone: 'bad', detail: pictured(`${cause}Play ${colorName(side)} and ${hint ? 'follow the arrow. This move is hard to find' : `stay above ${ownEval(hold)}`}.`) }
   }
   if (refuted) return { title: 'Try again', tone: '', detail: pictured(`Find a better move than ${refuted.san}.`) }
   if (game.theirTurn && game.isWalking) return { title: `${colorName(other(color))} to move`, tone: '', detail: pictured('Take a door, move their pieces, or let them choose.') }
@@ -81,7 +81,7 @@ export const pointing = {
 }
 
 export const captions = {
-  duel: (from, to, held, all) => `The mistake went from ${from} to ${to}, moves held: ${held} of ${all}`,
+  duel: (here, limit, held, all) => `Eval ${here}, to be kept above ${limit}, moves held: ${held} of ${all}`,
   progress: ({ home, goal }) => `${home} of ${goal} elos`,
   hearts: (left, all) => `Hearts: ${left} of ${all}`,
   multiplier: times,

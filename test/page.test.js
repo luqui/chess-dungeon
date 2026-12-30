@@ -17,6 +17,12 @@ const NEWS = {
   home: { title: '12 elos brought home', tone: 'good', badges: [RECORD], detail: 'Through the portal, at +2.5.' },
   died: { title: '12 elos dropped', tone: 'bad', badges: [], detail: 'After 13. Nbxd4 in the Nimzowitsch-Larsen Attack.' },
 }
+const DUELS = {
+  opening: { side: 'b', before: -20, evals: [620], hold: 150, held: 0 },
+  sunk: { side: 'w', before: -30, evals: [300, 280, 290, 60, 40], hold: 150, held: 2, isSunk: true },
+  behind: { side: 'b', before: -500, evals: [-150, -140, -390], hold: -260, held: 1, isSunk: true },
+  mate: { side: 'w', before: 0, evals: [400, 100000], hold: 150, held: 1, done: true },
+}
 // Where pictures of the pages go, if anywhere.
 const { PICTURES } = process.env
 
@@ -143,6 +149,44 @@ describe('the page', { concurrency: true }, () => {
       }
     }
     await Promise.all(SIZES.map(visitAll))
+    await context.close()
+  })
+  test('a battle has its bar, and the arrows in the middle below it, on any screen', async () => {
+    const context = await browser.newContext({ deviceScaleFactor: PICTURES ? 2 : 1, reducedMotion: 'reduce' })
+    await context.addInitScript(([entries, met]) => {
+      entries.forEach(entry => localStorage.setItem(...entry))
+      localStorage.setItem('openings-hints', met)
+    }, [onTrip(), JSON.stringify(HINTS)])
+    const page = await context.newPage()
+    await page.goto(site.url)
+    await page.locator('body.dungeon:not(.thinking)').waitFor()
+    for (const [width, height] of SIZES) for (const [name, duel] of Object.entries(DUELS)) {
+      await page.setViewportSize({ width, height })
+      const places = await page.evaluate(async duel => {
+        const { drawDuel } = await import('./duelview.js')
+        // The page draws itself anew when its size changes.
+        for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
+        document.body.classList.add('duel', 'stepping')
+        document.getElementById('clearing').hidden = true
+        document.getElementById('duel').hidden = false
+        drawDuel(document.getElementById('duel'), { moves: 6, ...duel })
+        return ['#panel', '#duel', '#duel .held', '#duel .eval', '#duel .balance', '#duel .even', '#duel .mark', '[data-key="ArrowLeft"]', '[data-key="ArrowRight"]', '#combo', '#stake'].map(selector => {
+          const { left, top, right, bottom } = document.querySelector(selector).getBoundingClientRect()
+          return { left, top, right, bottom }
+        })
+      }, duel)
+      const at = `${name}, ${width}x${height}`
+      if (PICTURES) await page.screenshot({ path: `${PICTURES}/duel-${name}-${width}x${height}.png` })
+      const { panel, duel: whole, ...parts } = Object.fromEntries(places.map((place, i) => [['panel', 'duel', 'held', 'eval', 'bar', 'even', 'mark', 'left', 'right', 'combo', 'stake'][i], place]))
+      const list = Object.entries(parts)
+      for (const [part, { left, top, right, bottom }] of list) assert.ok(right > left && left >= panel.left && right <= panel.right && top >= panel.top && bottom <= panel.bottom + 0.5, `${at}: ${part} is in the panel`)
+      list.forEach(([a, one], i) => list.slice(i + 1).forEach(([b, other]) => {
+        const apart = Math.max(one.left - other.right, other.left - one.right, one.top - other.bottom, other.top - one.bottom)
+        assert.ok(apart >= -0.5, `${at}: ${a} and ${b} overlap by ${-apart}`)
+      }))
+      assert.ok(Math.abs((parts.left.left + parts.right.right) - (whole.left + whole.right)) < 2, `${at}: the arrows are in the middle`)
+      assert.ok(parts.right.left - parts.left.right < 16, `${at}: they are side by side`)
+    }
     await context.close()
   })
 })

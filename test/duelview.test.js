@@ -6,34 +6,32 @@ import { seeded } from './fixture.js'
 
 const MOVES = 6
 
-test('a column is above the line exactly if the edge is held, higher the better it is, and at the middle where the sides are even', () => {
-  for (let seed = 1; seed <= 200; seed++) {
+test('the bar is past the mark exactly if the edge is held, further the better it is, and past the middle if the refuting side is ahead', () => {
+  for (let seed = 1; seed <= 500; seed++) {
     const random = seeded(seed * 7919)
     const within = (low, high) => Math.round(low + (high - low) * random())
     const before = within(-600, 100)
     const hold = before + within(50, 200)
-    const held = within(0, MOVES)
-    const evals = [hold + within(50, 500), ...Array.from({ length: 2 * held }, () => (random() < 0.1 ? MATE_CP : within(before - 300, 900)))]
-    const { gift, line, slots } = duelOf({ before, evals, hold, held, moves: MOVES })
-    assert.ok(0 <= gift.from && gift.from < line && line < gift.to && gift.to <= 1, `seed ${seed}`)
-    assert.deepEqual([gift.from > 0.5, gift.to > 0.5], [before > 0, evals[0] > 0], `seed ${seed}`)
-    const columns = slots.slice(0, held).map(({ height }, i) => ({ height, cp: evals[2 * i + 2] }))
-    for (const { height, cp } of columns) {
-      assert.ok(height >= 0 && height <= 1, `seed ${seed}`)
-      assert.equal(height >= line, cp >= hold, `seed ${seed}`)
-      for (const other of columns) if (other.cp > cp) assert.ok(other.height >= height, `seed ${seed}`)
-    }
+    const first = hold + within(50, 500)
+    const at = cp => duelOf({ before, evals: [first, 0, cp], hold, held: 1, moves: MOVES })
+    const [cp, other] = [0, 0].map(() => (random() < 0.1 ? MATE_CP : within(before - 300, 900)))
+    const { now, mark } = at(cp)
+    assert.ok(now >= 0 && now <= 1 && mark > 0 && mark < 1, `seed ${seed}`)
+    assert.equal(now >= mark, cp >= hold, `seed ${seed}`)
+    assert.equal(now > 0.5, cp > 0, `seed ${seed}`)
+    if (cp > other) assert.ok(now >= at(other).now, `seed ${seed}`)
+    const opening = duelOf({ before, evals: [first], hold, held: 0, moves: MOVES })
+    assert.ok(opening.from < opening.mark && opening.mark < opening.now, `seed ${seed}: the mistake went past the mark`)
   }
 })
 
-test('each slot tells whether its move was made, is next, or is not needed', () => {
-  const states = more => duelOf({ before: 0, evals: [300, 280, 290, 270, 260], hold: 150, held: 2, moves: 4, ...more }).slots.map(({ state }) => state)
-  assert.deepEqual(states(), ['held', 'held', 'next', 'open'])
-  assert.deepEqual(states({ isSunk: true }), ['held', 'lost', 'open', 'open'])
-  assert.deepEqual(states({ done: true }), ['held', 'held', 'spared', 'spared'])
+test('the arrow of the mistake is there until the first move, and the count is full once it is refuted', () => {
+  const duel = more => duelOf({ before: 0, evals: [300, 280, 290, 270, 260], hold: 150, held: 2, moves: MOVES, ...more })
+  assert.deepEqual([duel({ held: 0, evals: [300] }).isOpening, duel().isOpening], [true, false])
+  assert.deepEqual([duel().count, duel({ isSunk: true }).count, duel({ done: true }).count], [2, 2, MOVES])
 })
 
 test('a move shows at once, before it is answered', () => {
-  const { slots } = duelOf({ before: 0, evals: [300, 280], hold: 150, held: 1, moves: 2 })
-  assert.ok(slots[0].height > 0)
+  const [before, after] = [[300], [300, 200]].map((evals, held) => duelOf({ before: 0, evals, hold: 150, held, moves: MOVES }))
+  assert.ok(after.now < before.now)
 })

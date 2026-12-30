@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { MATE_CP } from '../engine.js'
 import { LEVELS, levelInfo } from '../levels.js'
 import { achieved, captions, ceremony, climb, ending, gate, news, hints, noteOnMove, opening, pointing, remarks, standing } from '../voice.js'
-import { evalFor, isPictured, limitFor, moveText, textOf } from '../wording.js'
+import { evalFor, isPictured, moveText, ownEval, textOf } from '../wording.js'
 import { at } from './fixture.js'
 
 test("evals are told from White's side, whoever they are for", () => {
@@ -11,7 +11,7 @@ test("evals are told from White's side, whoever they are for", () => {
   assert.deepEqual([evalFor('w', -20), evalFor('b', -20)], ['−0.2', '+0.2'])
   assert.deepEqual([evalFor('w', 0), evalFor('b', 0), evalFor('b', 4)], ['+0.0', '+0.0', '+0.0'])
   assert.deepEqual([evalFor('w', MATE_CP), evalFor('b', MATE_CP), evalFor('w', -Infinity)], ['Mate', '−Mate', '−Mate'])
-  assert.deepEqual([limitFor('w', 200), limitFor('b', 200)], ['above +2.0', 'below −2.0'])
+  assert.deepEqual([ownEval(200), ownEval(-200)], ['+2.0', '−2.0'], 'but for their own')
 })
 
 test('a move is told with its number', () => {
@@ -50,8 +50,8 @@ test('the title names where the trainee stands', () => {
 
 test('evals in what is said are for the right side', () => {
   assert.match(textOf(standing(standings.Portal).detail), /−2\.5/)
-  assert.match(textOf(standing(refuting()).detail), /\+0\.2 to −3\.6\. Play Black and stay below −1\.5/)
-  assert.match(textOf(standing(standings.Refuted).detail), /−3\.3/)
+  assert.match(textOf(standing(refuting()).detail), /\+0\.2 to −3\.6\. Play Black and stay above \+1\.5/)
+  assert.match(textOf(standing(standings.Refuted).detail), /Black still has \+3\.3/)
   assert.match(textOf(news({ result: 'home', via: 'portal', cp: 250, banked: 1 }, { color: 'b', level }).detail), /−2\.5/)
 })
 
@@ -101,7 +101,7 @@ test('all that is said is short, plain and in one style', () => {
     ...Object.values(hints).map(detail => ({ detail })),
   ]
   const labels = [
-    captions.duel('+0.2', '−3.6', 1, 6), captions.hearts(1, 5), captions.stake(1), captions.multiplier(3), captions.combo(3, 1, 4), captions.stake(6), gate.name('w'),
+    captions.duel('+3.6', '+1.5', 1, 6), captions.hearts(1, 5), captions.stake(1), captions.multiplier(3), captions.combo(3, 1, 4), captions.stake(6), gate.name('w'),
     achieved.level(level), achieved.rating(1137, 0), achieved.rating(1137, 40), gate.closed('b'), achieved.haul({ best: 6, carried: 0 }), achieved.haul({ best: 6, carried: 2 }), achieved.haul({ best: 0, carried: 0 }), captions.progress({ home: 123, goal: 500 }), gate.graves(2, [place]), gate.graves(12, [place, place]), gate.action(true),
   ]
   for (const text of [...said.flatMap(words => Object.values(words).flat().map(textOf)), ...labels]) {

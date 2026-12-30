@@ -18,5 +18,5 @@ const signed = cp =>
 
 // An eval for `color`, told from White's side as is the convention.
 export const evalFor = (color, cp) => signed(color === 'w' ? cp : -cp)
-// Where the eval must stay for `color` to have at least `cp`.
-export const limitFor = (color, cp) => `${color === 'w' ? 'above' : 'below'} ${evalFor(color, cp)}`
+// An eval as the side that it is for sees it, so that more is better.
+export const ownEval = signed

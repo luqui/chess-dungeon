@@ -89,7 +89,7 @@ button { cursor: pointer; }
 #play .icon { grid-row: 2 / span 2; }
 #play .icon.menu { margin-right: -0.6rem; }
 /* The board leaves room for what is said, on short screens. */
-#board { position: relative; width: min(100%, calc(100dvh - 14rem)); align-self: center; touch-action: none; }
+#board { position: relative; width: min(100%, calc(100dvh - 17rem)); align-self: center; touch-action: none; }
 #panel { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 #panel > :not(#map) { position: relative; margin-left: var(--gap); margin-right: var(--gap); }
 
@@ -198,52 +198,56 @@ body.dungeon:not(.duel, .over) #explored figcaption { grid-area: 2 / 1; align-it
 /* What is said never moves the map, or it would slip away from the pointer. */
 body.dungeon:not(.duel, .over) #words { height: 4.6rem; }
 body.dungeon figcaption { min-height: 1.9rem; }
-/* Whoever looks back at their moves has the left and right arrows where they are else. */
-body.stepping #explored { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto; column-gap: 0.5rem; }
-body.stepping #explored > * { grid-column: 1 / 3; }
-body.stepping #explored #pad { grid-area: 3 / 2; grid-template: 'left . right' var(--lamp) / var(--key) var(--lamp) var(--key); }
-body.stepping #explored figcaption { grid-area: 3 / 1; align-items: end; }
-body.stepping #duel { grid-row: 2; height: 100%; }
+/* In a battle the arrows look back at the moves. They are side by side in the middle, between what else is below. */
+body.stepping #explored { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto minmax(0, 1fr); column-gap: 0.6rem; align-items: end; }
+body.stepping #duel { grid-column: 1 / -1; }
+body.stepping #explored #pad { grid-area: 3 / 2; grid-template: 'left right' var(--lamp) / var(--key) var(--key); column-gap: 0.4rem; }
+body.stepping figcaption { display: contents; }
+body.stepping :is(#combo, #stake) { grid-row: 3; margin: 0 0 0.6rem; }
+body.stepping #combo { grid-column: 1; justify-self: start; }
+body.stepping #stake { grid-column: 3; justify-self: end; max-width: 100%; }
 .sunk #pad [data-key='ArrowLeft'] { border-color: var(--accent); color: var(--accent); animation: beckon 0.9s ease-in-out infinite alternate; }
 .stepping #lamp, .stepping #pad [data-key='ArrowUp'], .stepping #pad [data-key='ArrowDown'] { display: none; }
 
-/* An eval bar with what the mistake did to it, and then a slot for each move that refutes it, with a column as high as the edge that it kept,
-   and a line that it must reach. A notch in each tells where the sides are even. The scale leaves room for a number at either end. */
-#duel { --end: 1.05rem; --scale: 100% - 2 * var(--end); --mine: #17130f; --theirs: #efe9dc; display: flex; gap: 0.8rem; max-height: 14rem; padding: 0.4rem 0; }
+/* A bar that is filled from the left by the side that refutes. Below it are where the sides are even, and the mark that it must stay past. */
+#duel {
+  --mine: #17130f; --theirs: #efe9dc;
+  position: relative; display: grid; grid-template: 1.5rem 2rem 1.3rem / 1fr; align-items: end; padding: 0.2rem 0; color: var(--dim); font-size: 0.85rem; line-height: 1.2;
+}
 #duel.white { --mine: #efe9dc; --theirs: #17130f; }
-#duel .slots { position: relative; flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.4rem; }
-#duel .gift { flex: none; width: 3rem; }
-#duel :is(.gift, i) {
-  position: relative; overflow: hidden; border-radius: 0.4rem; box-shadow: inset 0 0 0 1px var(--border);
-  background: linear-gradient(var(--dim), var(--dim)) center / 100% 1px no-repeat rgb(0 0 0 / 0.25); transition: opacity 0.8s;
+#duel > * { grid-area: 1 / 1; }
+#duel .held { justify-self: start; transition: color 0.4s; }
+#duel .held b { font: 400 1.1rem/1 var(--serif); color: var(--text); font-variant-numeric: tabular-nums; }
+#duel.done .held, #duel.done .held b { color: var(--good); }
+#duel .eval {
+  justify-self: start; margin-left: clamp(6rem, var(--now), 100% - 1.3rem); transform: translateX(-50%);
+  color: var(--text); font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; transition: margin 0.6s ease-out;
 }
-#duel .gift { background: var(--theirs); }
-#duel .gift::before { content: ''; position: absolute; inset: auto 0 0; height: calc(var(--end) + (var(--scale)) * var(--to)); background: var(--mine); animation: give 0.7s 1.2s ease-in-out backwards; }
-#duel .gift::after {
-  content: ''; position: absolute; left: calc(50% - 0.5rem); width: 1rem; bottom: calc(var(--end) + (var(--scale)) * var(--from)); top: calc(var(--end) + (var(--scale)) * (1 - var(--to))); background: #e0402f;
-  clip-path: polygon(50% 0, 100% 0.7rem, 68% 0.7rem, 68% 100%, 32% 100%, 32% 0.7rem, 0 0.7rem); animation: reveal 0.7s 1.2s ease-in-out backwards;
+#duel .balance { grid-row: 2; position: relative; height: 100%; overflow: hidden; border-radius: 0.45rem; background: var(--theirs); }
+#duel .balance::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--now); background: var(--mine); transition: width 0.6s ease-out; animation: give 0.7s 1.2s ease-in-out backwards; }
+#duel .balance::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px #6b5a48;
+  background: linear-gradient(#8b8375, #8b8375) 50% / 1px 100% no-repeat, repeating-linear-gradient(#e8962e 0 0.35rem, transparent 0.35rem 0.55rem) var(--mark) / 3px 100% no-repeat;
 }
-#duel .gift span { position: absolute; z-index: 1; left: 0; right: 0; height: 1.2em; font-size: 0.8rem; font-weight: 600; line-height: 1.2em; text-align: center; font-variant-numeric: tabular-nums; }
-#duel .gift span:first-child { bottom: calc(var(--end) + (var(--scale)) * var(--from) - 1.25em); color: var(--theirs); }
-#duel .gift span:last-child { bottom: calc(var(--end) + (var(--scale)) * var(--to)); color: var(--mine); animation: reveal 0.3s 1.9s backwards; }
-@keyframes give { from { height: calc(var(--end) + (var(--scale)) * var(--from)); } }
+/* The arrow of the mistake, as on the board. */
+#duel .arrow {
+  position: absolute; inset: 0.25rem auto 0.25rem var(--from); width: calc(var(--now) - var(--from)); background: #e0402f; opacity: 0; transition: opacity 0.3s;
+  clip-path: polygon(0 34%, calc(100% - 1rem) 34%, calc(100% - 1rem) 0, 100% 50%, calc(100% - 1rem) 100%, calc(100% - 1rem) 66%, 0 66%); animation: reveal 0.7s 1.2s ease-in-out backwards;
+}
+#duel.opening .arrow { opacity: 0.85; }
+#duel :is(.even, .mark) { grid-row: 3; justify-self: start; white-space: nowrap; }
+#duel .even { margin-left: 50%; transform: translateX(-50%); }
+#duel .mark { margin-left: calc(var(--mark) + 0.5rem); color: #e8962e; }
+#duel.behind .mark { margin: 0 calc(100% - var(--mark) + 0.5rem) 0 0; justify-self: end; }
+#duel.lost .eval { color: #ff7a66; }
+#duel.lost .balance::after { box-shadow: inset 0 0 0 3px #e0402f; }
+@container (max-height: 9rem) {
+  #duel { grid-template-rows: 1.2rem 1.3rem 1rem; padding: 0; font-size: 0.75rem; }
+  body.stepping #explored #pad { --lamp: 2.2rem; }
+  body.stepping :is(#combo, #stake) { margin-bottom: 0.2rem; }
+}
+@keyframes give { from { width: var(--from); } }
 @keyframes reveal { from { opacity: 0; } }
-#duel i::before {
-  content: ''; position: absolute; inset: auto 0 0; height: 0; background: var(--mine); transition: height 0.6s ease-out;
-}
-#duel :is(.held, .lost)::before { height: calc(var(--end) + (var(--scale)) * var(--height)); }
-#duel :is(.held, .lost) { background-color: var(--theirs); }
-#duel .lost::after { content: ''; position: absolute; inset: 0; border: 3px solid #e0402f; border-radius: inherit; }
-#duel .next { box-shadow: inset 0 0 0 2px var(--accent); animation: await 0.9s ease-in-out infinite alternate; }
-#duel .spared { opacity: 0; }
-#duel .slots::after {
-  content: ''; position: absolute; left: 0; right: 0; bottom: calc(var(--end) + (var(--scale)) * var(--line)); border-top: 3px dashed #d98a2b; transition: opacity 0.8s;
-}
-#duel.done .slots::after { opacity: 0; }
-#duel.done .held:not(:has(+ .held))::after {
-  content: '\2713'; position: absolute; inset: auto 0 0.2rem; text-align: center; font-size: 1.5rem; font-style: normal; font-weight: 700; color: var(--theirs); animation: stamp 0.35s 0.3s backwards;
-}
-@keyframes await { to { background-color: color-mix(in srgb, var(--accent) 30%, transparent); } }
 @keyframes beckon { to { box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 70%, transparent); } }
 
 /* Town */

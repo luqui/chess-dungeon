@@ -91,7 +91,12 @@
     </section>
     <figure id="explored">
       <div id="clearing"></div>
-      <div id="duel" role="img" hidden><div class="gift"><span></span><span></span></div><div class="slots"></div></div>
+      <div id="duel" role="img" hidden>
+        <p class="held"><b><span class="count"></span>/<span class="all"></span></b> moves</p>
+        <span class="eval"></span>
+        <div class="balance"><i class="arrow"></i></div>
+        <span class="even">0</span><span class="mark">keep above</span>
+      </div>
       <div id="pad" role="group" aria-label="Arrows" title="Or use the arrow keys" hidden>
         <button data-key="ArrowUp" data-walk="Climb" aria-keyshortcuts="ArrowUp">&uarr;</button>
         <button data-key="ArrowLeft" data-walk="Left" data-step="Earlier move" aria-keyshortcuts="ArrowLeft">&larr;</button>
