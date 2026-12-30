@@ -32,7 +32,7 @@ maia:
 	uv run build/maia.py vendor/maia/maia3-5m.onnx test/maia-reference.json
 
 # `make web`, `make android` and `make ios` build what players get, in `dist` and in `apps`. The sounds of the
-# official game are laid over the free ones, where they are.
+# official game are laid over the free ones, where they are. `make phone` puts the Android app on the phone.
 SOUNDS ?= $(wildcard ../chess-dungeon-sounds)
 export JAVA_HOME ?= /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 export ANDROID_HOME ?= /opt/homebrew/share/android-commandlinetools
@@ -51,6 +51,9 @@ apps: apps/node_modules
 android: apps
 	cd apps/android && ./gradlew -q :app:assembleDebug :app:lintDebug
 
+phone: android
+	apps/phone.sh apps/android/app/build/outputs/apk/debug/app-debug.apk org.nolamusic.lukepalmer.chessdungeon/.MainActivity
+
 ios: apps
 	xcodebuild -quiet -project apps/ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -derivedDataPath apps/ios/DerivedData CODE_SIGNING_ALLOWED=NO build
 
@@ -60,4 +63,4 @@ screenshots: web apps/node_modules
 icons:
 	uv run build/icons.py
 
-.PHONY: test book maia web apps android ios icons screenshots
+.PHONY: test book maia web apps android phone ios icons screenshots
