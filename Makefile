@@ -67,6 +67,10 @@ LIMIT ?= 20
 play:
 	node server/play.mjs $(LIMIT)
 
+# `make play-phone` opens it on the phone instead, by an invitation.
+play-phone:
+	node server/play.mjs $(LIMIT) --phone
+
 server: server/node_modules
 	cd server && npx wrangler d1 migrations apply chess-dungeon --remote && npx wrangler deploy
 
@@ -80,4 +84,4 @@ screenshots: web apps/node_modules
 icons:
 	uv run build/icons.py
 
-.PHONY: play server invite test test-game test-tree book maia web apps android phone ios icons screenshots
+.PHONY: play play-phone server invite test test-game test-tree book maia web apps android phone ios icons screenshots

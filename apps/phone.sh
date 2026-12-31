@@ -1,11 +1,11 @@
 #!/bin/sh
 # Install an APK on the Android phone over Wi-Fi or USB, and open it. Pairs with the phone if it must.
 #   phone.sh <apk> <package>/<activity>
+# Or open a page in its browser that this computer serves, on some ports of its own.
+#   phone.sh --open <url> <port>...
 set -eu
 
-[ $# -eq 2 ] || { sed -n '2,3p' "$0" >&2; exit 2; }
-APK=$1
-ACTIVITY=$2
+[ $# -ge 2 ] || { sed -n '2,5p' "$0" >&2; exit 2; }
 PATH="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}/platform-tools:$PATH"
 export ADB_MDNS_OPENSCREEN=1
 
@@ -66,6 +66,19 @@ connect() {
   reach "$at" || die "Could not connect to the phone."
 }
 
+if [ "$1" = --open ]; then
+  url=$2; shift 2
+  connect
+  phone=$(serial)
+  for port; do adb -s "$phone" reverse "tcp:$port" "tcp:$port" >/dev/null; done
+  # The shell of the phone reads the address too.
+  adb -s "$phone" shell am start -a android.intent.action.VIEW -d "'$url'" | grep -q Error && die "The phone did not open the page."
+  say "Open on the phone, as long as this runs and the phone stays connected"
+  exit
+fi
+
+APK=$1
+ACTIVITY=$2
 [ -f "$APK" ] || die "There is no APK at $APK."
 connect
 phone=$(serial)
