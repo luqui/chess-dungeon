@@ -159,7 +159,7 @@ export const shop = {
   offer: ({ hasInvite, limit, price }) => ({
     title: limit ? `${limit.toLocaleString('en')} positions explored` : 'The full game',
     detail: hasInvite ? 'Your invitation covers the price of the full game. You pay nothing. Sign in to go on.'
-      : `Explore without a limit, on all your devices, in as many dungeons as you like. You pay ${price} once.`,
+      : `Explore without a limit, from any level, on all your devices, in as many dungeons as you like. You pay ${price} once.`,
   }),
   waiting: { title: 'One moment', detail: 'Your payment is on its way.' },
   late: { title: 'Still waiting', detail: 'Your payment takes longer than usual. The full game opens as soon as it arrives.' },

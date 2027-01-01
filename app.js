@@ -29,7 +29,7 @@ import { ascend, descend } from './longwalk.js'
 import { DIAMOND, loadArt, lootIcon } from './loot.js'
 import { loadMasonry } from './masonry.js'
 import { BRILLIANT } from './merit.js'
-import { maySetOut, mayUse } from './offers.js'
+import { maySetOut } from './offers.js'
 import { opponent } from './opponent.js'
 import { watchPointer } from './pointer.js'
 import { SETTINGS_KEY, mirrored, pack, replace, restore, unpack } from './progress.js'
@@ -120,8 +120,8 @@ const gates = [...document.querySelectorAll('.gate')].map(element => ({
   element, color: element.dataset.color, map: new WarrenView(element.querySelector('.view')),
 }))
 
-const shop = new ShopView({ trial: $('trial'), dialog: $('shop'), settings: $('full-game'), cloud, positions: () => quest.positions })
-const isLocked = () => !!cloud.server && !quest.away && !maySetOut({ positions: quest.positions, hasPaid: cloud.isPaid })
+const shop = new ShopView({ trial: $('trial'), dialog: $('shop'), settings: $('full-game'), levels: $('levels'), cloud, positions: () => quest.positions })
+const isLocked = () => !quest.away && !maySetOut({ positions: quest.positions, hasFullGame: cloud.hasFullGame })
 
 let isSyncDue = null
 async function sync() {
@@ -838,7 +838,6 @@ $('copy').addEventListener('change', async ({ target }) => {
     target.value = ''
   }
 })
-$('testing').hidden = !mayUse('choose a level')
 for (const button of document.querySelectorAll('.menu')) {
   button.addEventListener('click', () => {
     $('to-town').hidden = !game

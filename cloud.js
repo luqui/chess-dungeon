@@ -60,6 +60,7 @@ export class Cloud {
   get account() { return this.#state.account }
   get isSignedIn() { return !!this.#state.session }
   get isPaid() { return !!this.account?.isPaid }
+  get hasFullGame() { return !this.server || this.isPaid }
   get hasInvite() { return !!this.#state.invite }
   get dungeon() { return this.#state.dungeon }
   get isDirty() { const { edits, saved, pending } = this.#state; return edits !== saved || !!pending }

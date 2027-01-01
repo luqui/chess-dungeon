@@ -15,10 +15,10 @@ const priceText = ({ amount, currency }) => {
 const CHECKS = 15
 const CHECK_MS = 2000
 
-// What tells in town how much is left of the trial, the dialog that offers the full game, and the part of the settings about the account. `positions()` tells how many were explored.
+// What tells in town how much is left of the trial, the dialog that offers the full game, and the parts of the settings about the account and for choosing a level, which only the full game has. `positions()` tells how many were explored.
 export class ShopView {
-  constructor({ trial, dialog, settings, cloud, positions, go = url => location.assign(url) }) {
-    Object.assign(this, { trial, dialog, settings, cloud, positions, go })
+  constructor({ trial, dialog, settings, levels, cloud, positions, go = url => location.assign(url) }) {
+    Object.assign(this, { trial, dialog, settings, levels, cloud, positions, go })
     const part = name => settings.querySelector(`.${name}`)
     this.dungeons = part('dungeons')
     for (const way of [part('get'), trial.querySelector('button')]) way.addEventListener('click', () => this.offer())
@@ -46,7 +46,7 @@ export class ShopView {
 
   drawTrial() {
     const { trial, cloud } = this
-    trial.hidden = !cloud.server || cloud.isPaid
+    trial.hidden = cloud.hasFullGame
     trial.querySelector('.left').textContent = words.left(Math.max(0, FREE_POSITIONS - this.positions()))
     trial.querySelector('button').textContent = this.#way
   }
@@ -54,8 +54,9 @@ export class ShopView {
   get #way() { return this.cloud.hasInvite ? words.signIn : words.get }
 
   draw() {
-    const { settings, cloud } = this
+    const { settings, levels, cloud } = this
     this.drawTrial()
+    levels.hidden = !cloud.hasFullGame
     settings.hidden = !cloud.server
     settings.querySelector('.get').hidden = cloud.isPaid
     settings.querySelector('.get').textContent = this.#way
