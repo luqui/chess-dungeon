@@ -1,20 +1,15 @@
-# The secrets are GOOGLE_CLIENT_SECRET, STRIPE_KEY, STRIPE_WEBHOOK_SECRET, ADMIN_TOKEN and, with Apple, APPLE_KEY.
+# The secrets come from server/release.mjs.
 name = "chess-dungeon"
 main = "worker.js"
 compatibility_date = "2026-09-01"
 
 [vars]
 GAME_URL = "https://lukepalmer.nolamusic.org/chess-dungeon/"
-GOOGLE_CLIENT_ID = ""
-STRIPE_PRICE = ""
-APPLE_CLIENT_ID = ""
-APPLE_TEAM_ID = ""
-APPLE_KEY_ID = ""
 
 [[d1_databases]]
 binding = "DB"
 database_name = "chess-dungeon"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "7d112308-e9f2-497d-8226-1d4ae7119639"
 
 [observability]
 enabled = true

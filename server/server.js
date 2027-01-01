@@ -21,8 +21,8 @@ const nameIn = text => {
   return name
 }
 
-// The server of the full game: accounts, who has paid, and their dungeons. `env` has the settings and secrets that are listed in
-// server/wrangler.toml. The game is at `env.GAME_URL`, the only place that people are sent to and that may read the answers.
+// The server of the full game: accounts, who has paid, and their dungeons. `env` has the settings of server/wrangler.toml
+// and the secrets of server/release.mjs. The game is at `env.GAME_URL`, the only place that people are sent to and that may read the answers.
 export function createServer({ db, env, fetch = globalThis.fetch, now = Date.now, providers = providersIn(env) }) {
   const store = new Store(db, now)
   const ask = (...args) => fetch(...args)

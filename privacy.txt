@@ -15,8 +15,9 @@ Accounts
   what gave you the full game, and your dungeons. It uses these for nothing but the game.
   The server runs at Cloudflare. Payments go through Stripe, which receives your email address and
   the number of your account. The game never sees your card.
-  "Delete account" in the settings deletes all that the server stores about you, at once. Stripe
-  keeps its records of payments, as the law asks.
+  "Delete account" in the settings deletes all that the server stores about you, at once. Only
+  the number of a payment that was refunded stays, without your name. Stripe keeps its records of
+  payments, as the law asks.
 
 Copies
   "Save a copy" makes a file with your progress. It goes only where you send it.
@@ -34,4 +35,4 @@ Children
 Questions
   https://github.com/luqui/chess-dungeon/issues
 
-In force from 30 December 2026. Changes appear in this file.
+In force from 1 January 2027. Changes appear in this file.

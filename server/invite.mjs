@@ -1,8 +1,10 @@
 // Usage: node server/invite.mjs [NOTE]
-// Makes a link that gives one friend the full game, and lists all of those so far. CHESS_DUNGEON_SERVER is the address of the
-// server, and CHESS_DUNGEON_ADMIN its ADMIN_TOKEN.
-const { CHESS_DUNGEON_SERVER: server, CHESS_DUNGEON_ADMIN: token } = process.env
-if (!server || !token) throw new Error('set CHESS_DUNGEON_SERVER and CHESS_DUNGEON_ADMIN')
+// Makes a link that gives one friend the full game, and lists all of those so far.
+import { SERVER as server } from '../shop.js'
+import { madeKeys } from './keys.mjs'
+
+const { adminToken: token } = madeKeys()
+if (!token) throw new Error('release the server first, with `make server`')
 
 async function ask(options) {
   const response = await fetch(`${server}/invites`, { headers: { authorization: `Bearer ${token}` }, ...options })
