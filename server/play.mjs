@@ -17,7 +17,7 @@ export async function play({ port, limit = FREE_POSITIONS } = {}) {
     response.writeHead(answer.status, Object.fromEntries(answer.headers)).end(Buffer.from(await answer.arrayBuffer()))
   })
   const url = shop.url.slice(0, -1)
-  const game = await serve(fileURLToPath(new URL('..', import.meta.url)), { port, instead: { 'shop.js': `export const serverFor = () => '${url}'\nexport const FREE_POSITIONS = ${limit}` } })
+  const game = await serve(fileURLToPath(new URL('..', import.meta.url)), { port, instead: { 'shop.js': `export const shopFor = () => ({ server: '${url}', seller: 'stripe' })\nexport const FREE_POSITIONS = ${limit}` } })
   it = standIn({ url, gameUrl: game.url })
   return { url: game.url, server: it, shop: url, close() { for (const { close } of [game, shop]) close() } }
 }

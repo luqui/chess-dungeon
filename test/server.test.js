@@ -4,8 +4,9 @@ import { fileURLToPath } from 'node:url'
 import { MOST_BYTES } from '../server/server.js'
 import { appleSecret } from '../server/signin.js'
 import { MOST_DUNGEONS, SESSION_MS, SIGN_IN_MS } from '../server/store.js'
-import { signed } from '../server/stripe.js'
-import { database, migrate, standIn } from '../server/standin.mjs'
+import { signed, stripeSeller } from '../server/stripe.js'
+import { PRICE, setUp } from '../server/stripesetup.mjs'
+import { database, migrate, pretendStripe, standIn } from '../server/standin.mjs'
 import { getPlatformProxy } from '../server/node_modules/wrangler/wrangler-dist/cli.js'
 
 const url = 'https://server.test'
@@ -44,7 +45,7 @@ const databases = {
     const { env: { DB }, dispose } = await getPlatformProxy({ configPath: fileURLToPath(new URL('../server/wrangler.toml', import.meta.url)), persist: false })
     await migrate(sql => DB.prepare(sql).run())
     const fresh = async () => {
-      await DB.batch(['accounts', 'invites', 'signins'].map(table => DB.prepare(`DELETE FROM ${table}`)))
+      await DB.batch(['accounts', 'invites', 'signins', 'revoked'].map(table => DB.prepare(`DELETE FROM ${table}`)))
       return DB
     }
     return { fresh, close: dispose }
@@ -91,16 +92,43 @@ for (const [name, start] of Object.entries(databases)) describe(`the server on $
   test('the full game comes with a payment and goes with its refund', async () => {
     const { it, enter, account, ask, tell } = open()
     const session = await enter('ann')
-    const { url: page } = await (await ask('POST', '/checkout', { session })).json()
+    const { url: page } = await (await ask('POST', '/checkout/stripe', { session })).json()
     const { form } = it.asked.at(-1)
     assert.deepEqual([form.get('client_reference_id'), form.get('managed_payments[enabled]'), form.get('mode')], ['google:ann', 'true', 'payment'])
     await it.serve(new Request(page))
     assert.equal((await account(session)).isPaid, true)
-    assert.equal((await ask('POST', '/checkout', { session })).status, 409, 'nobody pays twice')
+    assert.equal((await ask('POST', '/checkout/stripe', { session })).status, 409, 'nobody pays twice')
     await tell('charge.refunded', { payment_intent: 'pi_1', refunded: false })
     assert.equal((await account(session)).isPaid, true, 'a part of it was refunded')
     await tell('charge.refunded', { payment_intent: 'pi_1', refunded: true })
     assert.equal((await account(session)).isPaid, false)
+  })
+
+  test('a payment that was taken back stays so, in whatever order and however often Stripe tells of it', async () => {
+    const { enter, account, tell } = open()
+    const session = await enter('ann')
+    const pay = intent => ['checkout.session.completed', { client_reference_id: 'google:ann', payment_status: 'paid', payment_intent: intent }]
+    const refund = intent => ['charge.refunded', { payment_intent: intent, refunded: true }]
+    const dispute = (intent, status) => ['charge.dispute.closed', { payment_intent: intent, status }]
+    for (const [i, [messages, isPaid]] of [
+      [[pay, pay], true], [[pay, refund], false], [[refund, pay], false], [[pay, refund, pay], false],
+      [[pay, n => dispute(n, 'won')], true], [[pay, n => dispute(n, 'lost')], false], [[n => dispute(n, 'lost'), pay], false],
+    ].entries()) {
+      for (const message of messages) assert.equal((await tell(...message(`pi_${i}`))).status, 204)
+      assert.equal((await account(session)).isPaid, isPaid, `case ${i}`)
+      await tell(...refund(`pi_${i}`))
+    }
+    await tell(...pay('pi_again'))
+    assert.equal((await account(session)).isPaid, true, 'another payment counts')
+  })
+
+  test('a game can only be bought from a seller that there is', async () => {
+    const { enter, ask } = open()
+    const session = await enter('ann')
+    assert.deepEqual((await (await ask('GET', '/offer/stripe')).json()).price, PRICE)
+    for (const [method, area] of [['GET', 'offer'], ['POST', 'checkout'], ['POST', 'sales']]) {
+      for (const seller of ['steam', 'constructor']) assert.equal((await ask(method, `/${area}/${seller}`, { session })).status, 404)
+    }
   })
 
   test('only Stripe can tell of a payment, and only of one that was made', async () => {
@@ -188,6 +216,26 @@ for (const [name, start] of Object.entries(databases)) describe(`the server on $
       assert.equal(response.headers.get('access-control-allow-origin'), 'https://game.test')
     }
   })
+})
+
+test('setting up Stripe brings it to what the game needs, and then changes nothing more', async () => {
+  const { stripe, fetch } = pretendStripe(url)
+  const at = { key: 'sk', hook: `${url}/sales/stripe`, fetch }
+  const priceNow = () => stripeSeller({ STRIPE_KEY: 'sk' }, { fetch }).price()
+  const first = await setUp(at)
+  assert.deepEqual(await priceNow(), PRICE)
+  assert.deepEqual(stripe.prices.map(price => price.tax_behavior), ['inclusive'], 'the price on the page is all there is to pay')
+  const before = structuredClone(stripe)
+  assert.deepEqual(await setUp({ ...at, known: first }), first)
+  assert.deepEqual(stripe, before)
+
+  const dearer = { ...PRICE, amount: PRICE.amount + 100 }
+  await setUp({ ...at, known: first, price: dearer })
+  assert.deepEqual(await priceNow(), dearer)
+  assert.equal(stripe.products.length, 1)
+
+  const other = await setUp({ ...at, known: { id: 'we_of_another_mode', secret: 'x' } })
+  assert.deepEqual(stripe.hooks.map(({ id }) => id), [other.id], 'a hook whose secret is lost is made anew')
 })
 
 test('Apple gets a statement that its key has signed', async () => {

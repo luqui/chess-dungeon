@@ -99,7 +99,7 @@ test('all that is said is short, plain and in one style', () => {
     ...['portal', 'walk'].map(via => news({ result: 'home', via, cp: 200, banked: 3, isRecord: true, rose: true }, { color: 'w', level })),
     ...[2, LEVELS, LEVELS + 1].map(number => ({ detail: ceremony(levelInfo(number)).detail })),
     ...Object.values(hints).map(detail => ({ detail })),
-    ...[true, false].flatMap(hasInvite => [1000, null].map(limit => shop.offer({ hasInvite, limit, price: '$15.00' }))),
+    ...[true, false].flatMap(hasInvite => [1000, null].map(limit => shop.offer({ hasInvite, limit, price: '$4.99' }))),
     shop.waiting, shop.late, shop.thanks, shop.unreachable,
   ]
   const labels = [

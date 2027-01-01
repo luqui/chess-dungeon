@@ -10,6 +10,8 @@ CREATE TABLE unlocks (
   source TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, created INTEGER NOT NULL
 );
 CREATE INDEX unlocks_of ON unlocks(account);
+-- Sales that were taken back, and never count again.
+CREATE TABLE revoked (source TEXT PRIMARY KEY);
 -- `saved` is opaque here. Each change gives a new `revision`, which the client picks.
 CREATE TABLE dungeons (
   account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, id TEXT NOT NULL, name TEXT NOT NULL,

@@ -41,9 +41,9 @@ export class Cloud {
   #isClosed = false
   #syncing = null
 
-  constructor({ storage, server, fetch = (...args) => globalThis.fetch(...args), onReplace = () => {}, onEdit = () => {} }) {
+  constructor({ storage, server, seller, fetch = (...args) => globalThis.fetch(...args), onReplace = () => {}, onEdit = () => {} }) {
     this.#base = storage
-    Object.assign(this, { server, fetch, onReplace, onEdit, dungeons: [] })
+    Object.assign(this, { server, seller, fetch, onReplace, onEdit, dungeons: [] })
     const change = act => (key, ...value) => {
       if (this.#isClosed) return
       storage[act](key, ...value)
@@ -101,8 +101,8 @@ export class Cloud {
     throw new Failure(response.status, (await response.json().catch(() => null))?.error ?? 'the server failed')
   }
 
-  async offer() { return (await this.#ask('GET', '/offer')).json() }
-  async checkoutAt() { return (await (await this.#ask('POST', '/checkout')).json()).url }
+  async offer() { return (await this.#ask('GET', `/offer/${this.seller}`)).json() }
+  async checkoutAt() { return (await (await this.#ask('POST', `/checkout/${this.seller}`)).json()).url }
 
   // Brings the device and the server together. Those who ask while that goes on wait for it, and then for another round.
   sync() {

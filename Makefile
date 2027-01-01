@@ -62,7 +62,7 @@ phone: android
 ios: apps
 	xcodebuild -quiet -project apps/ios/App/App.xcodeproj -scheme App -destination 'generic/platform=iOS Simulator' -derivedDataPath apps/ios/DerivedData CODE_SIGNING_ALLOWED=NO build
 
-# `make play` serves the game with its shop, where all sign-ins and payments are pretended, and LIMIT positions are free. `make server` releases the real one.
+# `make play` serves the game with its shop, where all sign-ins and payments are pretended, and LIMIT positions are free. `make server` releases the real one, with the keys in server/.keys.
 LIMIT ?= 20
 play:
 	node server/play.mjs $(LIMIT)
@@ -72,7 +72,7 @@ play-phone:
 	node server/play.mjs $(LIMIT) --phone
 
 server: server/node_modules
-	cd server && npx wrangler d1 migrations apply chess-dungeon --remote && npx wrangler deploy
+	node server/release.mjs
 
 # `make invite FOR=Ann` makes a link that gives a friend the full game.
 invite:
