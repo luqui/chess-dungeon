@@ -64,6 +64,33 @@ after(async () => {
 })
 
 describe('the page', { concurrency: true }, () => {
+  test('the splash stays until the engines can answer, and lets the player try again if they do not come', async () => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
+    const page = await context.newPage()
+    let meet
+    const asked = new Promise(resolve => { meet = resolve })
+    await page.route('**/*.onnx', meet)
+    await page.goto(site.url)
+    const held = await asked
+    const [splash, town] = [page.locator('#splash'), page.locator('#town')]
+    await page.waitForFunction(() => document.querySelector('#splash progress').value > 0.7)
+    assert.deepEqual([await splash.isVisible(), await town.isVisible()], [true, false])
+    if (PICTURES) await page.screenshot({ path: `${PICTURES}/splash.png` })
+    await held.abort()
+    await page.unroute('**/*.onnx')
+    await splash.getByRole('button', { name: 'Try again' }).click()
+    await town.waitFor()
+    assert.equal(await splash.isVisible(), false)
+    const later = []
+    page.on('request', request => later.push(request.url()))
+    await page.locator('.gate[data-color="w"]').click()
+    await page.locator('body.dungeon:not(.thinking)').waitFor()
+    for (const square of ['e2', 'e4']) await page.locator(`#board .square[data-square="${square}"]`).click({ force: true })
+    await page.locator('#moves').getByText(/1\. e4 \S+/).waitFor()
+    assert.deepEqual(later.filter(url => /onnx|wasm|book/.test(url)), [], 'nothing large is left to get')
+    await context.close()
+  })
+
   for (const games of [0, 3, 60]) test(`the town fits on any screen after ${games} games`, async () => {
     const context = await browser.newContext({ deviceScaleFactor: PICTURES ? 2 : 1 })
     await context.addInitScript(entries => entries.forEach(entry => localStorage.setItem(...entry)), played(games))

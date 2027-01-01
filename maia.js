@@ -56,7 +56,9 @@ function softmax(scores) {
 
 // Maia predicts human play: a network file becomes a function from a rating in Lichess blitz and
 // the moves of a game so far to { uci: probability } for the next one, between players so rated.
-export async function loadMaia(file) {
+// The `runtime` is the WebAssembly of ONNX Runtime, which else gets it itself.
+export async function loadMaia(file, runtime = null) {
+  if (runtime) ort.env.wasm.wasmBinary = runtime
   const session = await ort.InferenceSession.create(new Uint8Array(file))
   const infer = inTurn(inputs => session.run(inputs))
   return async (rating, moves) => {

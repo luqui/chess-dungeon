@@ -14,7 +14,7 @@ function namedIn(file) {
   if (file.endsWith('.html')) return found(/(?:href|src)="(?!https?:|#)([^"]+)"/g, dirname(file))
   if (file.endsWith('.css')) return found(/url\(["']?(?!data:|#)([^"')]+)/g, dirname(file))
   if (!/\.m?js$/.test(file) || file.startsWith('vendor/stockfish/') || file.startsWith('vendor/onnxruntime/')) return []
-  return [...found(/^(?:import|export)\b(?:[^'"]*?\bfrom)?\s*['"](\.[^'"]+)['"]/gm, dirname(file)), ...found(/(?:new Worker|fetch)\('([^']+)'/g, '.')]
+  return [...found(/^(?:import|export)\b(?:[^'"]*?\bfrom)?\s*['"](\.[^'"]+)['"]/gm, dirname(file)), ...found(/(?:(?:new Worker|fetch)\(|^ +(?=\S+: \d+,$))['`]([^'`#$]+)['`#]/gm, '.')]
 }
 
 test('a release has every file that the game names, and none from outside of it', () => {

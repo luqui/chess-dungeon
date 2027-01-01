@@ -10,6 +10,7 @@ import { CREDITS, SOURCE } from './credits.js'
 import { cueOfStep, listenTo } from './cues.js'
 import { Cloud } from './cloud.js'
 import { backup, handOver } from './device.js'
+import { download, PARTS } from './download.js'
 import { Dungeon } from './dungeon.js'
 import { drawCombo, drawDungeon, write } from './dungeonview.js'
 import { GOAL, Quest } from './quest.js'
@@ -61,15 +62,29 @@ const MAP_RATING = 1500
 
 const $ = id => document.getElementById(id)
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-function startEngine() {
-  const worker = new Worker('vendor/stockfish/stockfish-19-lite-single.js')
+const splash = $('splash')
+splash.querySelector('button').addEventListener('click', () => location.reload())
+async function orGiveUp(promise) {
+  try { return await promise } catch (error) {
+    splash.className = 'failed'
+    throw error
+  }
+}
+const parts = download(PARTS, share => { splash.querySelector('progress').value = share })
+parts.catch(() => {})
+
+function startEngine(file) {
+  const worker = new Worker(`vendor/stockfish/stockfish-19-lite-single.js#${encodeURIComponent(URL.createObjectURL(file))}`)
   const engine = new Engine(line => worker.postMessage(line))
   worker.onmessage = ({ data }) => String(data).split('\n').forEach(line => engine.receive(line))
   worker.onerror = e => engine.fail(new Error(e.message || 'the engine could not load'))
   return engine
 }
 
-const predict = remembered(connect(new Worker('maiaworker.js', { type: 'module' })))
+function startMaia(files) {
+  const addresses = Object.entries(files).map(([name, file]) => [name, URL.createObjectURL(file)])
+  return remembered(connect(new Worker(`maiaworker.js#${new URLSearchParams(addresses)}`, { type: 'module' })))
+}
 
 if (backup) await restore(localStorage, backup)
 else navigator.storage?.persist?.()
@@ -94,9 +109,11 @@ settings.elements.turning.value = savedSettings.turning ?? 'on'
 const speaker = new Speaker()
 speaker.isOn = settings.elements.sound.value === 'on'
 
-const [bookData] = await Promise.all([fetch('book.json').then(response => response.json()), loadArt(), loadMasonry()])
-const book = new Book(bookData)
-const analyst = new Analyst(book, startEngine(), { predict })
+const [files] = await orGiveUp(Promise.all([parts, loadArt(), loadMasonry()]))
+const book = new Book(JSON.parse(await files['book.json'].text()))
+const predict = startMaia({ network: files['vendor/maia/maia3-5m.onnx'], runtime: files['vendor/onnxruntime/ort-wasm-simd-threaded.wasm'] })
+const engine = startEngine(files['vendor/stockfish/stockfish-19-lite-single.wasm'])
+const analyst = new Analyst(book, engine, { predict })
 const explorer = new Explorer(storage, book)
 const quest = new Quest(storage)
 const hints = new Hints(storage)
@@ -878,6 +895,9 @@ settings.addEventListener('change', ({ target }) => {
   else if (target.name === 'turning') { if (game) render() } else restart()
 })
 
+// The first answers take the longest.
+await orGiveUp(Promise.all([predict(quest.strength, []), engine.grade(START, { lines: 1, nodes: 1 })]))
+splash.hidden = true
 const { away } = quest
 if (away) setOut(away)
 else enterTown()
