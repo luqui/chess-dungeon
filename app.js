@@ -38,7 +38,7 @@ import { RECOVERY_MOVES } from './refutation.js'
 import { connect } from './remote.js'
 import { remembered } from './remembered.js'
 import { drawSeal, placeOfSeal, sealFor } from './seal.js'
-import { serverFor } from './shop.js'
+import { shopFor } from './shop.js'
 import { ShopView } from './shopview.js'
 import { Speaker } from './speaker.js'
 import { spinTo } from './spin.js'
@@ -73,7 +73,7 @@ const predict = remembered(connect(new Worker('maiaworker.js', { type: 'module' 
 
 if (backup) await restore(localStorage, backup)
 else navigator.storage?.persist?.()
-const cloud = new Cloud({ storage: backup ? mirrored(localStorage, backup) : localStorage, server: serverFor(location.origin) })
+const cloud = new Cloud({ storage: backup ? mirrored(localStorage, backup) : localStorage, ...shopFor(location.origin) })
 const { storage } = cloud
 const arrival = cloud.arrive(location.href)
 history.replaceState(null, '', arrival.address)

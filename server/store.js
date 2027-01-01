@@ -50,11 +50,17 @@ export class Store {
 
   async deleteAccount(id) { await this.#change('DELETE FROM accounts WHERE id = ?', id) }
 
-  // A source unlocks the full game for the first account that it is given for.
-  async unlock(account, source) {
-    await this.#change('INSERT INTO unlocks SELECT ?, id, ? FROM accounts WHERE id = ? ON CONFLICT DO NOTHING', source, this.now(), account)
+  // Takes in what a seller tells of a sale. It unlocks the full game for the first account that it is given for, until it is taken back.
+  async record({ source, account, isPaid }) {
+    if (isPaid) {
+      await this.#change(
+        `INSERT INTO unlocks SELECT ?, id, ? FROM accounts WHERE id = ? AND NOT EXISTS (SELECT 1 FROM revoked WHERE source = ?)
+         ON CONFLICT DO NOTHING`, source, this.now(), account, source)
+    } else {
+      await this.#change('INSERT INTO revoked VALUES (?) ON CONFLICT DO NOTHING', source)
+      await this.#change('DELETE FROM unlocks WHERE source = ?', source)
+    }
   }
-  async revoke(source) { await this.#change('DELETE FROM unlocks WHERE source = ?', source) }
 
   async invite(note) {
     const code = newCode()

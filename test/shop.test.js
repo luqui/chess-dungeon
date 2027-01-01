@@ -71,7 +71,7 @@ describe('the shop', () => {
     await picture('gate')
     await gate.click()
     await shop.locator('.choices button').waitFor()
-    assert.match(await shop.textContent(), /1,000 positions.*\$15\.00/s)
+    assert.match(await shop.textContent(), /1,000 positions.*\$4\.99/s)
     await picture('offer')
     await shop.getByRole('button', { name: 'Continue with Google' }).click()
     await shop.getByText('The full game is yours').waitFor()

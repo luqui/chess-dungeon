@@ -24,7 +24,7 @@ function world() {
       if (it.link === 'answer') throw new TypeError('the answer was lost')
       return response
     }
-    const cloud = new Cloud({ storage, server: url, fetch })
+    const cloud = new Cloud({ storage, server: url, seller: 'stripe', fetch })
     const signIn = async (person, options) => {
       server.person = person
       let to = cloud.signInAt('google', options)

@@ -1,6 +1,7 @@
+import { isSame } from './same.js'
+import { sellersIn } from './sellers.js'
 import { askToSignIn, providersIn, whoIs } from './signin.js'
 import { Store } from './store.js'
-import { checkout, eventIn, isSame, meaningOf, priceOf } from './stripe.js'
 
 export const MOST_BYTES = 1_500_000
 const ID = /^[\w-]{1,64}$/
@@ -24,8 +25,8 @@ const nameIn = text => {
 // server/wrangler.toml. The game is at `env.GAME_URL`, the only place that people are sent to and that may read the answers.
 export function createServer({ db, env, fetch = globalThis.fetch, now = Date.now, providers = providersIn(env) }) {
   const store = new Store(db, now)
-  const stripe = { key: env.STRIPE_KEY, fetch: (...args) => fetch(...args) }
-  let price = null
+  const ask = (...args) => fetch(...args)
+  const sellers = sellersIn(env, { fetch: ask, now })
 
   async function accountOf(request) {
     const account = await store.account(bearerOf(request))
@@ -38,16 +39,17 @@ export function createServer({ db, env, fetch = globalThis.fetch, now = Date.now
     return account
   }
   const needAdmin = request => need(env.ADMIN_TOKEN && isSame(env.ADMIN_TOKEN, bearerOf(request)), 401, 'only for the maker of the game')
-  const providerOf = name => {
-    need(Object.hasOwn(providers, name), 404, 'there is no such way to sign in')
-    return providers[name]
+  const pick = (all, message) => name => {
+    need(Object.hasOwn(all, name), 404, message)
+    return all[name]
   }
+  const providerOf = pick(providers, 'there is no such way to sign in')
+  const sellerOf = pick(sellers, 'the full game is not sold there')
   const backTo = (url, name) => `${url.origin}/signin/${name}/callback`
 
   const routes = {
-    async 'GET /offer'() {
-      price ??= await priceOf(env.STRIPE_PRICE, stripe)
-      return json({ price, providers: Object.keys(providers) })
+    async 'GET /offer/:id'({ id }) {
+      return json({ price: await sellerOf(id).price(), providers: Object.keys(providers) })
     },
 
     async 'GET /signin/:id'({ url, id }) {
@@ -62,7 +64,7 @@ export function createServer({ db, env, fetch = globalThis.fetch, now = Date.now
       const signIn = await store.endSignIn(url.searchParams.get('state') ?? '')
       const code = url.searchParams.get('code')
       if (!signIn || !code) return redirect(env.GAME_URL)
-      const who = await whoIs(id, provider, { code, back: backTo(url, id), fetch: stripe.fetch, now: now() })
+      const who = await whoIs(id, provider, { code, back: backTo(url, id), fetch: ask, now: now() })
       const session = await store.open(who)
       if (signIn.invite) await store.redeem(who.id, signIn.invite)
       return redirect(`${env.GAME_URL}#${new URLSearchParams({ session, nonce: signIn.nonce, ...(signIn.wantsToBuy && { buy: '1' }) })}`)
@@ -81,17 +83,16 @@ export function createServer({ db, env, fetch = globalThis.fetch, now = Date.now
       return done()
     },
 
-    async 'POST /checkout'({ request }) {
-      const { id, email, isPaid } = await accountOf(request)
-      need(!isPaid, 409, 'this account has the full game')
-      return json({ url: await checkout({ price: env.STRIPE_PRICE, account: id, email, game: env.GAME_URL }, stripe) })
+    async 'POST /checkout/:id'({ request, id }) {
+      const seller = sellerOf(id)
+      const account = await accountOf(request)
+      need(!account.isPaid, 409, 'this account has the full game')
+      return json({ url: await seller.checkout(account) })
     },
-    async 'POST /stripe'({ request }) {
-      const event = await eventIn(await request.text(), request.headers.get('stripe-signature'), env.STRIPE_WEBHOOK_SECRET, now())
-      need(event, 400, 'this is not from Stripe')
-      const meaning = meaningOf(event)
-      if (meaning?.paid) await store.unlock(meaning.paid, meaning.source)
-      if (meaning?.refunded) await store.revoke(meaning.refunded)
+    async 'POST /sales/:id'({ request, id }) {
+      const sales = await sellerOf(id).sales(request)
+      need(sales, 400, 'this is not from the seller')
+      for (const sale of sales) await store.record(sale)
       return done()
     },
 
